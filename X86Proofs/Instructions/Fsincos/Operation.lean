@@ -46,7 +46,8 @@ theorem fsincos_operation [Bindings] (s : RamState) (x : BitVec 80)
     pspec_run [X86.UNSPECIFIED => unspecified1_run _,
       FP87.Is_Unmasked_Pre_Computation_Exception => isUnmaskedPre_masked _ _ (by exact hm),
       FP87.Process_Exceptions => processExceptions_run _ _ (by exact hm)]
-    simp only [Int.reduceToNat, extractLsb'_zero_self, oracleSkip_oracleSkip, Bool.not_false,
+    simp only [bitSlice_get_bitVec, Int.reduceToNat, oracleSkip_oracleSkip,
+    Bool.not_false,
       Bool.and_true, extractLsb'_setSlice_one_ne (n := 16) _ 9 10 _ (by decide) (by decide),
       extractLsb'_setSlice_one _ 10 _ (by decide : 10 < 16), ofValue_eq_mk]
     rfl

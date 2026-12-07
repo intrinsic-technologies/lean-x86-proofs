@@ -24,7 +24,7 @@ theorem enter_l0_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List 
   have hlow' : s.RIP.toNat + (pre ++ 0xC8 :: (immBytes 16 size ++ [0x00])).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_C8_enter s h _ hrex2 _ pre.length (by omega)
     (by simp) hcode hlow'
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP
@@ -71,7 +71,7 @@ theorem enter_l1_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List 
   have hlow' : s.RIP.toNat + (pre ++ 0xC8 :: (immBytes 16 size ++ [0x01])).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_C8_enter s h _ hrex2 _ pre.length (by omega)
     (by simp) hcode hlow'
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP
@@ -120,7 +120,7 @@ theorem enter_ln_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List 
   have hlow' : s.RIP.toNat + (pre ++ 0xC8 :: (immBytes 16 size ++ [UInt8.ofNat L])).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_C8_enter s h _ hrex2 _ pre.length (by omega)
     (by simp) hcode hlow'
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP

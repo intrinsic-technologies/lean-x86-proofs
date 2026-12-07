@@ -19,9 +19,9 @@ theorem punpckhdq_mm_mm_form [Bindings] (s : RamState) (ip : BitVec 64)
   unfold X86.Instructions.PUNPCKHDQ_MMXq_MMXd
   simp only [hrep, hlock, hosz]
   simp only [writeResult, mmxEnter, Operand.write_mmx, Operand.read_mmx]
+  try simp only [bitSlice_get_bits_self]
   spec_run [
     Read_MMX => readMMX_run _ _,
-    X86.Runtime.CheckedSlice.read => checkedSliceRead_mmx_run _ _,
     X86.CR0.EM => cr0EM_run_of_cr0 hcr0,
     X86.CR0.TS => cr0TS_run_of_cr0 hcr0,
     CPUID_MMX => readCPUIDFeature_run hmmx,

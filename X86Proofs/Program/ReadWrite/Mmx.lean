@@ -113,25 +113,6 @@ structure MmxStorePre [Bindings] (p : BitVec 64) (codeLen : Nat) (addr : RamStat
 @[simp] theorem dataAccess_FP87_Status (s : RamState) (event : String) :
     (dataAccess s event).FP87_Status = s.FP87_Status := rfl
 
-/-- How the MMX forms take a 64-bit source (`CheckedSlice.read (← Read_MMX r) 0 64`): the whole
-value, the state unchanged. -/
-theorem checkedSliceRead_mmx_run (x : BitVec 64) (s : RamState) :
-    (X86.Runtime.CheckedSlice.read x 0 64 :
-        X86.Runtime.SpecM X86.Exception RamState (X86.Runtime.Bits 64)).run s = (.ok x, s) := by
-  rw [checkedSliceRead_eq_pure x (by decide) (by decide) (by decide)]
-  simp only [Int.reduceToNat, BitVec.extractLsb'_eq_self]
-  rfl
-
-/-- `checkedSliceRead_mmx_run` in a form that may diverge (`PartialSpecM`: PSHUFW, PINSRW,
-PEXTRW on MMX registers). -/
-theorem checkedSliceRead_mmx_prun (x : BitVec 64) (s : RamState) :
-    (X86.Runtime.CheckedSlice.read x 0 64 :
-        X86.Runtime.PartialSpecM X86.Exception RamState (X86.Runtime.Bits 64)).run s =
-      some (.ok x, s) := by
-  rw [checkedSliceRead_eq_pure x (by decide) (by decide) (by decide)]
-  simp only [Int.reduceToNat, BitVec.extractLsb'_eq_self]
-  rfl
-
 /-- An immediate byte sign-extended to 8 bits (`Std.Bits.Sign_Extend (source_size := 8) x 8`, how
 the MMX shifts take their count) is the byte. -/
 theorem signExtend8_run (x : BitVec 8) (s : RamState) :
@@ -303,14 +284,14 @@ theorem Operand.read_afterStep_mmxEnter_ftw (s : RamState) (length : Nat)
 theorem ReadyToStep.afterStep_mmx [Bindings] {s : RamState} (h : ReadyToStep s)
     (length : Nat) (r : BitVec 3) (v : RamState → BitVec 64) (nextIP : BitVec 64) :
     ReadyToStep (afterStep s length fun t => writeResult (mmxEnter t) (.mmx r) (v t) nextIP) :=
-  h.of_agreesExcept (AgreesExcept.afterStep_mmx s length r v nextIP) h.memory.tables
+  h.of_agreesExcept (AgreesExcept.afterStep_mmx s length r v nextIP) h.ram.memory.tables
 
 /-- Preservation for a load into an MMX register. -/
 theorem ReadyToStep.afterStep_load_mmx [Bindings] {s : RamState} (h : ReadyToStep s)
     (length : Nat) (r : BitVec 3) (v : RamState → BitVec 64) (nextIP : BitVec 64) :
     ReadyToStep (afterStep s length fun t =>
       writeResult (mmxEnter (dataAccess t "load")) (.mmx r) (v t) nextIP) :=
-  h.of_agreesExcept (AgreesExcept.afterStep_load_mmx s length r v nextIP) h.memory.tables
+  h.of_agreesExcept (AgreesExcept.afterStep_load_mmx s length r v nextIP) h.ram.memory.tables
 
 /-- A step whose form sets `Next_IP` and the x87 status and tag words (EMMS), keeping the
 condition codes, changes only those words and RIP (besides the per-step bookkeeping). -/
@@ -454,7 +435,7 @@ theorem Effect.Avoids.withMmx {e : Effect} {code : CodeMap} (h : e.Avoids code) 
 /-- Preservation through `mmxEnter`: only the status and tag words change. -/
 theorem ReadyToStep.of_mmxEnter [Bindings] {s : RamState} (h : ReadyToStep s) :
     ReadyToStep (mmxEnter s) :=
-  h.of_agreesExcept (AgreesExcept.of_mmxEnter s) h.memory.tables
+  h.of_agreesExcept (AgreesExcept.of_mmxEnter s) h.ram.memory.tables
 
 /-- The step of an MMX store form (MOVQ `m64, mm`, MOVNTQ, …) at `p` with its effect: the store
 (`storeEffect`), TOP := 0 and the tag word := 0 (`Effect.withMmx`), under a precondition `P` that
@@ -657,7 +638,7 @@ theorem ReadyToStep.afterStep_mmx_mxcsr [Bindings] {s : RamState} (h : ReadyToSt
       writeResult (mmxEnter ((Operand.mxcsr : Operand 32).write t (m t))) (.mmx r) (v t)
         nextIP) :=
   (h.of_agreesExcept (AgreesExcept.afterStep_mmx_mxcsr s length r v m nextIP)
-    h.memory.tables).of_mmxEnter
+    h.ram.memory.tables).of_mmxEnter
 
 /-- Preservation for a conversion into an MMX register from memory. -/
 theorem ReadyToStep.afterStep_load_mmx_mxcsr [Bindings] {s : RamState} (h : ReadyToStep s)
@@ -667,7 +648,7 @@ theorem ReadyToStep.afterStep_load_mmx_mxcsr [Bindings] {s : RamState} (h : Read
       writeResult (mmxEnter ((Operand.mxcsr : Operand 32).write (dataAccess t "load") (m t)))
         (.mmx r) (v t) nextIP) :=
   (h.of_agreesExcept (AgreesExcept.afterStep_load_mmx_mxcsr s length r v m nextIP)
-    h.memory.tables).of_mmxEnter
+    h.ram.memory.tables).of_mmxEnter
 
 /-- A step whose form converts an MMX register into XMM register `r` and sets MXCSR (CVTPI2PS,
 CVTPI2PD), `writeResult (mmxEnter (mxcsr.write t m)) (.xmm r) v nextIP`, has effect `e`: the XMM

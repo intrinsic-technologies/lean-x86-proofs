@@ -20,16 +20,18 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
+
 /-- With `mod = 3` in 64-bit mode, opcode 8B's form selection picks form 1, `MOV_GPRv_GPRv_8B`. -/
-theorem selectLegacy0Opcode8B_run_of_register (context : Instruction_Context) (a b c d e f : Bool) (modrm : BitVec 8)
+theorem selectLegacy0Opcode8B_run_of_register (context : Instruction_Context) (modrm : BitVec 8)
     (hmod : modrm.extractLsb' 6 2 = 3#2) :
-    Select_Legacy_0_Opcode_8B context true a b c d e f modrm = .ok 1 := by
-  simp [Select_Legacy_0_Opcode_8B, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, HAnd.hAnd, AndOp.and, strictAnd]
+    Select_Legacy_0_Opcode_8B context true modrm = .ok 1 := by
+  simp [Select_Legacy_0_Opcode_8B, x86_runtime, pure,
+    Except.pure, hmod, HAnd.hAnd, AndOp.and, strictAnd]
 
 /-- The opcode-8B decoder with a register ModRM: it runs `MOV_GPRv_GPRv_8B` from the state after
 the ModRM fetch, at `ip + 2`, with the ModRM `reg` and `rm` fields. -/
-theorem decodeLegacy0Opcode8B_run_of_register [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy0Opcode8B_run_of_register [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2)
     (hmode : In64BitMode t) (hf : DecoderFeatures t)
     (hfetch : (Mem_Fetch (BitVec.add ip 1#64) 8).run s = (.ok modrm, t)) :
@@ -38,14 +40,14 @@ theorem decodeLegacy0Opcode8B_run_of_register [Bindings] (s t : RamState) (ip : 
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_0_Opcode_8B
   decode_modrm_form s t ip hfetch hmode hf
-    (fun a b c d e f => selectLegacy0Opcode8B_run_of_register context a b c d e f modrm hmod)
+    (selectLegacy0Opcode8B_run_of_register context modrm hmod)
 
 /-- With `mod ≠ 3` in 64-bit mode, opcode 8B's form selection picks form 2, `MOV_GPRv_MEMv_1`. -/
-theorem selectLegacy0Opcode8B_run_of_memory (context : Instruction_Context) (a b c d e f : Bool) (modrm : BitVec 8)
+theorem selectLegacy0Opcode8B_run_of_memory (context : Instruction_Context) (modrm : BitVec 8)
     (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
-    Select_Legacy_0_Opcode_8B context true a b c d e f modrm = .ok 2 := by
-  simp [Select_Legacy_0_Opcode_8B, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, HAnd.hAnd, AndOp.and, strictAnd]
+    Select_Legacy_0_Opcode_8B context true modrm = .ok 2 := by
+  simp [Select_Legacy_0_Opcode_8B, x86_runtime, pure,
+    Except.pure, hmod, HAnd.hAnd, AndOp.and, strictAnd]
 
 /--
 The opcode-8B decoder with a memory ModRM. If fetching the byte after the opcode at `ip` returns a
@@ -53,7 +55,7 @@ ModRM byte with `mod ≠ 3` and leaves state `t` (in 64-bit mode, decoder featur
 decoder runs `MOV_GPRv_MEMv_1` from `t` with `ip + 2` (the address after the ModRM byte) and the
 ModRM fields.
 -/
-theorem decodeLegacy0Opcode8B_run_of_memory [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy0Opcode8B_run_of_memory [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2)
     (hmode : In64BitMode t) (hf : DecoderFeatures t)
     (hfetch : (Mem_Fetch (BitVec.add ip 1#64) 8).run s = (.ok modrm, t)) :
@@ -63,12 +65,7 @@ theorem decodeLegacy0Opcode8B_run_of_memory [Bindings] (s t : RamState) (ip : Bi
   unfold Decode_Legacy_0_Opcode_8B
   refine (specM_bind_run (liftM (Std.Bits.Add_int (n := 64) ip 1)) _ (s := s) rfl).trans ?_
   refine (specM_bind_run _ _ hfetch).trans ?_
-  refine (specM_bind_run (X86.Runtime.sliceInclusive modrm 7 6) _ (s := t) rfl).trans ?_
-  refine (specM_bind_run (X86.Runtime.sliceInclusive modrm 5 3) _ (s := t) rfl).trans ?_
-  refine (specM_bind_run (X86.Runtime.sliceInclusive modrm 2 0) _ (s := t) rfl).trans ?_
-  refine (decoderSelect_run t (fun mode a b c d e f =>
-    Select_Legacy_0_Opcode_8B context mode a b c d e f modrm) _ 2 hmode hf
-    (fun a b c d e f => selectLegacy0Opcode8B_run_of_memory context a b c d e f modrm hmod)).trans ?_
+  decoder_select t hmode hf [] (selectLegacy0Opcode8B_run_of_memory context modrm hmod)
   refine (specM_bind_run (liftM (Std.Bits.Add_int (n := 64) ip 2)) _ (s := t) rfl).trans ?_
   exact specM_bind_pure_unit_run _ t
 

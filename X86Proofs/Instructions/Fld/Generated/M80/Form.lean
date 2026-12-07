@@ -43,10 +43,11 @@ theorem fld_m80_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
   have hcheck := checkLogicalAddressIsReadable80_run_seg t ht seg addr lin hseg hlow
   have hread (u : RamState) (hu : DataReady u) (hext : u.external = t.external) :=
     logicalMemRead_run_seg u hu seg addr lin hseg 64 (by decide) .Memory_Read
-      (.inl rfl) (by omega) (by rw [hext]; exact fun i hi => hmem i (by omega))
+      (.inl rfl) (by rw [memoryLimit_ram]; omega)
+      (by rw [hext]; exact fun i hi => hmem i (by omega))
   have hread8 (u : RamState) (hu : DataReady u) (hext : u.external = t.external) :=
     logicalMemRead_run_seg u hu seg (addr + 8) (lin + 8) hseg8 16 (by decide) .Memory_Read
-      (.inl rfl) (by omega) (by
+      (.inl rfl) (by rw [memoryLimit_ram]; omega) (by
         rw [hext]
         intro i hi
         rw [ofNat_add_eight]
@@ -63,14 +64,18 @@ theorem fld_m80_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (value := (addr + 8 : BitVec 64)) rfl).trans ?_
   refine (specM_bind_run _ _
     (hread8 _ ((ht.oracle (oracleSkip t.oracle 464)).dataAccess "load") rfl)).trans ?_
-  refine (specM_bind_run _ _
-    (s := dataAccess (dataAccess { t with oracle := oracleSkip t.oracle 464 } "load") "load")
-    (t := dataAccess (dataAccess { t with oracle := oracleSkip t.oracle 464 } "load") "load")
-    (value := (Operand.mem lin : Operand 80).read t) ?_).trans ?_
-  · rw [show (Operand.mem lin : Operand 80).read t = memLoad t.external (lin + 8) 16 ++
-      memLoad t.external lin 64 from memLoad80 _ _, ← ofNat_shiftLeft_add_eq_append_any,
-      concatBits_eq_pure _ _ (by decide) (by decide)]
+  have hsrc : ∀ u v : RamState, u.external = t.external → v.external = t.external →
+      X86.Runtime.concatBits (leftSize := 16) (rightSize := 64)
+        ((Operand.mem (lin + 8) : Operand 16).read u) ((Operand.mem lin : Operand 64).read v) =
+      (Operand.mem lin : Operand 80).read t := by
+    intro u v hu hv
+    simp only [Operand.read, hu, hv, memLoad80 t.external lin, ← ofNat_shiftLeft_add_eq_append_any,
+      concatBits_eq]
     rfl
+  rw [hsrc _ _ ?_ ?_]
+  rotate_left
+  · rfl
+  · rfl
   spec_run_until []
   refine (specM_bind_run _ _ (fld_operation _ _ 0 true (.inl rfl) ?_ ?_)).trans ?_
   · exact hpush

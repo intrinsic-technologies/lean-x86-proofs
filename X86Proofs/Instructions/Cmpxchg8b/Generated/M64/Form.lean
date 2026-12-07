@@ -6,16 +6,22 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem cmpxchg8b_m64_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem cmpxchg8b_m64_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (rm : BitVec 3)
     (haddr : ctx.address_size = asz) (hw : ctx.rex_w = 0)
     (off next addr : BitVec 64) (seg : Segment) (isRip : Bool) {baseUsesRsp : Bool}
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s =
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
-    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (ht : DataReady t)
-    (hlow : lin.toNat + 8 ≤ 2^32)
-    (hmem : ∀ i, i < 8 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (ht : DataModel.DataReady t)
+    (hlow : lin.toNat + 8 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write t.external lin 8)
+    (hmem : DataModel.Accessible .Memory_Write t.external lin 8) :
     (X86.Instructions.CMPXCHG8B_MEMq_1 ip ctx mod rm).run s =
       let x := (Operand.mem lin : Operand 64).read t
       let acc := concat32 ((Operand.reg 2 : Operand 64).read t)
@@ -31,14 +37,14 @@ theorem cmpxchg8b_m64_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 
     simp_all
   rw [← hcontext]
   have hread := logicalMemRead_run_seg t ht seg addr lin hseg 64 (by decide)
-    .Memory_Read_Modify_Write (.inr rfl) hlow hmem
-  have hwrite (u : RamState) (hu : DataReady u) (he : u.external = t.external) (v : BitVec 64) :=
+    .Memory_Read_Modify_Write (.inr rfl) hlow hrmw
+  have hwrite (u : X86.State σ) (hu : DataModel.DataReady u) (he : u.external = t.external)
+      (v : BitVec 64) :=
     logicalMemWrite_run_seg u hu seg addr lin hseg 64 (by decide) v hlow
       (by rw [he]; exact hmem)
-  have hd (u : RamState) (hst : SameControls t u) (hcs : u.CS = t.CS) (hcr3 : u.CR3 = t.CR3)
-      (hefer : u.IA32_EFER = t.IA32_EFER) (hcpl : u.CPL = t.CPL) (hdr7 : u.DR7 = t.DR7)
-      (he : u.external = t.external) : DataReady u :=
-    ht.of_sameControls hst hcs hcr3 hefer hcpl hdr7 (he ▸ ht.tables)
+  have hd (u : X86.State σ) (hfix : fixedPart u = fixedPart t) (he : u.external = t.external) :
+      DataModel.DataReady u :=
+    DataModel.dataReady_of_fixedPart ht hfix he
   unfold X86.Instructions.CMPXCHG8B_MEMq_1
   refine (specM_bind_run _ _ hea).trans ?_
   refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
@@ -51,15 +57,15 @@ theorem cmpxchg8b_m64_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 
       Logical_Mem_Read => hread,
       X86.Instructions.Operations.CMPXCHG8B => cmpxchg8b_operation_eq _ _ (by exact hc),
       Logical_Mem_Write => hwrite _
-        (by exact hd _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl
-              rfl rfl) (by rfl) _]
+        (by exact hd _ (by simp only [fixedPart, setFlags, dataAccess, beforeFetch,
+          resetStepFields, clearStatusFlags_store]) rfl) (by rfl) _]
   · simp only [cmpxchg8bSpec, hc, ↓reduceIte, decide_false, writeRmwRegPairOutputs,
       writeRmwOutputs, writeFlagsOutputs, oracleSkip_zero]
     spec_run [
       Logical_Mem_Read => hread,
       X86.Instructions.Operations.CMPXCHG8B => cmpxchg8b_operation_ne _ _ (by exact hc),
       Logical_Mem_Write => hwrite _
-        (by exact hd _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl
-              rfl rfl) (by rfl) _]
+        (by exact hd _ (by simp only [fixedPart, setFlags, dataAccess, beforeFetch,
+          resetStepFields, clearStatusFlags_store]) rfl) (by rfl) _]
 
 end X86Proofs

@@ -20,12 +20,13 @@ This is the one file that unfolds `codeRange` and `Prelude.userAddressLimit`; ot
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
 
-/-- Every byte of `code` is stored in `s`'s memory at its address, and the address is below
-4 GiB. -/
-def CodeIn (code : CodeMap) (s : RamState) : Prop :=
-  ∀ x ∈ code, x.1.toNat < Prelude.userAddressLimit ∧ s.external[x.1]? = some x.2
+/-- Every byte of `code` is a code byte of `s`'s memory at its address, and the address is below
+the memory's limit (4 GiB on the bare machine). -/
+def CodeIn {σ : Type} [PhysicalMemory σ] [MemoryLayout σ] (code : CodeMap) (s : X86.State σ) :
+    Prop :=
+  ∀ x ∈ code, x.1.toNat < memoryLimit σ ∧ MemoryLayout.CodeByte s.external x.1 x.2
 
 /-- `Prelude`'s user address limit is 4 GiB. -/
 theorem userAddressLimit_eq : Prelude.userAddressLimit = 2^32 := rfl
@@ -37,20 +38,27 @@ theorem codeRange_nil (p : BitVec 64) : codeRange p [] = [] := rfl
 theorem codeRange_cons (p : BitVec 64) (b : UInt8) (bytes : List UInt8) :
     codeRange p (b :: bytes) = (p, b) :: codeRange (p + 1) bytes := rfl
 
-theorem CodeIn.append_iff {a b : CodeMap} {s : RamState} :
+section Placed
+
+variable {σ : Type} [PhysicalMemory σ]
+
+theorem CodeIn.append_iff [MemoryLayout σ] {a b : CodeMap} {s : X86.State σ} :
     CodeIn (a ++ b) s ↔ CodeIn a s ∧ CodeIn b s := by
   simp only [CodeIn, List.mem_append]
   exact ⟨fun h => ⟨fun x hx => h x (.inl hx), fun x hx => h x (.inr hx)⟩,
     fun h x hx => hx.elim (h.1 x) (h.2 x)⟩
 
 /-- Code in memory stays in memory if fewer bytes are asked for. -/
-theorem CodeIn.mono {a b : CodeMap} {s : RamState} (hsub : ∀ x ∈ a, x ∈ b) (h : CodeIn b s) :
+theorem CodeIn.mono [MemoryLayout σ] {a b : CodeMap} {s : X86.State σ} (hsub : ∀ x ∈ a, x ∈ b)
+    (h : CodeIn b s) :
     CodeIn a s := fun x hx => h x (hsub x hx)
 
 /-- `CodeIn` depends only on memory. -/
-theorem CodeIn.of_external_eq {code : CodeMap} {s t : RamState} (he : t.external = s.external)
-    (h : CodeIn code s) : CodeIn code t := by
+theorem CodeIn.of_external_eq [MemoryLayout σ] {code : CodeMap} {s t : X86.State σ}
+    (he : t.external = s.external) (h : CodeIn code s) : CodeIn code t := by
   unfold CodeIn; rw [he]; exact h
+
+end Placed
 
 /-- Byte `i` of `codeRange p bytes` is at `p + i`. -/
 theorem mem_codeRange (p : BitVec 64) (bytes : List UInt8) (i : Nat) (hi : i < bytes.length) :
@@ -110,22 +118,38 @@ theorem codeRange_append (p : BitVec 64) (l₁ l₂ : List UInt8) :
     rw [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm (BitVec.ofNat 64 _)]
     rfl
 
+section Placed
+
+variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
+  [Handle_Vectored_Event.Semantics σ]
+
 /-- Bytes placed at `p` are stored at `p`. -/
-theorem CodeIn.bytesAt {p : BitVec 64} {bytes : List UInt8} {s : RamState}
-    (h : CodeIn (codeRange p bytes) s) : BytesAt s p bytes :=
+theorem CodeIn.bytesAt [Bindings] [MemoryModel σ] {p : BitVec 64} {bytes : List UInt8}
+    {s : X86.State σ} (h : CodeIn (codeRange p bytes) s) : BytesAt s p bytes :=
   fun i hi => (h _ (mem_codeRange p bytes i hi)).2
 
-/-- Bytes placed at `p` lie below 4 GiB, as a bound on `p` (the bound step lemmas take). -/
-theorem CodeIn.low {p : BitVec 64} {bytes : List UInt8} {s : RamState}
+omit [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ] in
+/-- Bytes placed at `p` lie below the memory's limit, as a bound on `p` (the bound step lemmas
+take). -/
+theorem CodeIn.below [MemoryLayout σ] {p : BitVec 64} {bytes : List UInt8} {s : X86.State σ}
     (h : CodeIn (codeRange p bytes) s) (hne : 0 < bytes.length) (hlen : bytes.length < 2^32) :
-    p.toNat + bytes.length ≤ 2^32 := by
+    p.toNat + bytes.length ≤ memoryLimit σ := by
   have h0 := (h _ (mem_codeRange p bytes 0 hne)).1
   have hl := (h _ (mem_codeRange p bytes (bytes.length - 1) (by omega))).1
-  simp only [Prelude.userAddressLimit, BitVec.toNat_add, BitVec.toNat_ofNat] at h0 hl
+  have hroom : memoryLimit σ + 2 ^ 32 ≤ 2 ^ 64 := MemoryLayout.limit_room
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at h0 hl
   rw [Nat.mod_eq_of_lt (a := bytes.length - 1) (by omega)] at hl
   have hp : p.toNat < 2^64 := p.isLt
   omega
 
+/-- On the bare machine, bytes placed at `p` lie below 4 GiB (`CodeIn.below` with the limit
+written out, for arithmetic). -/
+theorem CodeIn.low {p : BitVec 64} {bytes : List UInt8} {s : RamState}
+    (h : CodeIn (codeRange p bytes) s) (hne : 0 < bytes.length) (hlen : bytes.length < 2^32) :
+    p.toNat + bytes.length ≤ 2^32 :=
+  h.below hne hlen
+
+end Placed
 
 /-! ### Code inside a block: an instruction's bytes inside the block's -/
 

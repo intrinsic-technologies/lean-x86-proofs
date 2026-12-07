@@ -23,7 +23,7 @@ theorem decodeLegacy0_run_of_pop_at [Bindings] (s : RamState) (h : ReadyToStep s
     rw [hop'] at this
     exact this
   have hmode (j : Nat) : In64BitMode (afterFetches (beforeFetch s) j) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) (k + 2)) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features

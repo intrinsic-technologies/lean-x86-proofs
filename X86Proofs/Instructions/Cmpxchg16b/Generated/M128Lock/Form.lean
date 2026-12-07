@@ -6,16 +6,22 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem cmpxchg16b_lock_m128_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem cmpxchg16b_lock_m128_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (rm : BitVec 3)
     (haddr : ctx.address_size = asz) (hw : ctx.rex_w = 1)
     (off next addr : BitVec 64) (seg : Segment) (isRip : Bool) {baseUsesRsp : Bool}
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s =
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
-    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (ht : DataReady t)
-    (hlow : lin.toNat + 16 ≤ 2^32)
-    (hmem : ∀ i, i < 16 → (t.external[lin + BitVec.ofNat 64 i]?).isSome)
+    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (ht : DataModel.DataReady t)
+    (hlow : lin.toNat + 16 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write t.external lin 16)
+    (hmem : DataModel.Accessible .Memory_Write t.external lin 16)
     (hlk : LockReady t lin 16) :
     (X86.Instructions.CMPXCHG16B_LOCK_MEMdq ip ctx mod rm).run s =
       let x := (Operand.mem lin : Operand 128).read t
@@ -29,14 +35,15 @@ theorem cmpxchg16b_lock_m128_form [Bindings] {asz : Int} (s t : RamState) (ip : 
     cases ctx
     simp_all
   rw [← hcontext]
-  have hread := logicalMemRead_run_seg_lock t ht seg addr lin hseg 128 (by decide) hlow hmem hlk
-  have hwrite (u : RamState) (hu : DataReady u) (he : u.external = t.external) (v : BitVec 128) :=
-    logicalMemWrite_run_seg_lock u hu seg addr lin hseg 128 (by decide) v hlow
+  have hread := logicalMemRead_run_seg_lock_data t ht seg addr lin hseg 128 (by decide) hlow hrmw
+    hlk
+  have hwrite (u : X86.State σ) (hu : DataModel.DataReady u) (he : u.external = t.external)
+      (v : BitVec 128) :=
+    logicalMemWrite_run_seg_lock_data u hu seg addr lin hseg 128 (by decide) v hlow
       (by rw [he]; exact hmem)
-  have hd (u : RamState) (hst : SameControls t u) (hcs : u.CS = t.CS) (hcr3 : u.CR3 = t.CR3)
-      (hefer : u.IA32_EFER = t.IA32_EFER) (hcpl : u.CPL = t.CPL) (hdr7 : u.DR7 = t.DR7)
-      (he : u.external = t.external) : DataReady u :=
-    ht.of_sameControls hst hcs hcr3 hefer hcpl hdr7 (he ▸ ht.tables)
+  have hd (u : X86.State σ) (hfix : fixedPart u = fixedPart t) (he : u.external = t.external) :
+      DataModel.DataReady u :=
+    DataModel.dataReady_of_fixedPart ht hfix he
   unfold X86.Instructions.CMPXCHG16B_LOCK_MEMdq
   refine (specM_bind_run _ _ hea).trans ?_
   refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
@@ -49,15 +56,15 @@ theorem cmpxchg16b_lock_m128_form [Bindings] {asz : Int} (s t : RamState) (ip : 
       Logical_Mem_Read => hread,
       X86.Instructions.Operations.CMPXCHG16B => cmpxchg16b_operation_eq _ _ (by exact hc),
       Logical_Mem_Write => hwrite _
-        (by exact hd _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl
-              rfl rfl) (by rfl) _]
+        (by exact hd _ (by simp only [fixedPart, setFlags, dataAccess, beforeFetch,
+          resetStepFields, clearStatusFlags_store]) rfl) (by rfl) _]
   · simp only [cmpxchg16bSpec, hc, ↓reduceIte, decide_false, writeRmwRegPairOutputs,
       writeRmwOutputs, writeFlagsOutputs, oracleSkip_zero, Operand.write_reg64]
     spec_run [
       Logical_Mem_Read => hread,
       X86.Instructions.Operations.CMPXCHG16B => cmpxchg16b_operation_ne _ _ (by exact hc),
       Logical_Mem_Write => hwrite _
-        (by exact hd _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl
-              rfl rfl) (by rfl) _]
+        (by exact hd _ (by simp only [fixedPart, setFlags, dataAccess, beforeFetch,
+          resetStepFields, clearStatusFlags_store]) rfl) (by rfl) _]
 
 end X86Proofs

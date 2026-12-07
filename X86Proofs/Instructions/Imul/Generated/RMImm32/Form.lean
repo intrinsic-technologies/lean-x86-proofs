@@ -7,7 +7,12 @@ namespace X86Proofs
 
 open X86 X86.Helpers X86.Machine X86.UserProcess
 
-theorem imul_r_m_imm32_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem imul_r_m_imm32_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t u : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (n : Nat) (hn : n = 64 ∨ n = 32) (hsize : ctx.operand_size = n)
     (haddr : ctx.address_size = asz) (hlock : ctx.lock_prefix_present = false)
@@ -16,9 +21,9 @@ theorem imul_r_m_imm32_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitV
     (hfetch : (Mem_Fetch next 32).run t = (.ok imm, u))
     (hrip : Handle_RIP_Relative_Address asz isRip off (BitVec.add next 4#64) = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady u) (hmode : In64BitMode u)
-    (hlow : lin.toNat + n / 8 ≤ 2^32)
-    (hmem : ∀ i, i < n / 8 → (u.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady u) (hmode : In64BitMode u)
+    (hlow : lin.toNat + n / 8 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read u.external lin (n / 8)) :
     (X86.Instructions.IMUL_GPRv_MEMv_IMMz ip ctx mod reg rm).run s =
       let dst : Operand n := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       let v := dataAccess u "load"
@@ -42,7 +47,7 @@ theorem imul_r_m_imm32_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitV
     spec_bind_rfl
     refine (specM_bind_run _ _ (s := u) (value := addr) (by
       show (liftM (Handle_RIP_Relative_Address asz isRip off (BitVec.add next 4#64)) :
-        X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = _
+        X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = _
       rw [hrip]; rfl)).trans ?_
     spec_run [
       Logical_Mem_Read => hread,
@@ -64,14 +69,15 @@ theorem imul_r_m_imm32_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitV
     spec_bind_rfl
     refine (specM_bind_run _ _ (s := u) (value := addr) (by
       show (liftM (Handle_RIP_Relative_Address asz isRip off (BitVec.add next 4#64)) :
-        X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = _
+        X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = _
       rw [hrip]; rfl)).trans ?_
     spec_run [
       Logical_Mem_Read => hread,
       X86.Instructions.Operations.IMUL_SINGLE => imul_operation _ 32 (by decide) _ _,
       Write_GPR => writeGPR32_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
 
-theorem imul_r16_m16_imm16_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 64)
+theorem imul_r16_m16_imm16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t u : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (hsize : ctx.operand_size = 16)
     (haddr : ctx.address_size = asz) (hlock : ctx.lock_prefix_present = false)
@@ -80,9 +86,9 @@ theorem imul_r16_m16_imm16_form [Bindings] {asz : Int} (s t u : RamState) (ip : 
     (hfetch : (Mem_Fetch next 16).run t = (.ok imm, u))
     (hrip : Handle_RIP_Relative_Address asz isRip off (BitVec.add next 2#64) = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady u) (hmode : In64BitMode u)
-    (hlow : lin.toNat + 2 ≤ 2^32)
-    (hmem : ∀ i, i < 2 → (u.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady u) (hmode : In64BitMode u)
+    (hlow : lin.toNat + 2 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read u.external lin (2)) :
     (X86.Instructions.IMUL_GPRv_MEMv_IMMz ip ctx mod reg rm).run s =
       let dst : Operand 16 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       let v := dataAccess u "load"
@@ -105,7 +111,7 @@ theorem imul_r16_m16_imm16_form [Bindings] {asz : Int} (s t u : RamState) (ip : 
   spec_bind_rfl
   refine (specM_bind_run _ _ (s := u) (value := addr) (by
     show (liftM (Handle_RIP_Relative_Address asz isRip off (BitVec.add next 2#64)) :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = _
+      X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = _
     rw [hrip]; rfl)).trans ?_
   spec_run [
     Logical_Mem_Read => hread,

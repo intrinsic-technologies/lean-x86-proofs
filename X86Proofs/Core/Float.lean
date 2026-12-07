@@ -1,4 +1,7 @@
 import X86Proofs.Core.Run
+import X86Proofs.Core.FloatTotal.FromInt
+import X86Proofs.Core.FloatTotal.Predicates
+import X86Proofs.Core.FloatTotal.Sqrt
 import X86Proofs.Core.Lanes
 import X86Proofs.Core.Shift
 import X86.Instructions.ADDSS
@@ -27,7 +30,8 @@ as lean-x86's own functions, evaluated at the MXCSR value the instruction reads:
 
 - `mxRun m mx`: the result of `m` (a lean-x86 computation that reads nothing but MXCSR and changes
   nothing, `ReadsMxcsr m`) at MXCSR = `mx`. `ReadsMxcsr.run_eq`: such an `m` returns `mxRun m
-  s.MXCSR` from any state `s` and leaves it unchanged. `reads_mxcsr` proves `ReadsMxcsr` of a
+  s.MXCSR` from a RAM state `s` and leaves it unchanged. `MxcsrRuns.run_eq` extends this to
+  another memory type by relating an action to the same lane on RAM. `reads_mxcsr` proves this for a
   lean-x86 helper by stepping through its body (binds, `pure`, `liftM` of total helpers, `assert`,
   `readInitialized`, branches, the MXCSR field reads).
 - The lanes: `fpArith e op mx x y` (`FP.Arithmetic`: ADD, SUB, MUL, DIV), `fpMinMax e isMax mx x
@@ -37,8 +41,9 @@ as lean-x86's own functions, evaluated at the MXCSR value the instruction reads:
   e r mx x` (`FP.From_Int`, a signed integer to a float), each the pair (result, exception flags),
   with DAZ, RC, FTZ and the underflow mask taken from `mx` as the forms take them (`mxDaz`, `mxRc`,
   `mxFtz`, `mxUm`). lean-x86's helpers are written in a monad with runtime errors (an assertion or
-  a read of an uninitialized local could fail); the library does not prove that they never do, so
-  each lane comes with a definedness predicate (`FpArithOk`, `FpMinMaxOk`, `FpSqrtOk`,
+  a read of an uninitialized local could fail). `Core/FloatTotal.lean` proves totality at 32 and
+  64 bits for arithmetic, square root, both comparisons, min/max and conversion from integers.
+  Each lane comes with a definedness predicate (`FpArithOk`, `FpMinMaxOk`, `FpSqrtOk`,
   `FpCompareOk`, `FpCompare5Ok`, `FpConvertOk`, `FpFromIntOk`: lean-x86 returns a value, `LaneOk`)
   that the triples take as a precondition, and the lane function is that value (`laneVal`).
   `fpArith_run`, `fpMinMax_run`, …, `fpFromInt_run`: the helper, run from a state whose MXCSR is
@@ -54,11 +59,9 @@ as lean-x86's own functions, evaluated at the MXCSR value the instruction reads:
   `fp_scalar_minmax`, `fp_scalar_sqrt` and `fp_packed_start…` through the MXCSR reads before it.
 - Conversions to integers (CVTSS2SI, CVTTPD2DQ, …): `fpToInt e r rm mx x` (`FP.To_Int`, the
   float `x` to a signed `r`-bit integer, rounding mode `rm`, DAZ from `mx`; lean-x86's integer
-  indefinite value for a NaN or an out-of-range value), with `FpToIntOk` and `fpToInt_run`. Unlike
-  the other lanes it is a `PartialResult` (it may diverge: `FP87.Convert_From_Float` normalizes a
-  denormal with a loop), so `FpToIntOk` says that it terminates with a value, the forms and their
-  operations are `PartialSpecM`, and `partialSpecM_forIn_lanes`, `fp_cvt_loop_partial` are the
-  packed loop's lemma and tactic in `PartialSpecM`.
+  indefinite value for a NaN or an out-of-range value), with `FpToIntOk` (lean-x86 returns a
+  value, no failed assertion) and `fpToInt_run`. It is total (`Except`, and
+  its forms `SpecM`), so the packed conversions use `fp_cvt_loop` as the other lanes do.
 - Reciprocal approximations (RCPSS, RSQRTPS, …): `fpRcp x`, `fpRsqrt x` (`FP.Reciprocal`,
   `FP.Reciprocal_Sqrt` on a single-precision `x`), which read no MXCSR, return no flags and send a
   normal `x` to the machine's numerical binding (`Emulate_RCPSS`, `Emulate_RSQRTSS`), which may
@@ -103,50 +106,58 @@ def mxOr (mx : BitVec 32) (f : BitVec 6) : BitVec 32 := mx ||| f.setWidth 32
 
 /-- All six SIMD floating-point exceptions are masked (MXCSR bits 7–12 set): a floating-point SSE
 form raises no #XM (nor #UD for `CR4.OSXMMEXCPT = 0`) and only records the exception flags. -/
-def MxcsrPre (s : RamState) : Prop := s.MXCSR.extractLsb' 7 6 = 0x3F
+def MxcsrPre {σ : Type} (s : X86.State σ) : Prop := s.MXCSR.extractLsb' 7 6 = 0x3F
 
-/-- ORing in exception flags keeps the masks. -/
-theorem MxcsrPre.mxOr {s t : RamState} (h : MxcsrPre s) (f : BitVec 6)
-    (ht : t.MXCSR = X86Proofs.mxOr s.MXCSR f) : MxcsrPre t := by
-  unfold MxcsrPre at *
-  rw [ht, ← h]
+/-- An exception flag can change only the low six bits. -/
+theorem mxOr_extractLsb'_high (mx : BitVec 32) (flags : BitVec 6) (start len : Nat)
+    (h : 6 ≤ start) : (mxOr mx flags).extractLsb' start len = mx.extractLsb' start len := by
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
-  simp only [X86Proofs.mxOr, BitVec.getLsbD_extractLsb', hi, decide_true, Bool.true_and,
-    BitVec.getLsbD_or]
-  simp [BitVec.getLsbD_of_ge f (7 + i) (by omega)]
+  simp only [mxOr, BitVec.getLsbD_extractLsb', hi, decide_true, Bool.true_and, BitVec.getLsbD_or]
+  simp [BitVec.getLsbD_of_ge flags (start + i) (by omega)]
+
+theorem mxOr_extractLsb'_masks (mx : BitVec 32) (flags : BitVec 6) :
+    (mxOr mx flags).extractLsb' 7 6 = mx.extractLsb' 7 6 :=
+  mxOr_extractLsb'_high mx flags 7 6 (by decide)
+
+theorem MxcsrPre.mxOr {σ : Type} {s t : X86.State σ} (h : MxcsrPre s) (f : BitVec 6)
+    (ht : t.MXCSR = X86Proofs.mxOr s.MXCSR f) : MxcsrPre t := by
+  unfold MxcsrPre at *
+  rwa [ht, mxOr_extractLsb'_masks]
 
 /-! ### The MXCSR reads and writes of the forms -/
 
-theorem getDAZ_run [Bindings] (size : Int) (h : (size == 16) = false) (s : RamState) :
-    (FP.Get_DAZ size : SpecM X86.Exception RamState Bool).run s = (.ok (mxDaz s.MXCSR), s) := by
+variable {σ : Type}
+
+theorem getDAZ_run [Bindings] (size : Int) (h : (size == 16) = false) (s : X86.State σ) :
+    (FP.Get_DAZ size : SpecM X86.Exception (X86.State σ) Bool).run s = (.ok (mxDaz s.MXCSR), s) := by
   unfold FP.Get_DAZ
   simp only [h, Bool.false_eq_true, ↓reduceIte]
   rfl
 
-theorem getFTZ_run [Bindings] (size : Int) (h : (size == 16) = false) (s : RamState) :
-    (FP.Get_FTZ size : SpecM X86.Exception RamState Bool).run s = (.ok (mxFtz s.MXCSR), s) := by
+theorem getFTZ_run [Bindings] (size : Int) (h : (size == 16) = false) (s : X86.State σ) :
+    (FP.Get_FTZ size : SpecM X86.Exception (X86.State σ) Bool).run s = (.ok (mxFtz s.MXCSR), s) := by
   unfold FP.Get_FTZ
   simp only [h, Bool.false_eq_true, ↓reduceIte]
   rfl
 
-theorem mxcsrUM_run (s : RamState) :
-    (X86.MXCSR.UM : SpecM X86.Exception RamState _).run s =
+theorem mxcsrUM_run (s : X86.State σ) :
+    (X86.MXCSR.UM : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok (s.MXCSR.extractLsb' 11 1), s) := rfl
 
-theorem mxcsrRC_run (s : RamState) :
-    (X86.MXCSR.RC : SpecM X86.Exception RamState _).run s = (.ok (mxRc s.MXCSR), s) := rfl
+theorem mxcsrRC_run (s : X86.State σ) :
+    (X86.MXCSR.RC : SpecM X86.Exception (X86.State σ) _).run s = (.ok (mxRc s.MXCSR), s) := rfl
 
-theorem mxcsrMasks_run (s : RamState) :
-    (X86.MXCSR.Exception_Masks : SpecM X86.Exception RamState _).run s =
+theorem mxcsrMasks_run (s : X86.State σ) :
+    (X86.MXCSR.Exception_Masks : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok (s.MXCSR.extractLsb' 7 6), s) := rfl
 
-theorem mxcsrFlags_run (s : RamState) :
-    (X86.MXCSR.Exception_Flags : SpecM X86.Exception RamState _).run s =
+theorem mxcsrFlags_run (s : X86.State σ) :
+    (X86.MXCSR.Exception_Flags : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok (s.MXCSR.extractLsb' 0 6), s) := rfl
 
-theorem mxcsrSetFlags_run (s : RamState) (v : BitVec 6) :
-    (X86.MXCSR.setException_Flags v : SpecM X86.Exception RamState _).run s =
+theorem mxcsrSetFlags_run (s : X86.State σ) (v : BitVec 6) :
+    (X86.MXCSR.setException_Flags v : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok (), { s with MXCSR := setSlice s.MXCSR 0 6 v }) := rfl
 
 theorem decodeRoundingMode_eq (rc : BitVec 2) : FP.Decode_Rounding_Mode rc = .ok (rcMode rc) := by
@@ -176,7 +187,7 @@ theorem prioritizeExceptions_masked (f : BitVec 6) : FP.Prioritize_Exceptions f 
     intro i _
     simp
   simp (config := { decide := true }) only [x86_runtime, stdIsZero_eq_ok,
-    bind_pure_comp, map_pure, pure_bind, h0]
+    bind_pure_comp, h0]
   rfl
 
 theorem isZero_masked (f : BitVec 6) :
@@ -191,8 +202,8 @@ theorem isZero_masked (f : BitVec 6) :
 
 /-- With every exception masked, `FP.Check_Exceptions f` ORs the flags `f` into MXCSR and
 raises nothing. -/
-theorem checkExceptions_run (s : RamState) (f : BitVec 6) (hm : MxcsrPre s) :
-    (FP.Check_Exceptions f (s.MXCSR.extractLsb' 7 6) : SpecM X86.Exception RamState Unit).run s =
+theorem checkExceptions_run (s : X86.State σ) (f : BitVec 6) (hm : MxcsrPre s) :
+    (FP.Check_Exceptions f (s.MXCSR.extractLsb' 7 6) : SpecM X86.Exception (X86.State σ) Unit).run s =
       (.ok (), { s with MXCSR := mxOr s.MXCSR f }) := by
   unfold MxcsrPre at hm
   unfold FP.Check_Exceptions
@@ -238,6 +249,23 @@ def mxState (mx : BitVec 32) : RamState := { (default : RamState) with MXCSR := 
 def mxRun {α : Type} (m : SpecM X86.Exception RamState α) (mx : BitVec 32) :
     Except (Error X86.Exception) α :=
   (m.run (mxState mx)).1
+
+/-- A machine action gives the same result as its RAM reference when their control fields
+agree. Both runs preserve the state, including on error. -/
+structure ControlRuns {σ α : Type} (agree : X86.State σ → RamState → Prop) (m : SpecM X86.Exception (X86.State σ) α)
+    (reference : SpecM X86.Exception RamState α) : Prop where
+  same : ∀ (s : X86.State σ) (t : RamState), agree s t →
+    ∃ result, m.run s = (result, s) ∧ reference.run t = (result, t)
+
+/-- The lane action depends only on MXCSR. -/
+abbrev MxcsrRuns {σ α : Type} := @ControlRuns σ α (fun s t => s.MXCSR = t.MXCSR)
+
+/-- Running on an arbitrary machine gives the result specified by the RAM reference. -/
+theorem MxcsrRuns.run_eq {m : SpecM X86.Exception (X86.State σ) α}
+    {reference : SpecM X86.Exception RamState α} (h : MxcsrRuns m reference) (s : X86.State σ) :
+    m.run s = (mxRun reference s.MXCSR, s) := by
+  obtain ⟨r, hs, ht⟩ := h.same s (mxState s.MXCSR) rfl
+  simpa only [mxRun, ht] using hs
 
 /-- `m` reads nothing but MXCSR and changes nothing: from any state it returns its result at that
 state's MXCSR and leaves the state as it was. -/
@@ -310,6 +338,86 @@ theorem ftz : ReadsMxcsr (X86.MXCSR.FTZ : SpecM X86.Exception RamState _) := ⟨
 
 end ReadsMxcsr
 
+namespace ControlRuns
+
+variable {agree : X86.State σ → RamState → Prop} {α β : Type} {m : SpecM X86.Exception (X86.State σ) α}
+  {m₀ : SpecM X86.Exception RamState α}
+
+theorem pure' (a : α) : ControlRuns agree (pure a) (pure a) :=
+  ⟨fun _ _ _ => ⟨_, rfl, rfl⟩⟩
+
+theorem bind' {k : α → SpecM X86.Exception (X86.State σ) β}
+    {k₀ : α → SpecM X86.Exception RamState β}
+    (hm : ControlRuns agree m m₀) (hk : ∀ a, ControlRuns agree (k a) (k₀ a)) :
+    ControlRuns agree (m >>= k) (m₀ >>= k₀) := by
+  refine ⟨fun s t hmx => ?_⟩
+  obtain ⟨r, hs, ht⟩ := hm.same s t hmx
+  simp only [specM_run_bind, hs, ht]
+  cases r with
+  | error e => exact ⟨_, rfl, rfl⟩
+  | ok a => exact (hk a).same s t hmx
+
+theorem lift (e : Except (Error Empty) α) : ControlRuns agree (liftM e) (liftM e) := by
+  cases e <;> exact ⟨fun _ _ _ => ⟨_, rfl, rfl⟩⟩
+
+theorem ite' {c : Prop} [Decidable c] {a b : SpecM X86.Exception (X86.State σ) α}
+    {a₀ b₀ : SpecM X86.Exception RamState α}
+    (ha : c → ControlRuns agree a a₀) (hb : ¬ c → ControlRuns agree b b₀) :
+    ControlRuns agree (if c then a else b) (if c then a₀ else b₀) := by
+  by_cases h : c
+  · simpa only [ite_eq_left h] using ha h
+  · simpa only [ite_eq_right h] using hb h
+
+theorem dite' {c : Prop} [Decidable c] {a : c → SpecM X86.Exception (X86.State σ) α}
+    {b : ¬ c → SpecM X86.Exception (X86.State σ) α}
+    {a₀ : c → SpecM X86.Exception RamState α} {b₀ : ¬ c → SpecM X86.Exception RamState α}
+    (ha : ∀ h, ControlRuns agree (a h) (a₀ h)) (hb : ∀ h, ControlRuns agree (b h) (b₀ h)) :
+    ControlRuns agree (dite c a b) (dite c a₀ b₀) := by
+  by_cases h : c
+  · simpa only [dite_eq_left h] using ha h
+  · simpa only [dite_eq_right h] using hb h
+
+theorem throw' (e : Error X86.Exception) : ControlRuns (α := α) agree (throw e) (throw e) :=
+  ⟨fun _ _ _ => ⟨_, rfl, rfl⟩⟩
+
+theorem assert' (c : Bool) : ControlRuns agree (assert c) (assert c) := by
+  cases c <;> exact ⟨fun _ _ _ => ⟨_, rfl, rfl⟩⟩
+
+theorem readInitialized' (o : Option α) :
+    ControlRuns agree (readInitialized o) (readInitialized o) := by
+  cases o <;> exact ⟨fun _ _ _ => ⟨_, rfl, rfl⟩⟩
+
+end ControlRuns
+
+namespace MxcsrRuns
+
+theorem om : MxcsrRuns (σ := σ) X86.MXCSR.OM X86.MXCSR.OM := by
+  refine ⟨fun s t heq => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.MXCSR.extractLsb' 10 1), t) = (Except.ok (s.MXCSR.extractLsb' 10 1), t)
+  rw [heq]
+
+theorem um : MxcsrRuns (σ := σ) X86.MXCSR.UM X86.MXCSR.UM := by
+  refine ⟨fun s t heq => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.MXCSR.extractLsb' 11 1), t) = (Except.ok (s.MXCSR.extractLsb' 11 1), t)
+  rw [heq]
+
+theorem rc : MxcsrRuns (σ := σ) X86.MXCSR.RC X86.MXCSR.RC := by
+  refine ⟨fun s t heq => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.MXCSR.extractLsb' 13 2), t) = (Except.ok (s.MXCSR.extractLsb' 13 2), t)
+  rw [heq]
+
+theorem daz : MxcsrRuns (σ := σ) X86.MXCSR.DAZ X86.MXCSR.DAZ := by
+  refine ⟨fun s t heq => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.MXCSR.extractLsb' 6 1), t) = (Except.ok (s.MXCSR.extractLsb' 6 1), t)
+  rw [heq]
+
+theorem ftz : MxcsrRuns (σ := σ) X86.MXCSR.FTZ X86.MXCSR.FTZ := by
+  refine ⟨fun s t heq => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.MXCSR.extractLsb' 15 1), t) = (Except.ok (s.MXCSR.extractLsb' 15 1), t)
+  rw [heq]
+
+end MxcsrRuns
+
 open Lean Meta Elab Tactic in
 /-- One step of `reads_mxcsr`: introduce a bound value, or apply the `ReadsMxcsr` rule for the head
 of the computation (bind, `pure`, `liftM`, `assert`, `readInitialized`, `if`, `throw`, an MXCSR
@@ -319,7 +427,10 @@ elab "reads_mxcsr_step" : tactic => withMainContext do
   if tgt.isForall then
     evalTactic (← `(tactic| intro _))
     return
-  unless tgt.isAppOf ``ReadsMxcsr do throwError "reads_mxcsr: not a ReadsMxcsr goal"
+  if tgt.isAppOf ``ReadsMxcsr then
+    evalTactic (← `(tactic| refine ⟨MxcsrRuns.run_eq ?_⟩))
+    return
+  unless tgt.isAppOf ``MxcsrRuns || tgt.isAppOf ``ControlRuns do throwError "reads_mxcsr: not a MxcsrRuns goal"
   let some m := tgt.getAppArgs.back? | throwError "reads_mxcsr: unexpected goal"
   let m := m.consumeMData
   if m.isLet || m.isAppOf ``letFun then
@@ -327,26 +438,27 @@ elab "reads_mxcsr_step" : tactic => withMainContext do
     return
   let head := m.getAppFn.constName?.getD .anonymous
   let run (t : TSyntax `tactic) : TacticM Unit := evalTactic t
-  if head == ``Bind.bind then run (← `(tactic| refine ReadsMxcsr.bind' ?_ ?_))
-  else if head == ``Pure.pure then run (← `(tactic| exact ReadsMxcsr.pure' _))
-  else if head == ``liftM then run (← `(tactic| exact ReadsMxcsr.lift _))
-  else if head == ``X86.Runtime.assert then run (← `(tactic| exact ReadsMxcsr.assert' _))
+  if head == ``Bind.bind then run (← `(tactic| refine ControlRuns.bind' ?_ ?_))
+  else if head == ``Pure.pure then run (← `(tactic| exact ControlRuns.pure' _))
+  else if head == ``liftM then run (← `(tactic| exact ControlRuns.lift _))
+  else if head == ``X86.Runtime.assert then run (← `(tactic| exact ControlRuns.assert' _))
   else if head == ``X86.Runtime.readInitialized then
-    run (← `(tactic| exact ReadsMxcsr.readInitialized' _))
-  else if head == ``ite then run (← `(tactic| refine ReadsMxcsr.ite' ?_ ?_))
-  else if head == ``dite then run (← `(tactic| refine ReadsMxcsr.dite' ?_ ?_))
+    run (← `(tactic| exact ControlRuns.readInitialized' _))
+  else if head == ``ite then run (← `(tactic| refine ControlRuns.ite' ?_ ?_))
+  else if head == ``dite then run (← `(tactic| refine ControlRuns.dite' ?_ ?_))
   else if head == ``MonadExcept.throw || head == ``throw || head == ``throwThe then
-    run (← `(tactic| exact ReadsMxcsr.throw' _))
-  else if head == ``X86.MXCSR.OM then run (← `(tactic| exact ReadsMxcsr.om))
-  else if head == ``X86.MXCSR.UM then run (← `(tactic| exact ReadsMxcsr.um))
-  else if head == ``X86.MXCSR.RC then run (← `(tactic| exact ReadsMxcsr.rc))
-  else if head == ``X86.MXCSR.DAZ then run (← `(tactic| exact ReadsMxcsr.daz))
-  else if head == ``X86.MXCSR.FTZ then run (← `(tactic| exact ReadsMxcsr.ftz))
+    run (← `(tactic| exact ControlRuns.throw' _))
+  else if head == ``X86.MXCSR.OM then run (← `(tactic| exact MxcsrRuns.om))
+  else if head == ``X86.MXCSR.UM then run (← `(tactic| exact MxcsrRuns.um))
+  else if head == ``X86.MXCSR.RC then run (← `(tactic| exact MxcsrRuns.rc))
+  else if head == ``X86.MXCSR.DAZ then run (← `(tactic| exact MxcsrRuns.daz))
+  else if head == ``X86.MXCSR.FTZ then run (← `(tactic| exact MxcsrRuns.ftz))
   else if (← isMatcherApp m) then run (← `(tactic| split))
   else if head != .anonymous then run (← `(tactic| unfold $(mkIdent head):ident))
   else throwError "reads_mxcsr: cannot step {m}"
 
-/-- Prove `ReadsMxcsr m` for a lean-x86 computation `m` built from binds, `pure`, `liftM` of total
+/-- Relate a lean-x86 computation to its RAM reference using MXCSR reads, or prove
+`ReadsMxcsr` on RAM, for a computation built from binds, `pure`, `liftM` of total
 helpers, `assert`, `readInitialized`, branches, `throw` and MXCSR field reads (unfolding the
 helpers it calls). -/
 macro "reads_mxcsr" : tactic => `(tactic| repeat' reads_mxcsr_step)
@@ -444,39 +556,186 @@ def fpCompare (e : Nat) (signalling : Bool) (mx : BitVec 32) (x y : BitVec e) :
 def FpCompareOk (e : Nat) (signalling : Bool) (mx : BitVec 32) (x y : BitVec e) : Prop :=
   LaneOk (fpCompareRun e signalling mx x y)
 
-theorem fpArith_reads (N : Int) (hN : N = 32 ∨ N = 64) (op : «FP::Arithmetic_Op_Type»)
+/-! ### Totality of the SSE lane helpers -/
+
+namespace FloatTotal
+
+theorem StateReturns.lane {m : MachineM α} {mx : BitVec 32}
+    (h : StateReturns (mxState mx) m (fun _ => True)) : LaneOk (mxRun m mx) := by
+  obtain ⟨v, hv, _⟩ := h
+  exact ⟨v, congrArg Prod.fst hv⟩
+
+private theorem readInitialized_some' {α : Type} (a : α) :
+    (readInitialized (some a) : MachineM α) = pure a := rfl
+
+local macro "arith_flags " hf:term:max s:term:max : tactic => `(tactic| (
+    intro ur hu
+    simp only [lift_ok (pack_eq $hf _), lift_ok (zero_eq $hf _), lift_ok (snan_eq $hf _),
+      lift_ok (subnormal_eq $hf _), lift_ok (infinite_eq $hf _), lift_ok (inexact_eq $hf ur hu),
+      lift_ok (bit_eq _), read_ok _ hu.invalid, read_ok _ hu.overflow, read_ok _ hu.underflow,
+      read_ok _ hu.inexact, read_ok _ hu.significand, readInitialized_some', pure_bind]
+    refine StateReturns.after (m := X86.MXCSR.OM) (v := ($s).MXCSR.extractLsb' 10 1) rfl ?_
+    split <;> exact ⟨_, rfl, trivial⟩))
+
+theorem arithmetic (hf : Format E N) (op : «FP::Arithmetic_Op_Type») (x y : Bits N)
+    (daz : Bool) (rm : Rounding_Mode) (ftz mu : Bool) (s : RamState) :
+    StateReturns s (FP.Arithmetic op x y daz rm ftz mu) (fun _ => True) := by
+  have hE := format_exp hf
+  subst E
+  simp only [FP.Arithmetic, assert_of_true (format_size hf), pure_bind]
+  refine StateReturns.bind (unpack hf s x daz) (fun ux _ => ?_)
+  refine StateReturns.bind (unpack hf s y daz) (fun uy _ => ?_)
+  refine StateReturns.after (rounding_context hf s rm ftz) ?_
+  simp only [lift_ok (nan_eq hf _), pure_bind]
+  split <;> rename_i hx
+  · refine StateReturns.bind (StateReturns.lifted s (round_nan hf ux _ hx)) ?_
+    arith_flags hf s
+  · split <;> rename_i hy
+    · refine StateReturns.bind (StateReturns.lifted s (round_nan hf uy _ hy)) ?_
+      arith_flags hf s
+    · have hx' := Bool.eq_false_iff.mpr hx
+      have hy' := Bool.eq_false_iff.mpr hy
+      cases op
+      case' FP_ADD => refine StateReturns.bind (op_result hf .FP_ADD ux uy hx' hy' _ _ _ _ s) ?_
+      case' FP_SUB => refine StateReturns.bind (op_result hf .FP_SUB ux uy hx' hy' _ _ _ _ s) ?_
+      case' FP_MUL => refine StateReturns.bind (op_result hf .FP_MUL ux uy hx' hy' _ _ _ _ s) ?_
+      case' FP_DIV => refine StateReturns.bind (op_result hf .FP_DIV ux uy hx' hy' _ _ _ _ s) ?_
+      all_goals arith_flags hf s
+
+theorem sqrt_lane (hf : Format E N) (x : Bits N) (daz : Bool) (rm : Rounding_Mode) (ftz : Bool)
+    (s : RamState) : StateReturns s (FP.Sqrt x daz rm ftz) (fun _ => True) := by
+  have hE := format_exp hf
+  subst E
+  simp only [FP.Sqrt, assert_of_true (format_size hf), pure_bind]
+  refine StateReturns.after (rounding_context hf s rm ftz) ?_
+  refine StateReturns.bind (unpack hf s x daz) (fun ux _ => ?_)
+  refine StateReturns.bind (StateReturns.lifted s (usqrt hf ux _ _ _ _)) (fun u hu => ?_)
+  have hq := qnan_eq hf ux
+  simp only [lift_ok (pack_eq hf _), lift_ok hq, lift_ok (zero_eq hf _), lift_ok (snan_eq hf _),
+    lift_ok (subnormal_eq hf _), lift_ok (inexact_eq hf u hu), lift_ok (bit_eq _), pure_bind]
+  exact ⟨_, rfl, trivial⟩
+
+theorem from_int (hf : Format E N) (hw : w = 16 ∨ w = 32 ∨ w = 64)
+    (x : Bits w) (rm : Rounding_Mode) (s : RamState) :
+    StateReturns s (FP.From_Int x true N rm) (fun _ => True) := by
+  have hsize : (w == 16 || w == 32 || w == 64) = true := by rcases hw with rfl | rfl | rfl <;> decide
+  have hE := format_exp hf
+  subst E
+  simp only [FP.From_Int, assert_of_true (format_size hf), assert_of_true hsize, pure_bind, ↓reduceIte]
+  refine StateReturns.after (rounding_context hf s rm true) ?_
+  refine StateReturns.bind (StateReturns.lifted s (integer_result hf hw x rm true _ _)) (fun u hu => ?_)
+  simp only [lift_ok (pack_eq hf _), lift_ok (inexact_eq hf u hu), lift_ok (bit_eq _),
+    read_ok _ hu.overflow, read_ok _ hu.underflow, pure_bind]
+  exact ⟨_, rfl, trivial⟩
+
+theorem compare_lane (hf : Format E N) (x y : Bits N) (sig daz : Bool) (s : RamState) :
+    StateReturns s (FP.Compare x y sig daz) (fun _ => True) := by
+  have hE := format_exp hf
+  subst E
+  simp only [FP.Compare, assert_of_true (format_size hf), pure_bind]
+  refine StateReturns.bind (unpack hf s x daz) (fun ux _ => ?_)
+  refine StateReturns.bind (unpack hf s y daz) (fun uy _ => ?_)
+  simp only [lift_ok (comparison_eq hf ux uy), lift_ok (nan_eq hf _), lift_ok (snan_eq hf _),
+    lift_ok (subnormal_eq hf _), lift_ok (bit_eq _), pure_bind]
+  cases comparison ux uy <;> cases sig <;> exact ⟨_, rfl, trivial⟩
+
+theorem minmax (hf : Format E N) (x y : Bits N) (isMax daz : Bool) (s : RamState) :
+    StateReturns s (FP.Min_Max isMax x y daz) (fun _ => True) := by
+  have hE := format_exp hf
+  subst E
+  simp only [FP.Min_Max, assert_of_true (format_size hf), pure_bind]
+  refine StateReturns.bind (unpack hf s x daz) (fun ux hux => ?_)
+  refine StateReturns.bind (unpack hf s y daz) (fun uy huy => ?_)
+  simp only [hux, huy, lift_ok (zero_eq hf _), lift_ok (pack_eq hf _), lift_ok (nan_eq hf _),
+    lift_ok (subnormal_eq hf _), lift_ok (bit_eq _), pure_bind]
+  split <;> rename_i h
+  · exact ⟨_, rfl, trivial⟩
+  · have hn : nan ux = false ∧ nan uy = false := by
+      change ¬ (_ || (nan ux || nan uy)) = true at h
+      simpa using (Bool.or_eq_false_iff.mp (Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr h)).2)
+    obtain ⟨hmin, hmax⟩ := mm_total hf ux uy hn.1 hn.2
+    cases isMax
+    · exact StateReturns.bind (StateReturns.lifted s hmin) (fun v _ => ⟨_, rfl, trivial⟩)
+    · exact StateReturns.bind (StateReturns.lifted s hmax) (fun v _ => ⟨_, rfl, trivial⟩)
+
+theorem compare5 (hf : Format E N) (x y : Bits N) (pred : Bits 5) (daz : Bool) (s : RamState) :
+    StateReturns s (FP.Compare5 x y pred daz) (fun _ => True) := by
+  have hE := format_exp hf
+  subst E
+  simp only [FP.Compare5, assert_of_true (format_size hf), pure_bind]
+  refine StateReturns.bind (unpack hf s x daz) (fun ux _ => ?_)
+  refine StateReturns.bind (unpack hf s y daz) (fun uy _ => ?_)
+  simp only [lift_ok (ordered_eq hf _ _), lift_ok (eq_eq hf _ _), lift_ok (neq_eq hf _ _),
+    lift_ok (lt_eq hf _ _), lift_ok (gt_eq hf _ _), lift_ok (le_eq hf _ _), lift_ok (ge_eq hf _ _),
+    lift_ok (nan_eq hf _), lift_ok (snan_eq hf _), lift_ok (subnormal_eq hf _), lift_ok (bit_eq _),
+    pure_bind]
+  obtain ⟨i, rfl⟩ : ∃ i : Fin 32, pred = BitVec.ofNat 5 i.val := ⟨pred.toFin, by simp⟩
+  finite_cases i <;> exact ⟨_, rfl, trivial⟩
+
+end FloatTotal
+
+theorem fpArith_runs (N : Int) (hN : N = 32 ∨ N = 64) (op : «FP::Arithmetic_Op_Type»)
     (x y : Bits N) (daz : Bool) (rm : Rounding_Mode) (ftz mu : Bool) :
-    ReadsMxcsr (FP.Arithmetic (N := N) op x y daz rm ftz mu : SpecM X86.Exception RamState _) := by
+    MxcsrRuns (σ := σ) (FP.Arithmetic (N := N) op x y daz rm ftz mu)
+      (FP.Arithmetic (N := N) op x y daz rm ftz mu) := by
   rcases hN with rfl | rfl <;>
   · unfold FP.Arithmetic
     reads_mxcsr
 
-theorem fpMinMax_reads (N : Int) (hN : N = 32 ∨ N = 64) (isMax : Bool) (x y : Bits N)
+theorem fpArith_reads (N : Int) (hN : N = 32 ∨ N = 64) (op : «FP::Arithmetic_Op_Type»)
+    (x y : Bits N) (daz : Bool) (rm : Rounding_Mode) (ftz mu : Bool) :
+    ReadsMxcsr (FP.Arithmetic (N := N) op x y daz rm ftz mu : SpecM X86.Exception RamState _) :=
+  ⟨(fpArith_runs N hN op x y daz rm ftz mu).run_eq⟩
+
+theorem fpMinMax_runs (N : Int) (hN : N = 32 ∨ N = 64) (isMax : Bool) (x y : Bits N)
     (daz : Bool) :
-    ReadsMxcsr (FP.Min_Max (N := N) isMax x y daz : SpecM X86.Exception RamState _) := by
+    MxcsrRuns (σ := σ) (FP.Min_Max (N := N) isMax x y daz)
+      (FP.Min_Max (N := N) isMax x y daz) := by
   rcases hN with rfl | rfl <;>
   · unfold FP.Min_Max
     reads_mxcsr
 
-theorem fpSqrt_reads (N : Int) (hN : N = 32 ∨ N = 64) (x : Bits N) (daz : Bool)
+theorem fpMinMax_reads (N : Int) (hN : N = 32 ∨ N = 64) (isMax : Bool) (x y : Bits N)
+    (daz : Bool) :
+    ReadsMxcsr (FP.Min_Max (N := N) isMax x y daz : SpecM X86.Exception RamState _) :=
+  ⟨(fpMinMax_runs N hN isMax x y daz).run_eq⟩
+
+theorem fpSqrt_runs (N : Int) (hN : N = 32 ∨ N = 64) (x : Bits N) (daz : Bool)
     (rm : Rounding_Mode) (ftz : Bool) :
-    ReadsMxcsr (FP.Sqrt (N := N) x daz rm ftz : SpecM X86.Exception RamState _) := by
+    MxcsrRuns (σ := σ) (FP.Sqrt (N := N) x daz rm ftz)
+      (FP.Sqrt (N := N) x daz rm ftz) := by
   rcases hN with rfl | rfl <;>
   · unfold FP.Sqrt
     reads_mxcsr
 
-theorem fpCompare_reads (N : Int) (hN : N = 32 ∨ N = 64) (x y : Bits N) (signalling daz : Bool) :
-    ReadsMxcsr (FP.Compare (N := N) x y signalling daz : SpecM X86.Exception RamState _) := by
+theorem fpSqrt_reads (N : Int) (hN : N = 32 ∨ N = 64) (x : Bits N) (daz : Bool)
+    (rm : Rounding_Mode) (ftz : Bool) :
+    ReadsMxcsr (FP.Sqrt (N := N) x daz rm ftz : SpecM X86.Exception RamState _) :=
+  ⟨(fpSqrt_runs N hN x daz rm ftz).run_eq⟩
+
+theorem fpCompare_runs (N : Int) (hN : N = 32 ∨ N = 64) (x y : Bits N) (signalling daz : Bool) :
+    MxcsrRuns (σ := σ) (FP.Compare (N := N) x y signalling daz)
+      (FP.Compare (N := N) x y signalling daz) := by
   rcases hN with rfl | rfl <;>
   · unfold FP.Compare
     reads_mxcsr
 
-theorem fpCompare5_reads (N : Int) (hN : N = 32 ∨ N = 64) (x y : Bits N) (pred : BitVec 5)
+theorem fpCompare_reads (N : Int) (hN : N = 32 ∨ N = 64) (x y : Bits N) (signalling daz : Bool) :
+    ReadsMxcsr (FP.Compare (N := N) x y signalling daz : SpecM X86.Exception RamState _) :=
+  ⟨(fpCompare_runs N hN x y signalling daz).run_eq⟩
+
+theorem fpCompare5_runs (N : Int) (hN : N = 32 ∨ N = 64) (x y : Bits N) (pred : BitVec 5)
     (daz : Bool) :
-    ReadsMxcsr (FP.Compare5 (N := N) x y pred daz : SpecM X86.Exception RamState _) := by
+    MxcsrRuns (σ := σ) (FP.Compare5 (N := N) x y pred daz)
+      (FP.Compare5 (N := N) x y pred daz) := by
   rcases hN with rfl | rfl <;>
   · unfold FP.Compare5
     reads_mxcsr
+
+theorem fpCompare5_reads (N : Int) (hN : N = 32 ∨ N = 64) (x y : Bits N) (pred : BitVec 5)
+    (daz : Bool) :
+    ReadsMxcsr (FP.Compare5 (N := N) x y pred daz : SpecM X86.Exception RamState _) :=
+  ⟨(fpCompare5_runs N hN x y pred daz).run_eq⟩
 
 theorem natCast_32_or_64 {e : Nat} (he : e = 32 ∨ e = 64) : (e : Int) = 32 ∨ (e : Int) = 64 := by
   rcases he with rfl | rfl <;> decide
@@ -484,39 +743,39 @@ theorem natCast_32_or_64 {e : Nat} (he : e = 32 ∨ e = 64) : (e : Int) = 32 ∨
 /-- `FP.Arithmetic`, run with MXCSR `mx`'s settings from a state whose MXCSR is `mx`, returns
 `fpArith` and leaves the state alone. -/
 theorem fpArith_run (e : Nat) (he : e = 32 ∨ e = 64) (op : «FP::Arithmetic_Op_Type»)
-    (x y : BitVec e) (s : RamState) (hok : FpArithOk e op s.MXCSR x y) :
+    (x y : BitVec e) (s : X86.State σ) (hok : FpArithOk e op s.MXCSR x y) :
     (FP.Arithmetic (N := e) op x y (mxDaz s.MXCSR) (rcMode (mxRc s.MXCSR)) (mxFtz s.MXCSR)
-      (mxUm s.MXCSR) : SpecM X86.Exception RamState _).run s =
+      (mxUm s.MXCSR) : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok (fpArith e op s.MXCSR x y), s) := by
-  rw [(fpArith_reads e (natCast_32_or_64 he) _ _ _ _ _ _ _).run_eq s]
+  rw [(fpArith_runs e (natCast_32_or_64 he) _ _ _ _ _ _ _).run_eq s]
   exact congrArg (fun r => (r, s)) hok.eq
 
 theorem fpMinMax_run (e : Nat) (he : e = 32 ∨ e = 64) (isMax : Bool) (x y : BitVec e)
-    (s : RamState) (hok : FpMinMaxOk e isMax s.MXCSR x y) :
-    (FP.Min_Max (N := e) isMax x y (mxDaz s.MXCSR) : SpecM X86.Exception RamState _).run s =
+    (s : X86.State σ) (hok : FpMinMaxOk e isMax s.MXCSR x y) :
+    (FP.Min_Max (N := e) isMax x y (mxDaz s.MXCSR) : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok (fpMinMax e isMax s.MXCSR x y), s) := by
-  rw [(fpMinMax_reads e (natCast_32_or_64 he) _ _ _ _).run_eq s]
+  rw [(fpMinMax_runs e (natCast_32_or_64 he) _ _ _ _).run_eq s]
   exact congrArg (fun r => (r, s)) hok.eq
 
-theorem fpSqrt_run (e : Nat) (he : e = 32 ∨ e = 64) (x : BitVec e) (s : RamState)
+theorem fpSqrt_run (e : Nat) (he : e = 32 ∨ e = 64) (x : BitVec e) (s : X86.State σ)
     (hok : FpSqrtOk e s.MXCSR x) :
     (FP.Sqrt (N := e) x (mxDaz s.MXCSR) (rcMode (mxRc s.MXCSR)) (mxFtz s.MXCSR) :
-      SpecM X86.Exception RamState _).run s = (.ok (fpSqrt e s.MXCSR x), s) := by
-  rw [(fpSqrt_reads e (natCast_32_or_64 he) _ _ _ _).run_eq s]
+      SpecM X86.Exception (X86.State σ) _).run s = (.ok (fpSqrt e s.MXCSR x), s) := by
+  rw [(fpSqrt_runs e (natCast_32_or_64 he) _ _ _ _).run_eq s]
   exact congrArg (fun r => (r, s)) hok.eq
 
 theorem fpCompare_run (e : Nat) (he : e = 32 ∨ e = 64) (signalling : Bool) (x y : BitVec e)
-    (s : RamState) (hok : FpCompareOk e signalling s.MXCSR x y) :
-    (FP.Compare (N := e) x y signalling (mxDaz s.MXCSR) : SpecM X86.Exception RamState _).run s =
+    (s : X86.State σ) (hok : FpCompareOk e signalling s.MXCSR x y) :
+    (FP.Compare (N := e) x y signalling (mxDaz s.MXCSR) : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok (fpCompare e signalling s.MXCSR x y), s) := by
-  rw [(fpCompare_reads e (natCast_32_or_64 he) _ _ _ _).run_eq s]
+  rw [(fpCompare_runs e (natCast_32_or_64 he) _ _ _ _).run_eq s]
   exact congrArg (fun r => (r, s)) hok.eq
 
 theorem fpCompare5_run (e : Nat) (he : e = 32 ∨ e = 64) (pred : BitVec 5) (x y : BitVec e)
-    (s : RamState) (hok : FpCompare5Ok e pred s.MXCSR x y) :
-    (FP.Compare5 (N := e) x y pred (mxDaz s.MXCSR) : SpecM X86.Exception RamState _).run s =
+    (s : X86.State σ) (hok : FpCompare5Ok e pred s.MXCSR x y) :
+    (FP.Compare5 (N := e) x y pred (mxDaz s.MXCSR) : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok (fpCompare5 e pred s.MXCSR x y), s) := by
-  rw [(fpCompare5_reads e (natCast_32_or_64 he) _ _ _ _).run_eq s]
+  rw [(fpCompare5_runs e (natCast_32_or_64 he) _ _ _ _).run_eq s]
   exact congrArg (fun r => (r, s)) hok.eq
 
 /-- lean-x86's `FP.Convert x r` (an `e`-bit float to an `r`-bit one) at MXCSR `mx`, with DAZ from
@@ -552,37 +811,49 @@ def fpFromInt (e r : Nat) (mx : BitVec 32) (x : BitVec e) : BitVec r × BitVec 6
 def FpFromIntOk (e r : Nat) (mx : BitVec 32) (x : BitVec e) : Prop :=
   LaneOk (fpFromIntRun e r mx x)
 
-theorem fpConvert_reads (N M : Int) (h : N = 32 ∧ M = 64 ∨ N = 64 ∧ M = 32) (x : Bits N)
+theorem fpConvert_runs (N M : Int) (h : N = 32 ∧ M = 64 ∨ N = 64 ∧ M = 32) (x : Bits N)
     (daz : Bool) (rm : Rounding_Mode) (ftz : Bool) :
-    ReadsMxcsr (FP.Convert (N := N) x M daz rm ftz : SpecM X86.Exception RamState _) := by
+    MxcsrRuns (σ := σ) (FP.Convert (N := N) x M daz rm ftz)
+      (FP.Convert (N := N) x M daz rm ftz) := by
   rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
   · unfold FP.Convert
     reads_mxcsr
 
-theorem fpFromInt_reads (N M : Int) (hN : N = 32 ∨ N = 64) (hM : M = 32 ∨ M = 64) (x : Bits N)
+theorem fpConvert_reads (N M : Int) (h : N = 32 ∧ M = 64 ∨ N = 64 ∧ M = 32) (x : Bits N)
+    (daz : Bool) (rm : Rounding_Mode) (ftz : Bool) :
+    ReadsMxcsr (FP.Convert (N := N) x M daz rm ftz : SpecM X86.Exception RamState _) :=
+  ⟨(fpConvert_runs N M h x daz rm ftz).run_eq⟩
+
+theorem fpFromInt_runs (N M : Int) (hN : N = 32 ∨ N = 64) (hM : M = 32 ∨ M = 64) (x : Bits N)
     (rm : Rounding_Mode) :
-    ReadsMxcsr (FP.From_Int (source_size := N) x true M rm : SpecM X86.Exception RamState _) := by
+    MxcsrRuns (σ := σ) (FP.From_Int (source_size := N) x true M rm)
+      (FP.From_Int (source_size := N) x true M rm) := by
   rcases hN with rfl | rfl <;> rcases hM with rfl | rfl <;>
   · unfold FP.From_Int
     reads_mxcsr
 
+theorem fpFromInt_reads (N M : Int) (hN : N = 32 ∨ N = 64) (hM : M = 32 ∨ M = 64) (x : Bits N)
+    (rm : Rounding_Mode) :
+    ReadsMxcsr (FP.From_Int (source_size := N) x true M rm : SpecM X86.Exception RamState _) :=
+  ⟨(fpFromInt_runs N M hN hM x rm).run_eq⟩
+
 /-- `FP.Convert`, run with DAZ from MXCSR `mx` from a state whose MXCSR is `mx`, returns
 `fpConvert` and leaves the state alone. -/
 theorem fpConvert_run (e r : Nat) (h : e = 32 ∧ r = 64 ∨ e = 64 ∧ r = 32) (rm : Rounding_Mode)
-    (ftz : Bool) (x : BitVec e) (s : RamState) (hok : FpConvertOk e r rm ftz s.MXCSR x) :
-    (FP.Convert (N := e) x r (mxDaz s.MXCSR) rm ftz : SpecM X86.Exception RamState _).run s =
+    (ftz : Bool) (x : BitVec e) (s : X86.State σ) (hok : FpConvertOk e r rm ftz s.MXCSR x) :
+    (FP.Convert (N := e) x r (mxDaz s.MXCSR) rm ftz : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok (fpConvert e r rm ftz s.MXCSR x), s) := by
   have h' : (e : Int) = 32 ∧ (r : Int) = 64 ∨ (e : Int) = 64 ∧ (r : Int) = 32 := by omega
-  rw [(fpConvert_reads e r h' _ _ _ _).run_eq s]
+  rw [(fpConvert_runs e r h' _ _ _ _).run_eq s]
   exact congrArg (fun r => (r, s)) hok.eq
 
 /-- `FP.From_Int`, run with MXCSR `mx`'s rounding mode from a state whose MXCSR is `mx`, returns
 `fpFromInt` and leaves the state alone. -/
 theorem fpFromInt_run (e r : Nat) (he : e = 32 ∨ e = 64) (hr : r = 32 ∨ r = 64) (x : BitVec e)
-    (s : RamState) (hok : FpFromIntOk e r s.MXCSR x) :
+    (s : X86.State σ) (hok : FpFromIntOk e r s.MXCSR x) :
     (FP.From_Int (source_size := e) x true r (rcMode (mxRc s.MXCSR)) :
-      SpecM X86.Exception RamState _).run s = (.ok (fpFromInt e r s.MXCSR x), s) := by
-  rw [(fpFromInt_reads e r (natCast_32_or_64 he) (natCast_32_or_64 hr) _ _).run_eq s]
+      SpecM X86.Exception (X86.State σ) _).run s = (.ok (fpFromInt e r s.MXCSR x), s) := by
+  rw [(fpFromInt_runs e r (natCast_32_or_64 he) (natCast_32_or_64 hr) _ _).run_eq s]
   exact congrArg (fun r => (r, s)) hok.eq
 
 /-- The status flags of a COMISS-style comparison `z` (ZF, PF, CF as bits 2, 1, 0): those three
@@ -832,13 +1103,15 @@ macro_rules
       have h2 : (i : Int) * $w ≤ 128 - $w := by omega
       simp only [Int.reduceSub] at h2
       simp only [Int.zero_add, h2, decide_true, assert_of_true, pure_bind,
-        sliceElement_bitVec_eq_pure _ h0 (by decide) h1, natCast_mul_toNat i $w (by decide),
+        sliceElement_eq, bitSlice_get_bitVec, natCast_mul_toNat i $w (by decide),
         Int.reduceToNat, extractLsb'_eq_lane]
       refine (specM_bind_run _ _ ($lanerun i hik)).trans ?_
       try simp only [bind_ite_pure]
       $prio:tactic
-      rw [setSliceChecked_eq_pure _ _ h0 (by decide) h1]
-      simp only [pure_bind, natCast_mul_toNat i $w (by decide), Int.reduceToNat]
+      try rw [assignSlice_eq]
+      try simp (disch := first | decide | omega) only [requireAssignSliceElement_bitVec_eq_pure,
+        pure_bind]
+      try simp only [pure_bind, natCast_mul_toNat i $w (by decide), Int.reduceToNat]
       rfl))
 
 /-- A packed float operation's lane loop and what follows it: each pass by `fp_lane w lanerun`
@@ -871,15 +1144,15 @@ macro "fp_packed_loop_split " w:num g:term:max lanerun:term:max hm:term:max : ta
     have h2 : (i : Int) * $w ≤ 128 - $w := by omega
     simp only [Int.reduceSub] at h2
     simp only [Int.zero_add, h2, decide_true, assert_of_true, pure_bind,
-      sliceElement_bitVec_eq_pure _ h0 (by decide) h1, natCast_mul_toNat i $w (by decide),
+      sliceElement_eq, bitSlice_get_bitVec, natCast_mul_toNat i $w (by decide),
       Int.reduceToNat, extractLsb'_eq_lane]
     refine (specM_bind_run _ _ ($lanerun i hik)).trans ?_
     split <;> rename_i htest <;>
       refine (specM_bind_run _ _
         (liftM_run_of_ok (prioritizeOperandExceptions_masked _ $hm) _)).trans ?_ <;>
-      rw [setSliceChecked_eq_pure _ _ h0 (by decide) h1] <;>
-      simp only [pure_bind, natCast_mul_toNat i $w (by decide), Int.reduceToNat, htest,
-        ↓reduceIte] <;>
+      (try rw [assignSlice_eq]) <;>
+      (try simp only [pure_bind, natCast_mul_toNat i $w (by decide), Int.reduceToNat, htest,
+        ↓reduceIte]) <;>
       rfl
   case k =>
     refine (specM_bind_run _ _ (checkExceptions_run _ _ $hm)).trans ?_
@@ -909,13 +1182,16 @@ macro_rules
       have h1 : (i : Int) * $w + $w ≤ $rs := by omega
       have h2 : (i : Int) * $w ≤ $rs - $w := by omega
       simp only [Int.reduceSub] at h2s h2
+      try simp (disch := first | decide | omega) only [requireSliceElement_bitVec_eq_pure]
       simp only [Int.zero_add, h2s, h2, decide_true, assert_of_true, pure_bind,
-        sliceElement_bitVec_eq_pure _ h0s (by decide) h1s, natCast_mul_toNat i $ws (by decide),
-        Int.reduceToNat, extractLsb'_eq_lane]
+        sliceElement_eq, bitSlice_get_bitVec, natCast_mul_toNat i $ws (by decide), Int.reduceToNat,
+        extractLsb'_eq_lane]
       refine (specM_bind_run _ _ ($lanerun i hik)).trans ?_
       $prio:tactic
-      rw [setSliceChecked_eq_pure _ _ h0 (by decide) h1]
-      simp only [pure_bind, natCast_mul_toNat i $w (by decide), Int.reduceToNat]
+      try rw [assignSlice_eq]
+      try simp (disch := first | decide | omega) only [requireAssignSliceElement_bitVec_eq_pure,
+        pure_bind]
+      try simp only [pure_bind, natCast_mul_toNat i $w (by decide), Int.reduceToNat]
       rfl))
 
 /-- A converting lane loop (`fp_cvt_lane k ws n w lanerun`, with `masked` for
@@ -940,11 +1216,11 @@ macro_rules
 
 /-- lean-x86's `FP.To_Int x true r` (the `e`-bit float `x` to a signed `r`-bit integer), with DAZ
 from MXCSR `mx` and the rounding mode `rm` the form passes (CVTSS2SI, CVTPS2DQ: MXCSR.RC;
-CVTTSS2SI, CVTTPS2DQ: toward zero). It is a `PartialResult`: `FP87.Convert_From_Float` normalizes
-a denormal with a loop lean-x86 does not show terminates. -/
+CVTTSS2SI, CVTTPS2DQ: toward zero). It is total (`FP87.Normalize`'s loop is
+bounded), but may fail an assertion. -/
 def fpToIntRun (e r : Nat) (rm : Rounding_Mode) (mx : BitVec 32) (x : BitVec e) :
-    Option (Except (Error Empty) (BitVec r × BitVec 6)) :=
-  (FP.To_Int (N := e) x true r (mxDaz mx) rm false).run
+    Except (Error Empty) (BitVec r × BitVec 6) :=
+  FP.To_Int (N := e) x true r (mxDaz mx) rm false
 
 /-- `x` converted to a signed `r`-bit integer and the exception flags, as lean-x86 computes them
 with DAZ from MXCSR `mx` and rounding mode `rm` (a NaN, an infinity or a value out of range is
@@ -952,91 +1228,30 @@ the integer indefinite value `1 << (r - 1)` with the invalid flag, lean-x86's ow
 def fpToInt (e r : Nat) (rm : Rounding_Mode) (mx : BitVec 32) (x : BitVec e) :
     BitVec r × BitVec 6 :=
   match fpToIntRun e r rm mx x with
-  | some (.ok v) => v
-  | _ => default
+  | .ok v => v
+  | .error _ => default
 
-/-- lean-x86's `FP.To_Int` terminates and returns a value on `x` (DAZ from `mx`, rounding mode
-`rm`). -/
+/-- lean-x86's `FP.To_Int` returns a value on `x` (DAZ from `mx`, rounding mode `rm`). -/
 def FpToIntOk (e r : Nat) (rm : Rounding_Mode) (mx : BitVec 32) (x : BitVec e) : Prop :=
-  ∃ v, fpToIntRun e r rm mx x = some (.ok v)
+  ∃ v, fpToIntRun e r rm mx x = .ok v
 
 /-- `FP.To_Int` with DAZ from MXCSR `mx` returns `fpToInt` (it reads no state: DAZ and the
 rounding mode are its arguments). -/
 theorem fpToInt_run (e r : Nat) (rm : Rounding_Mode) (mx : BitVec 32) (x : BitVec e)
     (hok : FpToIntOk e r rm mx x) :
-    FP.To_Int (N := e) x true r (mxDaz mx) rm false = pure (fpToInt e r rm mx x) := by
+    FP.To_Int (N := e) x true r (mxDaz mx) rm false = .ok (fpToInt e r rm mx x) := by
   obtain ⟨v, hv⟩ := hok
   unfold fpToInt
   rw [hv]
   exact hv
 
-/-- `specM_forIn_lanes` in `PartialSpecM` (CVTPS2DQ, CVTTPD2DQ, …: lane loops whose body converts
-to integers with the partial `FP.To_Int`). -/
-theorem partialSpecM_forIn_lanes {ε σ β : Type} (k : Nat) (init : β)
-    (body : Int → β → PartialSpecM ε σ (ForInStep β)) (g : Nat → β → β) (s : σ)
-    (h : ∀ i < k, ∀ r, (body (0 + (i : Int)) r).run s = some (.ok (.yield (g i r)), s)) :
-    (forIn ((List.range k).map (fun i : Nat => (0 : Int) + (i : Int))) init body).run s =
-      some (.ok ((List.range k).foldl (fun r i => g i r) init), s) := by
-  rw [List.forIn_map]
-  have : ∀ l : List Nat, (∀ i ∈ l, i < k) → ∀ init,
-      (forIn l init (fun (i : Nat) (r : β) => body (0 + (i : Int)) r)).run s =
-      some (.ok (l.foldl (fun r i => g i r) init), s) := by
-    intro l hl
-    induction l with
-    | nil => intro; rfl
-    | cons a l ih =>
-      intro init
-      rw [List.forIn_cons, partialSpecM_bind_run _ _ (h a (hl a (by simp)) init)]
-      exact ih (fun i hi => hl i (by simp [hi])) _
-  exact this _ (fun i hi => List.mem_range.mp hi) init
-
-/-- `fp_cvt_lane` for a lane loop in `PartialSpecM` whose lane is lean-x86's partial `FP.To_Int`:
-`lanerun i hi` is the lane's `fpToInt_run`. -/
-syntax "fp_cvt_lane_partial " num num num num term:max (" masked " term:max)? (" into " num)? :
-  tactic
-macro_rules
-  | `(tactic| fp_cvt_lane_partial $k $ws $n $w $lanerun $[masked $hm]? $[into $rs]?) => do
-    let rs := rs.getD (Lean.Syntax.mkNumLit "128")
-    let prio ← match hm with
-      | some hm => `(tactic| refine (partialSpecM_bind_run _ _
-          (partialSpecM_liftM_run_of_ok (prioritizeOperandExceptions_masked _ $hm) _)).trans ?_)
-      | none => `(tactic| skip)
-    `(tactic| (
-      intro i hi r
-      have hik : i < $k := by simpa using hi
-      have h0s : (0 : Int) ≤ (i : Int) * $ws := by omega
-      have h1s : (i : Int) * $ws + $ws ≤ $n := by omega
-      have h2s : (i : Int) * $ws ≤ $n - $ws := by omega
-      have h0 : (0 : Int) ≤ (i : Int) * $w := by omega
-      have h1 : (i : Int) * $w + $w ≤ $rs := by omega
-      have h2 : (i : Int) * $w ≤ $rs - $w := by omega
-      simp only [Int.reduceSub] at h2s h2
-      simp only [Int.zero_add, h2s, h2, decide_true, assert_of_true, pure_bind,
-        sliceElement_bitVec_eq_pure _ h0s (by decide) h1s, natCast_mul_toNat i $ws (by decide),
-        Int.reduceToNat, extractLsb'_eq_lane]
-      refine (partialSpecM_bind_run _ _ (partialResult_lift_run ($lanerun i hik) _)).trans ?_
-      $prio:tactic
-      rw [setSliceChecked_eq_pure _ _ h0 (by decide) h1]
-      simp only [pure_bind, natCast_mul_toNat i $w (by decide), Int.reduceToNat]
-      rfl))
-
-/-- `fp_cvt_loop` in `PartialSpecM` (`partialSpecM_forIn_lanes`, `fp_cvt_lane_partial`): the lane
-loop, the flags ORed into MXCSR (`hm : MxcsrPre s`) and the lanes returned. -/
-syntax "fp_cvt_loop_partial " num num num num term:max term:max (" masked")? (" into " num)? :
-  tactic
-macro_rules
-  | `(tactic| fp_cvt_loop_partial $k $ws $n $w $lanerun $hm $[masked%$m]? $[into $rs]?) => do
-    let rs := rs.getD (Lean.Syntax.mkNumLit "128")
-    let lane ← match m with
-      | some _ => `(tactic| fp_cvt_lane_partial $k $ws $n $w $lanerun masked $hm into $rs)
-      | none => `(tactic| fp_cvt_lane_partial $k $ws $n $w $lanerun into $rs)
-    `(tactic| (
-      refine (partialSpecM_bind_run _ _ (partialSpecM_forIn_lanes _ _ _ ?g _ ?h)).trans ?k
-      case h => $lane:tactic
-      case k =>
-        try simp only [and_false_left, Bool.false_eq_true, ↓reduceIte]
-        refine (partialSpecM_liftTotal_bind_run _ _ (checkExceptions_run _ _ $hm)).trans ?_
-        rfl))
+/-- `fpToInt_run` lifted into a form (`SpecM`): the lane of a conversion to integers returns
+`fpToInt` and leaves the state alone (`fp_cvt_loop`'s `lanerun`). -/
+theorem fpToInt_lift_run {σ : Type} (e r : Nat) (rm : Rounding_Mode) (mx : BitVec 32)
+    (x : BitVec e) (hok : FpToIntOk e r rm mx x) (s : X86.State σ) :
+    (liftM (FP.To_Int (N := e) x true r (mxDaz mx) rm false) :
+      X86.Runtime.SpecM X86.Exception (X86.State σ) _).run s = (.ok (fpToInt e r rm mx x), s) :=
+  liftM_run_of_ok (fpToInt_run e r rm mx x hok) s
 
 /-! ### Reciprocal approximations -/
 

@@ -101,78 +101,83 @@ theorem Operand.read_writePairOutputs_of_ne {σ : Type} [PhysicalMemory σ] {n m
   simp [writePairOutputs, Operand.write, Operand.read, setFlags,
     Fin.val_ne_of_ne (gprIndex_ne h₁), Fin.val_ne_of_ne (gprIndex_ne h₂)]
 
+section Model
+
+variable {σ : Type} [PhysicalMemory σ]
+
+/-- A step whose form ends in `writePairOutputs` keeps the fixed part of the state. -/
+theorem fixedPart_afterStep_writePairOutputs (s : X86.State σ) (length : Nat) {n : Nat}
+    (r₁ r₂ : BitVec 5) (v₁ v₂ : X86.State σ → BitVec n) (f : X86.State σ → StatusFlags)
+    (oracleUsed : Nat) (nextIP : BitVec 64) :
+    fixedPart (afterStep s length fun t =>
+      writePairOutputs t r₁ r₂ (v₁ t) (v₂ t) (f t) oracleUsed nextIP) = fixedPart s := by
+  simp only [fixedPart, afterStep, finishStep, writePairOutputs, Operand.write, setFlags,
+    afterFetches, beforeFetch, resetStepFields, clearStatusFlags_store]
+
+/-- A load form that ends in `writePairOutputs` keeps the fixed part of the state. -/
+theorem fixedPart_afterStep_loadWritePairOutputs (s : X86.State σ) (length : Nat) {n : Nat}
+    (r₁ r₂ : BitVec 5) (v₁ v₂ : X86.State σ → BitVec n) (f : X86.State σ → StatusFlags)
+    (oracleUsed : Nat) (nextIP : BitVec 64) :
+    fixedPart (afterStep s length fun t =>
+      writePairOutputs (dataAccess t "load") r₁ r₂ (v₁ t) (v₂ t) (f t) oracleUsed nextIP) =
+      fixedPart s := by
+  simp only [fixedPart, afterStep, finishStep, writePairOutputs, Operand.write, setFlags,
+    dataAccess, afterFetches, beforeFetch, resetStepFields, clearStatusFlags_store]
+
+variable [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+  [Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+
 /-- After a form that ends in `writePairOutputs … nextIP`, RIP is `nextIP`. -/
-theorem afterStep_writePairOutputs_rip [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) {n : Nat} (r₁ r₂ : BitVec 5) (v₁ v₂ : RamState → BitVec n)
-    (f : RamState → StatusFlags) (oracleUsed : Nat) (nextIP : BitVec 64) :
+theorem afterStep_writePairOutputs_rip {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) {n : Nat} (r₁ r₂ : BitVec 5) (v₁ v₂ : X86.State σ → BitVec n)
+    (f : X86.State σ → StatusFlags) (oracleUsed : Nat) (nextIP : BitVec 64) :
     (afterStep s length fun t =>
       writePairOutputs t r₁ r₂ (v₁ t) (v₂ t) (f t) oracleUsed nextIP).RIP = nextIP := by
   simp [afterStep, finishStep, writePairOutputs, Operand.write, setFlags, afterFetches,
     beforeFetch, resetStepFields, h.ready.repeatClear, h.ready.msr]
 
+/-- Preservation: after a form that ends in `writePairOutputs`, the state is ready to step again
+(only two registers, the status flags, the oracle, `Next_IP`, RIP and per-step bookkeeping
+change). -/
+theorem ReadyToStep.afterStep_writePairOutputs {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) {n : Nat} (r₁ r₂ : BitVec 5) (v₁ v₂ : X86.State σ → BitVec n)
+    (f : X86.State σ → StatusFlags) (oracleUsed : Nat) (nextIP : BitVec 64) :
+    ReadyToStep (afterStep s length fun t =>
+      writePairOutputs t r₁ r₂ (v₁ t) (v₂ t) (f t) oracleUsed nextIP) :=
+  h.of_fixedPart (fixedPart_afterStep_writePairOutputs s length r₁ r₂ v₁ v₂ f oracleUsed nextIP)
+    rfl
+
 /-- After a load form that ends in `writePairOutputs … nextIP`, RIP is `nextIP`. -/
-theorem afterStep_loadWritePairOutputs_rip [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) {n : Nat} (r₁ r₂ : BitVec 5) (v₁ v₂ : RamState → BitVec n)
-    (f : RamState → StatusFlags) (oracleUsed : Nat) (nextIP : BitVec 64) :
+theorem afterStep_loadWritePairOutputs_rip {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) {n : Nat} (r₁ r₂ : BitVec 5) (v₁ v₂ : X86.State σ → BitVec n)
+    (f : X86.State σ → StatusFlags) (oracleUsed : Nat) (nextIP : BitVec 64) :
     (afterStep s length fun t =>
       writePairOutputs (dataAccess t "load") r₁ r₂ (v₁ t) (v₂ t) (f t) oracleUsed nextIP).RIP =
       nextIP := by
   simp [afterStep, finishStep, writePairOutputs, Operand.write, setFlags, dataAccess,
     afterFetches, beforeFetch, resetStepFields, h.ready.repeatClear, h.ready.msr]
 
-/-- Preservation: after a form that ends in `writePairOutputs`, the state is ready to step again
-(only two registers, the status flags, the oracle, `Next_IP`, RIP and per-step bookkeeping
-change). -/
-theorem ReadyToStep.afterStep_writePairOutputs [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) {n : Nat} (r₁ r₂ : BitVec 5) (v₁ v₂ : RamState → BitVec n)
-    (f : RamState → StatusFlags) (oracleUsed : Nat) (nextIP : BitVec 64) :
-    ReadyToStep (afterStep s length fun t =>
-      writePairOutputs t r₁ r₂ (v₁ t) (v₂ t) (f t) oracleUsed nextIP) := by
-  have hst : SameControls s (afterStep s length fun t =>
-      writePairOutputs t r₁ r₂ (v₁ t) (v₂ t) (f t) oracleUsed nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass,
-      hc.debug, hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, StatusFlags.trapFlagClear_store _ hr.tf,
-      StatusFlags.resumeFlagClear_store _ hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
-
 /-- Preservation for a load form that ends in `writePairOutputs`. -/
-theorem ReadyToStep.afterStep_loadWritePairOutputs [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) {n : Nat} (r₁ r₂ : BitVec 5) (v₁ v₂ : RamState → BitVec n)
-    (f : RamState → StatusFlags) (oracleUsed : Nat) (nextIP : BitVec 64) :
+theorem ReadyToStep.afterStep_loadWritePairOutputs {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) {n : Nat} (r₁ r₂ : BitVec 5) (v₁ v₂ : X86.State σ → BitVec n)
+    (f : X86.State σ → StatusFlags) (oracleUsed : Nat) (nextIP : BitVec 64) :
     ReadyToStep (afterStep s length fun t =>
-      writePairOutputs (dataAccess t "load") r₁ r₂ (v₁ t) (v₂ t) (f t) oracleUsed nextIP) := by
-  have hst : SameControls s (afterStep s length fun t =>
       writePairOutputs (dataAccess t "load") r₁ r₂ (v₁ t) (v₂ t) (f t) oracleUsed nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass,
-      hc.debug, hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, StatusFlags.trapFlagClear_store _ hr.tf,
-      StatusFlags.resumeFlagClear_store _ hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+  h.of_fixedPart
+    (fixedPart_afterStep_loadWritePairOutputs s length r₁ r₂ v₁ v₂ f oracleUsed nextIP) rfl
+
+end Model
 
 /-- A step whose form ends in `writePairOutputs` to registers `r₁` and `r₂` changes only those
 registers, the status flags and RIP (besides the per-step bookkeeping). -/
-theorem AgreesExcept.afterStep_writePairOutputs (s : RamState) (length : Nat) {n : Nat}
-    (r₁ r₂ : BitVec 5) (v₁ v₂ : RamState → BitVec n) (f : RamState → StatusFlags)
+theorem AgreesExcept.afterStep_writePairOutputs {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
+    (s : X86.State σ) (length : Nat) {n : Nat}
+    (r₁ r₂ : BitVec 5) (v₁ v₂ : X86.State σ → BitVec n) (f : X86.State σ → StatusFlags)
     (oracleUsed : Nat) (nextIP : BitVec 64) :
     AgreesExcept [.reg r₁, .reg r₂, .flags, .rip] s
       (afterStep s length fun t =>
         writePairOutputs t r₁ r₂ (v₁ t) (v₂ t) (f t) oracleUsed nextIP) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | reg r =>
       have h₁ : r₁ ≠ r := fun h => hc (h ▸ List.mem_cons_self)
@@ -193,6 +198,8 @@ theorem AgreesExcept.afterStep_writePairOutputs (s : RamState) (length : Nat) {n
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => exact dfBit_store _ _
   · simp only [fixedPart, afterStep, finishStep, writePairOutputs, Operand.write, setFlags,
@@ -200,13 +207,14 @@ theorem AgreesExcept.afterStep_writePairOutputs (s : RamState) (length : Nat) {n
 
 /-- A load form that ends in `writePairOutputs` to registers `r₁` and `r₂` changes only those
 registers, the status flags and RIP (besides the per-step bookkeeping). -/
-theorem AgreesExcept.afterStep_loadWritePairOutputs (s : RamState) (length : Nat) {n : Nat}
-    (r₁ r₂ : BitVec 5) (v₁ v₂ : RamState → BitVec n) (f : RamState → StatusFlags)
+theorem AgreesExcept.afterStep_loadWritePairOutputs {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
+    (s : X86.State σ) (length : Nat) {n : Nat}
+    (r₁ r₂ : BitVec 5) (v₁ v₂ : X86.State σ → BitVec n) (f : X86.State σ → StatusFlags)
     (oracleUsed : Nat) (nextIP : BitVec 64) :
     AgreesExcept [.reg r₁, .reg r₂, .flags, .rip] s
       (afterStep s length fun t =>
         writePairOutputs (dataAccess t "load") r₁ r₂ (v₁ t) (v₂ t) (f t) oracleUsed nextIP) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | reg r =>
       have h₁ : r₁ ≠ r := fun h => hc (h ▸ List.mem_cons_self)
@@ -227,6 +235,8 @@ theorem AgreesExcept.afterStep_loadWritePairOutputs (s : RamState) (length : Nat
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => exact dfBit_store _ _
   · simp only [fixedPart, afterStep, finishStep, writePairOutputs, Operand.write, setFlags,
@@ -274,9 +284,24 @@ theorem Operand.read_writeResultPair_of_ne {σ : Type} [PhysicalMemory σ] {n m 
   simp [writeResultPair, Operand.write, Operand.read, Fin.val_ne_of_ne (gprIndex_ne h₁),
     Fin.val_ne_of_ne (gprIndex_ne h₂)]
 
+section ModelResultPair
+
+variable {σ : Type} [PhysicalMemory σ]
+
+/-- A step whose form ends in `writeResultPair` keeps the fixed part of the state. -/
+theorem fixedPart_afterStep_writeResultPair (s : X86.State σ) (length : Nat) {n : Nat}
+    (r₁ r₂ : BitVec 5) (v₁ v₂ : X86.State σ → BitVec n) (nextIP : BitVec 64) :
+    fixedPart (afterStep s length fun t => writeResultPair t r₁ r₂ (v₁ t) (v₂ t) nextIP) =
+      fixedPart s := by
+  simp only [fixedPart, afterStep, finishStep, writeResultPair, Operand.write, afterFetches,
+    beforeFetch, resetStepFields]
+
+variable [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+  [Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+
 /-- After a form that ends in `writeResultPair … nextIP`, RIP is `nextIP`. -/
-theorem afterStep_writeResultPair_rip [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) {n : Nat} (r₁ r₂ : BitVec 5) (v₁ v₂ : RamState → BitVec n)
+theorem afterStep_writeResultPair_rip {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) {n : Nat} (r₁ r₂ : BitVec 5) (v₁ v₂ : X86.State σ → BitVec n)
     (nextIP : BitVec 64) :
     (afterStep s length fun t => writeResultPair t r₁ r₂ (v₁ t) (v₂ t) nextIP).RIP = nextIP := by
   simp [afterStep, finishStep, writeResultPair, Operand.write, afterFetches, beforeFetch,
@@ -284,31 +309,22 @@ theorem afterStep_writeResultPair_rip [Bindings] {s : RamState} (h : ReadyToStep
 
 /-- Preservation: after a form that ends in `writeResultPair`, the state is ready to step again
 (only two registers, `Next_IP`, RIP and per-step bookkeeping change). -/
-theorem ReadyToStep.afterStep_writeResultPair [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) {n : Nat} (r₁ r₂ : BitVec 5) (v₁ v₂ : RamState → BitVec n)
+theorem ReadyToStep.afterStep_writeResultPair {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) {n : Nat} (r₁ r₂ : BitVec 5) (v₁ v₂ : X86.State σ → BitVec n)
     (nextIP : BitVec 64) :
-    ReadyToStep (afterStep s length fun t => writeResultPair t r₁ r₂ (v₁ t) (v₂ t) nextIP) := by
-  have hst : SameControls s (afterStep s length fun t =>
-      writeResultPair t r₁ r₂ (v₁ t) (v₂ t) nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass,
-      hc.debug, hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+    ReadyToStep (afterStep s length fun t => writeResultPair t r₁ r₂ (v₁ t) (v₂ t) nextIP) :=
+  h.of_fixedPart (fixedPart_afterStep_writeResultPair s length r₁ r₂ v₁ v₂ nextIP) rfl
+
+end ModelResultPair
 
 /-- A step whose form ends in `writeResultPair` to registers `r₁` and `r₂` changes only those
 registers and RIP (besides the per-step bookkeeping). -/
-theorem AgreesExcept.afterStep_writeResultPair (s : RamState) (length : Nat) {n : Nat}
-    (r₁ r₂ : BitVec 5) (v₁ v₂ : RamState → BitVec n) (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_writeResultPair {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
+    (s : X86.State σ) (length : Nat) {n : Nat}
+    (r₁ r₂ : BitVec 5) (v₁ v₂ : X86.State σ → BitVec n) (nextIP : BitVec 64) :
     AgreesExcept [.reg r₁, .reg r₂, .rip] s
       (afterStep s length fun t => writeResultPair t r₁ r₂ (v₁ t) (v₂ t) nextIP) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | reg r =>
       have h₁ : r₁ ≠ r := fun h => hc (h ▸ List.mem_cons_self)
@@ -328,6 +344,8 @@ theorem AgreesExcept.afterStep_writeResultPair (s : RamState) (length : Nat) {n 
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => rfl
   · simp only [fixedPart, afterStep, finishStep, writeResultPair, Operand.write, afterFetches,

@@ -35,7 +35,7 @@ theorem fninit_effect_step [Bindings] (p : BitVec 64) :
     hcode.bytesAt hlow
   have hag := AgreesExcept.afterStep_x87Init s 2 (BitVec.add s.RIP (BitVec.ofNat 64 2))
     (fun t => fninitControl t.FP87_Control)
-  refine ⟨_, hstep, h.of_agreesExcept hag h.memory.tables,
+  refine ⟨_, hstep, h.of_agreesExcept hag h.ram.memory.tables,
     ⟨afterStep_x87Init_rip h _ _ _, ?_, trivial, hag⟩⟩
   simp only [fninitEffect, Write.AllHold]
   simp only [Operand.read_afterStep]

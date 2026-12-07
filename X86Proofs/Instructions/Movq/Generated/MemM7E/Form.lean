@@ -31,15 +31,15 @@ theorem movq_m64_mm_7e_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec
   simp only [writeResult, mmxEnter, Operand.write, Operand.read_mmx]
   refine (specM_bind_run _ _ hea).trans ?_
   simp only [hrip, liftM_ok]
+  try simp only [bitSlice_get_bits_self]
   spec_run [
     Read_MMX => readMMX_run _ _,
-    X86.Runtime.CheckedSlice.read => checkedSliceRead_mmx_run _ _,
     X86.CR0.EM => cr0EM_run_of_cr0 hcr0,
     X86.CR0.TS => cr0TS_run_of_cr0 hcr0,
     FP87.Check_For_Pending_Unmasked_Floating_Point_Exceptions => checkPending_run _ hes,
     X86.FP87_Status.setTOP => fp87StatusSetTOP_run _,
     liftM => liftM_run_of_ok (mov_wdq_operation 64 64 64 (by decide) (by decide) (by decide) _) _,
-    Logical_Mem_Write => logicalMemWrite_run_seg_align _ ht' seg addr lin hseg 64 (by decide) _
+    Logical_Mem_Write => logicalMemWrite_run_seg_align (σ := Ram) _ ht' seg addr lin hseg 64 (by decide) _
       .Normal_Alignment (AlignmentOk.normal _ _) hmw.low hmw.mem,
     X86.FP87_Tag_Word.assign => fp87TagWordAssign_run _ _]
 

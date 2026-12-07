@@ -43,7 +43,7 @@ theorem ReadyToStep.afterStep_scas [Bindings] {s : RamState} (h : ReadyToStep s)
     ReadyToStep (afterStep s length fun t => scasSpec n { t with Next_IP := ip }) :=
   ReadyToStep.of_agreesExcept h (AgreesExcept.afterStep_scas s length n ip) (by
     rw [afterStep_scas_external]
-    exact h.memory.tables)
+    exact h.ram.memory.tables)
 
 theorem scasq_step [Bindings]
     (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
@@ -62,10 +62,10 @@ theorem scasq_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xAF]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_AF_scasq s h _ hrex2 hw hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [scasq_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep h.cpu.es hdf
+  rw [scasq_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep h.ram.cpu.es hdf
     (hrd.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -90,10 +90,10 @@ theorem scasd_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xAF]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_AF_scasd s h _ hrex2 hosz hw hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [scasd_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hosz hw hrep h.cpu.es hdf
+  rw [scasd_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hosz hw hrep h.ram.cpu.es hdf
     (hrd.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -118,10 +118,10 @@ theorem scasw_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xAF]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_AF_scasw s h _ hrex2 hosz hw hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [scasw_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep h.cpu.es hdf
+  rw [scasw_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep h.ram.cpu.es hdf
     (hrd.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -144,10 +144,10 @@ theorem scasb_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xAE]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_AE_scasb s h _ hrex2 hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [scasb_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hrep h.cpu.es hdf
+  rw [scasb_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hrep h.ram.cpu.es hdf
     (hrd.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -172,10 +172,10 @@ theorem scasq_a32_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xAF]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_AF_scasq s h _ hrex2 hw hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [scasq_a32_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep h.cpu.es hdf
+  rw [scasq_a32_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep h.ram.cpu.es hdf
     (hrd.of_external_eq rfl) hdl] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -201,10 +201,10 @@ theorem scasd_a32_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xAF]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_AF_scasd s h _ hrex2 hosz hw hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [scasd_a32_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hosz hw hrep h.cpu.es hdf
+  rw [scasd_a32_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hosz hw hrep h.ram.cpu.es hdf
     (hrd.of_external_eq rfl) hdl] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -230,10 +230,10 @@ theorem scasw_a32_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xAF]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_AF_scasw s h _ hrex2 hosz hw hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [scasw_a32_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep h.cpu.es hdf
+  rw [scasw_a32_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep h.ram.cpu.es hdf
     (hrd.of_external_eq rfl) hdl] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -257,10 +257,10 @@ theorem scasb_a32_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xAE]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_AE_scasb s h _ hrex2 hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [scasb_a32_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hrep h.cpu.es hdf
+  rw [scasb_a32_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hrep h.ram.cpu.es hdf
     (hrd.of_external_eq rfl) hdl] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear

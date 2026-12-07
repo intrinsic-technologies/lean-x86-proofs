@@ -31,8 +31,6 @@ theorem fmul_operation (s : RamState) (x y : BitVec 80) (i j : BitVec 3) (mod : 
   have hj' : (ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status + j) == 3) = false := by simpa using hj
   x87_cond [hi', hj']
   spec_run_until [FP87.Multiply => x87OpM_run .mul x y _ (by exact hm) (by exact hok)]
-  simp only [Int.reduceToNat, extractLsb'_zero_self, oracleSkip_oracleSkip]
-  rfl
 
 theorem fmul_convert_operation (s : RamState) (x y : BitVec 80) (d : Bool)
     (h0 : ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status) ≠ 3)
@@ -48,7 +46,5 @@ theorem fmul_convert_operation (s : RamState) (x y : BitVec 80) (d : Bool)
   have h0' : (ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status) == 3) = false := by simpa using h0
   x87_cond [h0']
   spec_run_until [FP87.Multiply => x87OpMD_run .mul false d _ _ _ (by exact hm) (by exact hok)]
-  simp only [Int.reduceToNat, extractLsb'_zero_self, oracleSkip_oracleSkip]
-  rfl
 
 end X86Proofs

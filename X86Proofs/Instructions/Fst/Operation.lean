@@ -63,10 +63,10 @@ theorem fst_operation {σ : Type} (s : X86.State σ) (src : BitVec 80)
   simp only [setExceptionFlags_or]
   spec_run [FP87.Is_Unmasked_Pre_Computation_Exception => isUnmaskedPre_masked _ _ (by exact hm)]
 
-theorem fst_convert_operation (s : RamState) (x : BitVec 80) (N : Nat) (hN : N = 32 ∨ N = 64)
+theorem fst_convert_operation {σ : Type} (s : X86.State σ) (x : BitVec 80) (N : Nat) (hN : N = 32 ∨ N = 64)
     (h0 : ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status) ≠ 3)
     (hm : FcwMasked s.FP87_Control) (hok : X87ToFloatOk N s.FP87_Control x) :
-    (X86.Instructions.Operations.FST_Convert x N : SpecM X86.Exception RamState _).run s =
+    (X86.Instructions.Operations.FST_Convert x N : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok ((x87ToFloat N s.FP87_Control x).1, true,
         x87ReportFsw s.FP87_Status (if (x87ToFloat N s.FP87_Control x).2.1 = true then 1 else 0)
           (x87ToFloat N s.FP87_Control x).2.2), s) := by
@@ -85,7 +85,5 @@ theorem fst_convert_operation (s : RamState) (x : BitVec 80) (N : Nat) (hN : N =
     spec_bind_with (liftM_run_of_ok (bit_eq _) _)
     spec_run [FP87_Control.Exception_Masks => fp87ControlMasks_run _,
       liftM => liftM_run_of_ok (isUnmaskedException_fcwMasked _ hm) _]
-    simp only [Int.reduceToNat, extractLsb'_zero_self]
-    rfl
 
 end X86Proofs

@@ -10,7 +10,8 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 
 attribute [local irreducible] X86.Instructions.Operations.PSLLDQ
 
-theorem pslldq_xmm_imm8_form [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem pslldq_xmm_imm8_form {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (rm : BitVec 3) (imm : BitVec 8) (hmode : In64BitMode s)
     (hmt : In64BitMode t) (hsse : Prelude.SupportedSSE Bindings.processor t)
     (hrep : ctx.rep_prefix = 0) (hlock : ctx.lock_prefix_present = false)

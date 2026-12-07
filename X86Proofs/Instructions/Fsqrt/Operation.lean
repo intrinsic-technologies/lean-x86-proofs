@@ -26,7 +26,7 @@ theorem fsqrt_operation (s : RamState) (x : BitVec 80)
   x87_cond [h0']
   spec_run_until [FP87.Sqrt => fp87Sqrt_run x _ (by exact hm) (by exact hok),
     FP87.Is_Unmasked_Pre_Computation_Exception => isUnmaskedPre_masked _ _ (by exact hm)]
-  simp only [Int.reduceToNat, extractLsb'_zero_self, oracleSkip_oracleSkip, Bool.not_false,
+  simp only [oracleSkip_oracleSkip, Bool.not_false,
     Bool.and_true]
   rfl
 

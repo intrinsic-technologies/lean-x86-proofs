@@ -30,18 +30,22 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem rsi_run (u : RamState) :
-    (RSI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = (.ok (rsi.read u), u) := by
+section Runs
+
+variable {σ : Type}
+
+theorem rsi_run [PhysicalMemory σ] (u : X86.State σ) :
+    (RSI : X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = (.ok (rsi.read u), u) := by
   simp [RSI, gprGet_eq, x86_runtime, Operand.read]
   rfl
 
-theorem rdi_run (u : RamState) :
-    (RDI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = (.ok (rdi.read u), u) := by
+theorem rdi_run [PhysicalMemory σ] (u : X86.State σ) :
+    (RDI : X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = (.ok (rdi.read u), u) := by
   simp [RDI, gprGet_eq, x86_runtime, Operand.read]
   rfl
 
-theorem writeRSI64_run (u : RamState) (v : BitVec 64) :
-    (Write_RSI (size := 64) v : X86.Runtime.SpecM X86.Exception RamState Unit).run u =
+theorem writeRSI64_run [PhysicalMemory σ] (u : X86.State σ) (v : BitVec 64) :
+    (Write_RSI (size := 64) v : X86.Runtime.SpecM X86.Exception (X86.State σ) Unit).run u =
       (.ok (), rsi.write u v) := by
   unfold Write_RSI
   simp only [x86_runtime, pure_bind]
@@ -52,8 +56,8 @@ theorem writeRSI64_run (u : RamState) (v : BitVec 64) :
   simp [Operand.write_reg64, gprIndex]
   rfl
 
-theorem writeRDI64_run (u : RamState) (v : BitVec 64) :
-    (Write_RDI (size := 64) v : X86.Runtime.SpecM X86.Exception RamState Unit).run u =
+theorem writeRDI64_run [PhysicalMemory σ] (u : X86.State σ) (v : BitVec 64) :
+    (Write_RDI (size := 64) v : X86.Runtime.SpecM X86.Exception (X86.State σ) Unit).run u =
       (.ok (), rdi.write u v) := by
   unfold Write_RDI
   simp only [x86_runtime, pure_bind]
@@ -64,9 +68,9 @@ theorem writeRDI64_run (u : RamState) (v : BitVec 64) :
   simp [Operand.write_reg64, gprIndex]
   rfl
 
-theorem zeroExtend64_run (x : BitVec 64) (u : RamState) :
+theorem zeroExtend64_run (x : BitVec 64) (u : X86.State σ) :
     (Std.Bits.Zero_Extend (source_size := 64) x 64 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = (.ok x, u) := by
+      X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = (.ok x, u) := by
   simp [x86_runtime]
 
 theorem ofInt_div8 (n : Nat) : BitVec.ofInt 64 ((n : Int) / 8) = BitVec.ofNat 64 (n / 8) := by
@@ -78,13 +82,13 @@ theorem ofInt_neg_div8 (n : Nat) :
   rw [show -((n : Int) / 8) = -((n / 8 : Nat) : Int) by omega, BitVec.ofInt_neg,
     BitVec.ofInt_natCast]
 
-theorem rcx_run (u : RamState) :
-    (RCX : X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = (.ok (rcx.read u), u) := by
+theorem rcx_run [PhysicalMemory σ] (u : X86.State σ) :
+    (RCX : X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = (.ok (rcx.read u), u) := by
   simp [RCX, gprGet_eq, x86_runtime, Operand.read]
   rfl
 
-theorem writeRCX64_run (u : RamState) (v : BitVec 64) :
-    (Write_RCX (size := 64) v : X86.Runtime.SpecM X86.Exception RamState Unit).run u =
+theorem writeRCX64_run [PhysicalMemory σ] (u : X86.State σ) (v : BitVec 64) :
+    (Write_RCX (size := 64) v : X86.Runtime.SpecM X86.Exception (X86.State σ) Unit).run u =
       (.ok (), rcx.write u v) := by
   unfold Write_RCX
   simp only [x86_runtime, pure_bind]
@@ -97,8 +101,8 @@ theorem writeRCX64_run (u : RamState) (v : BitVec 64) :
 
 /-- `Write_RCX` at 32 bits (a count at address size 32): ECX := `v`, the upper half of RCX
 cleared. -/
-theorem writeRCX32_run (u : RamState) (v : BitVec 32) :
-    (Write_RCX (size := 32) v : X86.Runtime.SpecM X86.Exception RamState Unit).run u =
+theorem writeRCX32_run [PhysicalMemory σ] (u : X86.State σ) (v : BitVec 32) :
+    (Write_RCX (size := 32) v : X86.Runtime.SpecM X86.Exception (X86.State σ) Unit).run u =
       (.ok (), rcx.write u (v.setWidth 64)) := by
   unfold Write_RCX
   simp only [x86_runtime, pure_bind]
@@ -109,12 +113,12 @@ theorem writeRCX32_run (u : RamState) (v : BitVec 32) :
   simp [Operand.write_reg64, gprIndex]
   rfl
 
-theorem rcx_read_write (u : RamState) (v : BitVec 64) : rcx.read (rcx.write u v) = v := by
+theorem rcx_read_write [PhysicalMemory σ] (u : X86.State σ) (v : BitVec 64) : rcx.read (rcx.write u v) = v := by
   simp
 
 /-- `Write_RSI` at 32 bits (address size 32): ESI := `v`, the upper half of RSI cleared. -/
-theorem writeRSI32_run (u : RamState) (v : BitVec 32) :
-    (Write_RSI (size := 32) v : X86.Runtime.SpecM X86.Exception RamState Unit).run u =
+theorem writeRSI32_run [PhysicalMemory σ] (u : X86.State σ) (v : BitVec 32) :
+    (Write_RSI (size := 32) v : X86.Runtime.SpecM X86.Exception (X86.State σ) Unit).run u =
       (.ok (), rsi.write u (v.setWidth 64)) := by
   unfold Write_RSI
   simp only [x86_runtime, pure_bind]
@@ -126,8 +130,8 @@ theorem writeRSI32_run (u : RamState) (v : BitVec 32) :
   rfl
 
 /-- `Write_RDI` at 32 bits (address size 32): EDI := `v`, the upper half of RDI cleared. -/
-theorem writeRDI32_run (u : RamState) (v : BitVec 32) :
-    (Write_RDI (size := 32) v : X86.Runtime.SpecM X86.Exception RamState Unit).run u =
+theorem writeRDI32_run [PhysicalMemory σ] (u : X86.State σ) (v : BitVec 32) :
+    (Write_RDI (size := 32) v : X86.Runtime.SpecM X86.Exception (X86.State σ) Unit).run u =
       (.ok (), rdi.write u (v.setWidth 64)) := by
   unfold Write_RDI
   simp only [x86_runtime, pure_bind]
@@ -140,11 +144,11 @@ theorem writeRDI32_run (u : RamState) (v : BitVec 32) :
 
 /-- The stride binding answers 1 for a positive count. -/
 theorem getRepeatStringStride_run [inst : Bindings] (hstride : Prelude.UnitStringStride inst)
-    (u : RamState) (size count : Int) (hpos : 0 < count) :
-    (Get_Repeat_String_Stride size count : X86.Runtime.SpecM X86.Exception RamState Int).run u =
+    (u : X86.State σ) (size count : Int) (hpos : 0 < count) :
+    (Get_Repeat_String_Stride size count : X86.Runtime.SpecM X86.Exception (X86.State σ) Int).run u =
       (.ok 1, u) := by
   unfold Get_Repeat_String_Stride
-  rw [specM_bind_run _ _ (show (get : X86.Runtime.SpecM X86.Exception RamState RamState).run u =
+  rw [specM_bind_run _ _ (show (get : X86.Runtime.SpecM X86.Exception (X86.State σ) (X86.State σ)).run u =
     (.ok u, u) from rfl)]
   apply specM_liftNoSourceException_run
   have := hstride u size count hpos
@@ -153,30 +157,27 @@ theorem getRepeatStringStride_run [inst : Bindings] (hstride : Prelude.UnitStrin
 
 /-! ### lean-x86's reads of the string registers and the direction flag -/
 
-/-- The 64-bit slice of a 64-bit value is the value. -/
-theorem checkedSliceRead64_run (x : BitVec 64) (u : RamState) :
-    (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = (.ok x, u) := by
-  simp [X86.Runtime.CheckedSlice.read, x86_runtime]
-
 /-- RSI read at address size 64, as the string operations read it (the register, then its
-64-bit slice). -/
-theorem rsiSlice_run (u : RamState) : (do
-    let x ← (RSI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-    X86.Runtime.CheckedSlice.read x 0 64).run u = (.ok (rsi.read u), u) :=
-  (specM_bind_run _ _ (rsi_run u)).trans (checkedSliceRead64_run _ u)
+64-bit slice, which is the register). -/
+theorem rsiSlice_run [PhysicalMemory σ] (u : X86.State σ) : (do
+    let x ← (RSI : X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64))
+    pure (X86.Runtime.BitSlice.get x 0 64)).run u = (.ok (rsi.read u), u) := by
+  simp only [bitSlice_get_bits_self, bind_pure]
+  exact rsi_run u
 
 /-- RDI read at address size 64 (`rsiSlice_run` for RDI). -/
-theorem rdiSlice_run (u : RamState) : (do
-    let x ← (RDI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-    X86.Runtime.CheckedSlice.read x 0 64).run u = (.ok (rdi.read u), u) :=
-  (specM_bind_run _ _ (rdi_run u)).trans (checkedSliceRead64_run _ u)
+theorem rdiSlice_run [PhysicalMemory σ] (u : X86.State σ) : (do
+    let x ← (RDI : X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64))
+    pure (X86.Runtime.BitSlice.get x 0 64)).run u = (.ok (rdi.read u), u) := by
+  simp only [bitSlice_get_bits_self, bind_pure]
+  exact rdi_run u
 
 /-- RCX read at address size 64 (`rsiSlice_run` for RCX). -/
-theorem rcxSlice_run (u : RamState) : (do
-    let x ← (RCX : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-    X86.Runtime.CheckedSlice.read x 0 64).run u = (.ok (rcx.read u), u) :=
-  (specM_bind_run _ _ (rcx_run u)).trans (checkedSliceRead64_run _ u)
+theorem rcxSlice_run [PhysicalMemory σ] (u : X86.State σ) : (do
+    let x ← (RCX : X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64))
+    pure (X86.Runtime.BitSlice.get x 0 64)).run u = (.ok (rcx.read u), u) := by
+  simp only [bitSlice_get_bits_self, bind_pure]
+  exact rcx_run u
 
 /-! ### Address size 32 (`67`): ESI, EDI, ECX
 
@@ -186,41 +187,37 @@ With an address-size prefix the string operations read the low 32 bits of RSI, R
 the reads and writes are those of address size 64 (`setWidth32_setWidth64_of_lt`,
 `setWidth64_add_of_lt`). -/
 
-/-- The 32-bit slice of a 64-bit value (RSI, RDI, RCX at address size 32). -/
-theorem checkedSliceRead32_run (x : BitVec 64) (u : RamState) :
-    (X86.Runtime.CheckedSlice.read x 0 32 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 32)).run u = (.ok (x.setWidth 32), u) := by
-  simp [X86.Runtime.CheckedSlice.read, x86_runtime, pure, ExceptT.pure, ExceptT.run, ExceptT.mk,
-    StateT.pure, BitVec.setWidth_eq_extractLsb']
-
 /-- RSI read at address size 32: ESI. -/
-theorem rsiSlice32_run (u : RamState) : (do
-    let x ← (RSI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-    X86.Runtime.CheckedSlice.read x 0 32).run u = (.ok ((rsi.read u).setWidth 32), u) :=
-  (specM_bind_run _ _ (rsi_run u)).trans (checkedSliceRead32_run _ u)
+theorem rsiSlice32_run [PhysicalMemory σ] (u : X86.State σ) : (do
+    let x ← (RSI : X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64))
+    pure (X86.Runtime.BitSlice.get x 0 32)).run u = (.ok ((rsi.read u).setWidth 32), u) := by
+  simp only [bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
+  exact specM_bind_run _ _ (rsi_run u)
 
 /-- RDI read at address size 32: EDI. -/
-theorem rdiSlice32_run (u : RamState) : (do
-    let x ← (RDI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-    X86.Runtime.CheckedSlice.read x 0 32).run u = (.ok ((rdi.read u).setWidth 32), u) :=
-  (specM_bind_run _ _ (rdi_run u)).trans (checkedSliceRead32_run _ u)
+theorem rdiSlice32_run [PhysicalMemory σ] (u : X86.State σ) : (do
+    let x ← (RDI : X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64))
+    pure (X86.Runtime.BitSlice.get x 0 32)).run u = (.ok ((rdi.read u).setWidth 32), u) := by
+  simp only [bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
+  exact specM_bind_run _ _ (rdi_run u)
 
 /-- RCX read at address size 32: ECX. -/
-theorem rcxSlice32_run (u : RamState) : (do
-    let x ← (RCX : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-    X86.Runtime.CheckedSlice.read x 0 32).run u = (.ok ((rcx.read u).setWidth 32), u) :=
-  (specM_bind_run _ _ (rcx_run u)).trans (checkedSliceRead32_run _ u)
+theorem rcxSlice32_run [PhysicalMemory σ] (u : X86.State σ) : (do
+    let x ← (RCX : X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64))
+    pure (X86.Runtime.BitSlice.get x 0 32)).run u = (.ok ((rcx.read u).setWidth 32), u) := by
+  simp only [bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
+  exact specM_bind_run _ _ (rcx_run u)
 
 /-- A 32-bit address zero-extended to 64 bits. -/
-theorem zeroExtend32_run (x : BitVec 32) (u : RamState) :
+theorem zeroExtend32_run (x : BitVec 32) (u : X86.State σ) :
     (Std.Bits.Zero_Extend (source_size := 32) x 64 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = (.ok (x.setWidth 64), u) := by
+      X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = (.ok (x.setWidth 64), u) := by
   simp [x86_runtime]
 
 /-- The 32-bit address increment: `x + k` (wrapping at 32 bits). -/
-theorem addInt32_run (x : BitVec 32) (k : Int) (u : RamState) :
+theorem addInt32_run (x : BitVec 32) (k : Int) (u : X86.State σ) :
     (liftM (Std.Bits.Add_int (n := 32) x k) :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 32)).run u =
+      X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 32)).run u =
       (.ok (x + BitVec.ofInt 32 k), u) := rfl
 
 /-- A value below 4 GiB is its low 32 bits, zero-extended. -/
@@ -271,19 +268,19 @@ theorem setWidth32_beq_zero_of_lt {x : BitVec 64} (h : x.toNat < 2^32) :
     rfl
 
 /-- With the direction flag clear, lean-x86's `RFLAGS.DF` reads 0. -/
-theorem directionFlag_run (u : RamState) (hdf : DirectionFlagClear u.RFLAGS) :
-    (X86.RFLAGS.DF : X86.Runtime.SpecM X86.Exception RamState (BitVec 1)).run u = (.ok 0, u) := by
+theorem directionFlag_run (u : X86.State σ) (hdf : DirectionFlagClear u.RFLAGS) :
+    (X86.RFLAGS.DF : X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 1)).run u = (.ok 0, u) := by
   change (Except.ok (BitVec.extractLsb' 10 1 u.RFLAGS), u) = _
   rw [show BitVec.extractLsb' 10 1 u.RFLAGS = 0 from hdf]
 
 /-- With the direction flag set, lean-x86's `RFLAGS.DF` reads 1. -/
-theorem directionFlagSet_run (u : RamState) (hdf : DirectionFlagSet u.RFLAGS) :
-    (X86.RFLAGS.DF : X86.Runtime.SpecM X86.Exception RamState (BitVec 1)).run u = (.ok 1, u) := by
+theorem directionFlagSet_run (u : X86.State σ) (hdf : DirectionFlagSet u.RFLAGS) :
+    (X86.RFLAGS.DF : X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 1)).run u = (.ok 1, u) := by
   change (Except.ok (BitVec.extractLsb' 10 1 u.RFLAGS), u) = _
   rw [show BitVec.extractLsb' 10 1 u.RFLAGS = 1 from hdf]
 
 /-- Setting the status flags changes no operand. -/
-@[simp] theorem Operand.read_setFlags {n : Nat} (s : RamState) (f : StatusFlags) (op : Operand n) :
+@[simp] theorem Operand.read_setFlags [PhysicalMemory σ] {n : Nat} (s : X86.State σ) (f : StatusFlags) (op : Operand n) :
     op.read (setFlags s f) = op.read s := by
   have hd : dfBit (setFlags s f).RFLAGS = dfBit s.RFLAGS := dfBit_store f s.RFLAGS
   exact Operand.read_of_eq (s := setFlags s f) (t := s) rfl rfl rfl rfl hd rfl rfl rfl rfl rfl
@@ -304,17 +301,26 @@ theorem DirectionFlagSet.store {r : BitVec 64} (h : DirectionFlagSet r) (f : Sta
     extractLsb'_clearStatusFlags _ 10 (by decide) (by decide), h]
 
 /-- The 64-bit address increment: `x + k` (wrapping). -/
-theorem addInt64_run (x : BitVec 64) (k : Int) (u : RamState) :
+theorem addInt64_run (x : BitVec 64) (k : Int) (u : X86.State σ) :
     (liftM (Std.Bits.Add_int (n := 64) x k) :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u =
+      X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u =
       (.ok (x + BitVec.ofInt 64 k), u) := rfl
 
-/-! ### Frames of the pieces of a string operation -/
+end Runs
+
+/-! ### Frames of the pieces of a string operation
+
+Stated for any memory with a layout (`MemoryLayout`): a memory write is framed over the storage
+cells its addresses resolve to (`memStore_cellByte`), and keeps the layout (`memStore_grows`). -/
+
+section Frames
+
+variable {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
 
 /-- Writing register `r` (at any size) changes only `r`. -/
-theorem AgreesExcept.write_reg {n : Nat} (t : RamState) (r : BitVec 5) (v : BitVec n) :
+theorem AgreesExcept.write_reg {n : Nat} (t : X86.State σ) (r : BitVec 5) (v : BitVec n) :
     AgreesExcept [.reg r] t ((Operand.reg r : Operand n).write t v) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc hm => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | reg r' =>
       have hne : r ≠ r' := fun h => hc (h ▸ List.mem_cons_self)
@@ -323,7 +329,7 @@ theorem AgreesExcept.write_reg {n : Nat} (t : RamState) (r : BitVec 5) (v : BitV
       exact this
     | flags => rfl
     | rip => rfl
-    | mem a len => exact fun _ _ => rfl
+    | mem a len => exact absurd hm (by simp [Component.isMem])
     | xmm x => exact Component.agrees_xmm_of_zmm rfl x
     | mxcsr => rfl
     | fpr x => exact Component.agrees_fpr_of_fp87 rfl x
@@ -331,14 +337,17 @@ theorem AgreesExcept.write_reg {n : Nat} (t : RamState) (r : BitVec 5) (v : BitV
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => rfl
   · simp only [fixedPart, Operand.write, beforeFetch, resetStepFields]
 
-/-- Writing `n` bits of memory at `a` changes only those `n / 8` bytes. -/
-theorem AgreesExcept.write_mem {n : Nat} (t : RamState) (a : BitVec 64) (v : BitVec n) :
+/-- Writing `n` bits of memory at `a` changes only those `n / 8` bytes, and the cells they resolve
+to. -/
+theorem AgreesExcept.write_mem {n : Nat} (t : X86.State σ) (a : BitVec 64) (v : BitVec n) :
     AgreesExcept [.mem a (n / 8)] t ((Operand.mem a : Operand n).write t v) := by
-  refine ⟨fun c hc hm => ?_, fun x hx => ?_, ?_, fun x hx => ?_⟩
+  refine ⟨fun c hc hm => ?_, fun cell hcell => ?_, ?_, memStore_grows _ _ _⟩
   · cases c with
     | reg r => rfl
     | flags => rfl
@@ -351,70 +360,71 @@ theorem AgreesExcept.write_mem {n : Nat} (t : RamState) (a : BitVec 64) (v : Bit
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => rfl
-  · apply memStore_getElem?_of_ne
-    intro i hi he
-    exact hx (.mem a (n / 8)) (by simp) ⟨i, hi, he.symm⟩
+  · exact memStore_cellByte _ _ _ cell (hcell _ List.mem_cons_self)
   · simp only [fixedPart, Operand.write, beforeFetch, resetStepFields]
-  · exact memStore_isSome _ _ _ x hx
 
 /-- A data access's bookkeeping (`dataAccess`) changes nothing an effect lists. -/
-theorem AgreesExcept.of_dataAccess (t : RamState) (event : String) :
+theorem AgreesExcept.of_dataAccess (t : X86.State σ) (event : String) :
     AgreesExcept [] t (dataAccess t event) := by
-  refine ⟨fun c _ _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c _ hm => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
-    | mem a len => exact fun _ _ => rfl
+    | mem a len => exact absurd hm (by simp [Component.isMem])
     | xmm x => exact Component.agrees_xmm_of_zmm rfl x
     | _ => rfl
   · simp only [fixedPart, X86Proofs.dataAccess, beforeFetch, resetStepFields]
 
 /-- Setting the status flags changes only the flags. -/
-theorem AgreesExcept.of_setFlags (t : RamState) (f : StatusFlags) :
+theorem AgreesExcept.of_setFlags (t : X86.State σ) (f : StatusFlags) :
     AgreesExcept [.flags] t (setFlags t f) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc hm => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | flags => exact absurd (by simp) hc
-    | mem a len => exact fun _ _ => rfl
+    | mem a len => exact absurd hm (by simp [Component.isMem])
     | xmm x => exact Component.agrees_xmm_of_zmm rfl x
     | df => exact dfBit_store _ _
     | _ => rfl
   · simp only [fixedPart, X86Proofs.setFlags, beforeFetch, resetStepFields, clearStatusFlags_store]
 
 /-- Setting `Next_IP` changes nothing an effect lists. -/
-theorem AgreesExcept.of_nextIP (t : RamState) (ip : BitVec 64) :
+theorem AgreesExcept.of_nextIP (t : X86.State σ) (ip : BitVec 64) :
     AgreesExcept [] t { t with Next_IP := ip } := by
-  refine ⟨fun c _ _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c _ hm => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
-    | mem a len => exact fun _ _ => rfl
+    | mem a len => exact absurd hm (by simp [Component.isMem])
     | xmm x => exact Component.agrees_xmm_of_zmm rfl x
     | _ => rfl
   · simp only [fixedPart, beforeFetch, resetStepFields]
 
 /-- A step whose form changes only `cs` (from the state the form starts in) changes only `cs` and
 RIP. -/
-theorem AgreesExcept.of_afterStep {cs : List Component} (s : RamState) (length : Nat)
-    (form : RamState → RamState)
+theorem AgreesExcept.of_afterStep {cs : List Component} (s : X86.State σ) (length : Nat)
+    (form : X86.State σ → X86.State σ)
     (h : AgreesExcept cs (afterFetches (beforeFetch s) (length + 1))
       (form (afterFetches (beforeFetch s) (length + 1)))) :
     AgreesExcept (cs ++ [.rip]) s (X86Proofs.afterStep s length form) := by
   have h0 : AgreesExcept [] s (afterFetches (beforeFetch s) (length + 1)) := by
-    refine ⟨fun c _ _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+    refine ⟨fun c _ hm => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
     · cases c with
-      | mem a len => exact fun _ _ => rfl
+      | mem a len => exact absurd hm (by simp [Component.isMem])
       | xmm x => exact Component.agrees_xmm_of_zmm rfl x
       | _ => rfl
     · simp only [fixedPart, afterFetches, beforeFetch, resetStepFields]
   have h1 : AgreesExcept [.rip] (form (afterFetches (beforeFetch s) (length + 1)))
       (X86Proofs.afterStep s length form) := by
-    refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+    refine ⟨fun c hc hm => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
     · cases c with
       | rip => exact absurd (by simp) hc
-      | mem a len => exact fun _ _ => rfl
+      | mem a len => exact absurd hm (by simp [Component.isMem])
       | xmm x => exact Component.agrees_xmm_of_zmm rfl x
       | _ => rfl
     · simp only [fixedPart, X86Proofs.afterStep, finishStep, beforeFetch, resetStepFields]
   simpa using (h0.trans h).trans h1
+
+end Frames
 
 /-! ### Preconditions of the one-iteration triples -/
 
@@ -738,5 +748,59 @@ include h ho hrip
 end Strings
 
 end Carry
+
+/-! ### Preconditions on any machine
+
+The one-iteration preconditions for any machine with a data model (`DataReadable`,
+`DataWritable`: below the model's limit, accessible, and for a write safe; the bytes may cross a
+page). The code staying in memory is not among them: on a LinuxUser process it is a condition on
+storage cells (`Effect.AvoidsCells`), which a block's proof states once. `MovsPre.data` and
+`StosPre.data` give them from the bare machine's. -/
+
+section Data
+
+variable {σ : Type} [PhysicalMemory σ] [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+  [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ]
+
+/-- What `movs` of `len` bytes at `p` needs on any machine with a data model besides
+`ReadyToStep`: RIP = `p`, the direction flag clear, the source (at RSI) readable and the
+destination (at RDI) writable in place. -/
+structure DataMovsPre (p : BitVec 64) (len : Nat) (s : X86.State σ) : Prop where
+  rip : s.RIP = p
+  df : DirectionFlagClear s.RFLAGS
+  read : DataReadable s (rsi.read s) len
+  write : DataWritable s (rdi.read s) len
+
+/-- What `stos` of `len` bytes at `p` needs on any machine with a data model besides
+`ReadyToStep`: RIP = `p`, the direction flag clear, the destination (at RDI) writable in
+place. -/
+structure DataStosPre (p : BitVec 64) (len : Nat) (s : X86.State σ) : Prop where
+  rip : s.RIP = p
+  df : DirectionFlagClear s.RFLAGS
+  write : DataWritable s (rdi.read s) len
+
+/-- What one iteration of `rep movs` of `len` bytes at `p` with RCX ≠ 0 needs on any machine with
+a data model besides `ReadyMidRep`: `DataMovsPre` and RCX ≠ 0. -/
+structure DataRepMovsPre (p : BitVec 64) (len : Nat) (s : X86.State σ) : Prop
+    extends DataMovsPre p len s where
+  rcx : rcx.read s ≠ 0
+
+/-- What one iteration of `rep stos` of `len` bytes at `p` with RCX ≠ 0 needs on any machine with
+a data model besides `ReadyMidRep`: `DataStosPre` and RCX ≠ 0. -/
+structure DataRepStosPre (p : BitVec 64) (len : Nat) (s : X86.State σ) : Prop
+    extends DataStosPre p len s where
+  rcx : rcx.read s ≠ 0
+
+end Data
+
+/-- The bare machine's `movs` precondition gives the data model's. -/
+theorem MovsPre.data [Bindings] {p : BitVec 64} {codeLen len : Nat} {s : RamState}
+    (h : MovsPre p codeLen len s) : DataMovsPre p len s :=
+  ⟨h.rip, h.df, h.read.readable, h.write.writable⟩
+
+/-- The bare machine's `stos` precondition gives the data model's. -/
+theorem StosPre.data [Bindings] {p : BitVec 64} {codeLen len : Nat} {s : RamState}
+    (h : StosPre p codeLen len s) : DataStosPre p len s :=
+  ⟨h.rip, h.df, h.write.writable⟩
 
 end X86Proofs

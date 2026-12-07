@@ -29,8 +29,8 @@ def addsFlags (e : Nat) (mx : BitVec 32) (a : BitVec 128) (b : BitVec e) : BitVe
 def addsOk (e : Nat) (mx : BitVec 32) (a : BitVec 128) (b : BitVec e) : Prop :=
   FpArithOk e .FP_ADD mx (a.extractLsb' 0 e) b
 
-theorem adds_operation [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
-    (s : X86.Machine.RamState) (a : BitVec 128) (b : BitVec e) (ctx : Instruction_Context)
+theorem adds_operation {σ : Type} [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
+    (s : X86.State σ) (a : BitVec 128) (b : BitVec e) (ctx : Instruction_Context)
     (mod : BitVec 2) (hb : ctx.evex_b = 0) (hm : MxcsrPre s)
     (hok : addsOk e s.MXCSR a b) :
     (X86.Instructions.Operations.ADDSf e 128 a b ctx mod).run s =

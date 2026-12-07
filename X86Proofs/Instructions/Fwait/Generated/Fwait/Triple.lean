@@ -30,7 +30,7 @@ theorem fwait_effect_step [Bindings] (p : BitVec 64) :
     hcode.bytesAt hlow
   have hag := AgreesExcept.afterStep_x87Ctl_cc s 1 (BitVec.add s.RIP (BitVec.ofNat 64 1))
     4 (fun t => fswCCOracle t.FP87_Status t.oracle) (fswRest_fswCCOracle _ _)
-  refine ⟨_, hstep, h.of_agreesExcept hag h.memory.tables,
+  refine ⟨_, hstep, h.of_agreesExcept hag h.ram.memory.tables,
     ⟨afterStep_x87Ctl_rip h _ _ _ _, ?_, trivial, hag⟩⟩
   simp only [fwaitEffect, Write.AllHold, Operand.read_fcc]
   exact BitVec.and_zero

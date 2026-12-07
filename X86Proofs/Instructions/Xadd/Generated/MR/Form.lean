@@ -6,7 +6,12 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem xadd_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem xadd_m_r_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (n : Nat) (hn : n = 64 ∨ n = 32) (hsize : ctx.operand_size = n)
     (haddr : ctx.address_size = asz)
@@ -15,9 +20,10 @@ theorem xadd_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + n / 8 ≤ 2^32)
-    (hmem : ∀ i, i < n / 8 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + n / 8 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write t.external lin (n / 8))
+    (hmem : DataModel.Accessible .Memory_Write t.external lin (n / 8)) :
     (X86.Instructions.XADD_MEMv_GPRv ip ctx mod reg rm).run s =
       let src : Operand n := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeRmwRegOutputs t lin
@@ -31,18 +37,15 @@ theorem xadd_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       simp_all
     rw [← hcontext]
     have hread := logicalMemRead_run_seg t ht seg addr lin hseg 64 (by decide)
-      .Memory_Read_Modify_Write (.inr rfl) hlow hmem
+      .Memory_Read_Modify_Write (.inr rfl) hlow hrmw
     have hwrite (f : StatusFlags) (v : BitVec 64) := logicalMemWrite_run_seg
       (writeFlagsOutputs (dataAccess t "load") f 0 next)
-      ((ht.dataAccess "load").of_sameControls
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+      (DataModel.dataReady_of_fixedPart ht (fixedPart_writeFlagsOutputs_load t _ _ _) rfl)
       seg addr lin hseg 64 (by decide) v hlow hmem
     unfold X86.Instructions.XADD_MEMv_GPRv
     simp only [writeRmwRegOutputs, writeRmwOutputs, writeFlagsOutputs, Operand.read_reg64,
       Operand.write_reg64, oracleSkip_zero]
     refine (specM_bind_run _ _ hea).trans ?_
-    spec_bind_rfl
-    spec_bind_rfl
     spec_bind_with (readGPR64_run _ _ hmode)
     refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
     spec_run [
@@ -56,18 +59,15 @@ theorem xadd_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       simp_all
     rw [← hcontext]
     have hread := logicalMemRead_run_seg t ht seg addr lin hseg 32 (by decide)
-      .Memory_Read_Modify_Write (.inr rfl) hlow hmem
+      .Memory_Read_Modify_Write (.inr rfl) hlow hrmw
     have hwrite (f : StatusFlags) (v : BitVec 32) := logicalMemWrite_run_seg
       (writeFlagsOutputs (dataAccess t "load") f 0 next)
-      ((ht.dataAccess "load").of_sameControls
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+      (DataModel.dataReady_of_fixedPart ht (fixedPart_writeFlagsOutputs_load t _ _ _) rfl)
       seg addr lin hseg 32 (by decide) v hlow hmem
     unfold X86.Instructions.XADD_MEMv_GPRv
     simp only [writeRmwRegOutputs, writeRmwOutputs, writeFlagsOutputs, Operand.read_reg32,
       Operand.write_reg32, oracleSkip_zero]
     refine (specM_bind_run _ _ hea).trans ?_
-    spec_bind_rfl
-    spec_bind_rfl
     spec_bind_with (readGPR32_run _ _ hmode)
     refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
     spec_run [
@@ -77,7 +77,8 @@ theorem xadd_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       Write_GPR => writeGPR32_run _ _ _
         (by exact hmode.afterRmw lin _ 0 next _)]
 
-theorem xadd_m16_r16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem xadd_m16_r16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (hsize : ctx.operand_size = 16)
     (haddr : ctx.address_size = asz)
@@ -86,9 +87,10 @@ theorem xadd_m16_r16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 6
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + 2 ≤ 2^32)
-    (hmem : ∀ i, i < 2 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + 2 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write t.external lin (2))
+    (hmem : DataModel.Accessible .Memory_Write t.external lin (2)) :
     (X86.Instructions.XADD_MEMv_GPRv ip ctx mod reg rm).run s =
       let src : Operand 16 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeRmwRegOutputs t lin
@@ -101,18 +103,15 @@ theorem xadd_m16_r16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 6
     simp_all
   rw [← hcontext]
   have hread := logicalMemRead_run_seg t ht seg addr lin hseg 16 (by decide)
-    .Memory_Read_Modify_Write (.inr rfl) hlow hmem
+    .Memory_Read_Modify_Write (.inr rfl) hlow hrmw
   have hwrite (f : StatusFlags) (v : BitVec 16) := logicalMemWrite_run_seg
     (writeFlagsOutputs (dataAccess t "load") f 0 next)
-    ((ht.dataAccess "load").of_sameControls
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+    (DataModel.dataReady_of_fixedPart ht (fixedPart_writeFlagsOutputs_load t _ _ _) rfl)
     seg addr lin hseg 16 (by decide) v hlow hmem
   unfold X86.Instructions.XADD_MEMv_GPRv
   simp only [writeRmwRegOutputs, writeRmwOutputs, writeFlagsOutputs, Operand.read_reg16,
     Operand.write_reg16, oracleSkip_zero]
   refine (specM_bind_run _ _ hea).trans ?_
-  spec_bind_rfl
-  spec_bind_rfl
   spec_bind_with (readGPR16_run _ _ hmode)
   refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
   spec_run [

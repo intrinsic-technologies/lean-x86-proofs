@@ -37,7 +37,7 @@ theorem pmulhuw_mm_m64_step [Bindings] (s : RamState) (h : ReadyToStep s)
     rw [hlen']; exact hlow
   have h5 := am.tail_length_le
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hcr0' (k : Nat) : Prelude.CR0.SSEEnabled (afterFetches (beforeFetch s) k).CR0 := hcr0
   have hes' (k : Nat) : fswES (afterFetches (beforeFetch s) k).FP87_Status = 0 := hes
   have hrip := handleRIPRelativeAddress_addrMode_run am (beforeFetch s)
@@ -96,7 +96,7 @@ theorem pmulhuw_mm_m64_a32_step [Bindings] (s : RamState) (h : ReadyToStep s)
     rw [hlen']; exact hlow
   have h5 := am.tail_length_le
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hcr0' (k : Nat) : Prelude.CR0.SSEEnabled (afterFetches (beforeFetch s) k).CR0 := hcr0
   have hes' (k : Nat) : fswES (afterFetches (beforeFetch s) k).FP87_Status = 0 := hes
   have hrip := handleRIPRelativeAddress_addrMode32_run am (beforeFetch s)

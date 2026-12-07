@@ -69,7 +69,7 @@ theorem readXMM128_run {σ : Type} (s : X86.State σ) (r : BitVec 5) (mode : In6
     show (128 : Int) ≤ 128 from by decide, decide_true, pure_bind]
   rw [specM_bind_run _ _ mode]
   have hindex : (r.toNat : Int) < 32 := by have := r.isLt; omega
-  simp [XMM, X86.ZMM.get, x86_runtime, X86.Runtime.CheckedSlice.read, hindex, xmmIndex]
+  simp [XMM, X86.ZMM.get, x86_runtime, hindex, xmmIndex]
   rw [BitVec.setWidth_eq_extractLsb' (by decide)]
   rfl
 
@@ -84,7 +84,7 @@ theorem readXMM_run {σ : Type} (s : X86.State σ) (r : BitVec 5) (size : Int) (
   rw [specM_bind_run _ _ mode]
   have hindex : (r.toNat : Int) < 32 := by have := r.isLt; omega
   have hs : size.toNat ≤ 128 := by omega
-  simp [XMM, X86.ZMM.get, x86_runtime, X86.Runtime.CheckedSlice.read, hindex, xmmIndex, h0, h1]
+  simp [XMM, X86.ZMM.get, x86_runtime, hindex, xmmIndex, h1]
   rw [BitVec.setWidth_eq_extractLsb' (by omega)]
   rfl
 

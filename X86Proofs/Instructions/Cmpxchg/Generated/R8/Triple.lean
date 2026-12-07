@@ -4,9 +4,13 @@ import X86Proofs.Program.Compose
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
 
-def cmpxchgR8R8Effect (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (c : Bool) (s : RamState) :
+variable {τ : Type} [PhysicalMemory τ] {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+def cmpxchgR8R8Effect (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (c : Bool) (s : X86.State τ) :
     Effect :=
   let a := (Operand.reg dst : Operand 8).read s
   let b := (Operand.reg src : Operand 8).read s
@@ -18,14 +22,14 @@ def cmpxchgR8R8Effect (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (c : Bool
     flags := some (.ofStatusFlags (cmpSpec acc a)) }
 
 @[simp] theorem cmpxchgR8R8Effect_components (p : BitVec 64) (len : Nat) (dst src : BitVec 5)
-    (c : Bool) (s : RamState) :
+    (c : Bool) (s : X86.State τ) :
     (cmpxchgR8R8Effect p len dst src c s).components =
       [.reg (if c then dst else 0), .flags, .rip] := rfl
 
-theorem cmpxchg_r8_r8_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
+theorem cmpxchg_r8_r8_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hreg8 : (modrmReg modrm).toNat < 4)
     (hrm8 : (modrmRm modrm).toNat < 4) (c : Bool) :
-    StepEffect (fun s => s.RIP = p ∧
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧
         ((Operand.reg 0 : Operand 8).read s ==
           (Operand.reg (gprNumber 0 0 (modrmRm modrm)) : Operand 8).read s) = c)
       (codeRange p ([0x0F, 0xB0, modrm]))
@@ -33,8 +37,8 @@ theorem cmpxchg_r8_r8_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
         (gprNumber 0 0 (modrmReg modrm)) c) := by
   rintro s h hcode ⟨hp, hc⟩
   subst hp
-  have hlow : s.RIP.toNat + 3 ≤ 2^32 := by
-    have := hcode.low (by simp) (by simp)
+  have hlow : s.RIP.toNat + 3 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
     simp only [List.length_cons, List.length_nil] at this
     omega
   have hstep := cmpxchg_r8_r8_step s h [] (by simp)
@@ -78,6 +82,30 @@ theorem cmpxchg_r8_r8_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
         Operand.read_beforeFetch]
     · exact StatusFlagsOutcome.allows_ofStatusFlags _
 
+theorem cmpxchg_r8_r8_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) (hreg8 : (modrmReg modrm).toNat < 4)
+    (hrm8 : (modrmRm modrm).toNat < 4) (c : Bool) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧
+        ((Operand.reg 0 : Operand 8).read s ==
+          (Operand.reg (gprNumber 0 0 (modrmRm modrm)) : Operand 8).read s) = c)
+      (codeRange p ([0x0F, 0xB0, modrm]))
+      (cmpxchgR8R8Effect p 3 (gprNumber 0 0 (modrmRm modrm))
+        (gprNumber 0 0 (modrmReg modrm)) c) := by
+  refine StepExact.of_keeps (fun s h hcode hpre => ?_) (fun _ _ => by simp [Component.isMem])
+  obtain ⟨hp, -⟩ := hpre
+  subst hp
+  have hlow : s.RIP.toNat + 3 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  have hstep := cmpxchg_r8_r8_step s h [] (by simp)
+    (by simp)
+    (by rfl) (by rfl) modrm hmod
+    (.inr (gprNumber_zero_lt_four hreg8)) (.inr (gprNumber_zero_lt_four hrm8))
+    hcode.bytesAt hlow
+  dsimp only at hstep
+  exact ⟨_, hstep, by unfold afterStep; split <;> rfl⟩
+
 theorem cmpxchg_r8_r8_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hreg8 : (modrmReg modrm).toNat < 4)
     (hrm8 : (modrmRm modrm).toNat < 4) (c : Bool) :
@@ -91,10 +119,10 @@ theorem cmpxchg_r8_r8_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
     (by rw [cmpxchgR8R8Effect_components]; simp [Component.Covers]) _)
     (cmpxchg_r8_r8_effect_step p modrm hmod hreg8 hrm8 c)
 
-theorem cmpxchg_r8_r8_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem cmpxchg_r8_r8_rex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
     (hr : RexPrefix rex.toBitVec) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (c : Bool) :
-    StepEffect (fun s => s.RIP = p ∧
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧
         ((Operand.reg 0 : Operand 8).read s ==
           (Operand.reg (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) : Operand 8).read s) = c)
       (codeRange p ([rex, 0x0F, 0xB0, modrm]))
@@ -102,8 +130,8 @@ theorem cmpxchg_r8_r8_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
         (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm)) c) := by
   rintro s h hcode ⟨hp, hc⟩
   subst hp
-  have hlow : s.RIP.toNat + 4 ≤ 2^32 := by
-    have := hcode.low (by simp) (by simp)
+  have hlow : s.RIP.toNat + 4 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
     simp only [List.length_cons, List.length_nil] at this
     omega
   have hstep := cmpxchg_r8_r8_step s h [rex] (by simpa using hr.scanPrefix)
@@ -147,6 +175,30 @@ theorem cmpxchg_r8_r8_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
         Operand.read_beforeFetch]
     · exact StatusFlagsOutcome.allows_ofStatusFlags _
 
+theorem cmpxchg_r8_r8_rex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hr : RexPrefix rex.toBitVec) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) (c : Bool) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧
+        ((Operand.reg 0 : Operand 8).read s ==
+          (Operand.reg (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) : Operand 8).read s) = c)
+      (codeRange p ([rex, 0x0F, 0xB0, modrm]))
+      (cmpxchgR8R8Effect p 4 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))
+        (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm)) c) := by
+  refine StepExact.of_keeps (fun s h hcode hpre => ?_) (fun _ _ => by simp [Component.isMem])
+  obtain ⟨hp, -⟩ := hpre
+  subst hp
+  have hlow : s.RIP.toNat + 4 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  have hstep := cmpxchg_r8_r8_step s h [rex] (by simpa using hr.scanPrefix)
+    (by simp)
+    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl) modrm hmod
+    (.inl (by rw [scanContext_rex _ _ hr]; rfl)) (.inl (by rw [scanContext_rex _ _ hr]; rfl))
+    hcode.bytesAt hlow
+  simp only [scanContext_rex _ _ hr] at hstep
+  exact ⟨_, hstep, by unfold afterStep; split <;> rfl⟩
+
 theorem cmpxchg_r8_r8_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hr : RexPrefix rex.toBitVec) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (c : Bool) :
@@ -161,7 +213,7 @@ theorem cmpxchg_r8_r8_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt
     (cmpxchg_r8_r8_rex_effect_step p rex hr modrm hmod c)
 
 def cmpxchgR8R8NoRexEffect (p : BitVec 64) (len : Nat) (dst src : BitVec 3) (c : Bool)
-    (s : RamState) : Effect :=
+    (s : X86.State τ) : Effect :=
   let a := (Operand.byteReg dst).read s
   let b := (Operand.byteReg src).read s
   let acc := (Operand.reg 0 : Operand 8).read s
@@ -172,21 +224,21 @@ def cmpxchgR8R8NoRexEffect (p : BitVec 64) (len : Nat) (dst src : BitVec 3) (c :
     flags := some (.ofStatusFlags (cmpSpec acc a)) }
 
 @[simp] theorem cmpxchgR8R8NoRexEffect_components (p : BitVec 64) (len : Nat) (dst src : BitVec 3)
-    (c : Bool) (s : RamState) :
+    (c : Bool) (s : X86.State τ) :
     (cmpxchgR8R8NoRexEffect p len dst src c s).components =
       [.reg (if c then byteRegGpr dst else 0), .flags, .rip] := rfl
 
-theorem cmpxchg_r8_r8_norex_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
+theorem cmpxchg_r8_r8_norex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (c : Bool) :
-    StepEffect (fun s => s.RIP = p ∧
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧
         ((Operand.reg 0 : Operand 8).read s ==
           (Operand.byteReg (modrmRm modrm)).read s) = c)
       (codeRange p ([0x0F, 0xB0, modrm]))
       (cmpxchgR8R8NoRexEffect p 3 (modrmRm modrm) (modrmReg modrm) c) := by
   rintro s h hcode ⟨hp, hc⟩
   subst hp
-  have hlow : s.RIP.toNat + 3 ≤ 2^32 := by
-    have := hcode.low (by simp) (by simp)
+  have hlow : s.RIP.toNat + 3 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
     simp only [List.length_cons, List.length_nil] at this
     omega
   have hstep := cmpxchg_r8_r8_gpr8_step s h [] (by simp) (by simp) rfl rfl modrm hmod
@@ -225,6 +277,33 @@ theorem cmpxchg_r8_r8_norex_effect_step [Bindings] (p : BitVec 64) (modrm : UInt
         Operand.read_beforeFetch]
     · exact StatusFlagsOutcome.allows_ofStatusFlags _
 
+theorem cmpxchg_r8_r8_norex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) (c : Bool) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧
+        ((Operand.reg 0 : Operand 8).read s ==
+          (Operand.byteReg (modrmRm modrm)).read s) = c)
+      (codeRange p ([0x0F, 0xB0, modrm]))
+      (cmpxchgR8R8NoRexEffect p 3 (modrmRm modrm) (modrmReg modrm) c) := by
+  refine StepExact.of_keeps (fun s h hcode hpre => ?_) (fun _ _ => by simp [Component.isMem])
+  obtain ⟨hp, -⟩ := hpre
+  subst hp
+  have hlow : s.RIP.toNat + 3 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  have hstep := cmpxchg_r8_r8_gpr8_step s h [] (by simp) (by simp) rfl rfl modrm hmod
+    hcode.bytesAt hlow
+  dsimp only at hstep
+  have hdst : Operand.gpr8 (gprNumber (scanContext s.DS (PrefixSegments.ofState s) []).rex_b4
+      (scanContext s.DS (PrefixSegments.ofState s) []).rex_b3 (modrmRm modrm))
+      (byteRex (scanContext s.DS (PrefixSegments.ofState s) [])) = Operand.byteReg (modrmRm modrm) := rfl
+  have hsrc : Operand.gpr8 (gprNumber (scanContext s.DS (PrefixSegments.ofState s) []).rex_r4
+      (scanContext s.DS (PrefixSegments.ofState s) []).rex_r3 (modrmReg modrm))
+      (byteRex (scanContext s.DS (PrefixSegments.ofState s) [])) = Operand.byteReg (modrmReg modrm) := rfl
+  rw [hdst, hsrc] at hstep
+  simp only [writeOutputs_byteReg] at hstep
+  exact ⟨_, hstep, by unfold afterStep; split <;> rfl⟩
+
 theorem cmpxchg_r8_r8_norex_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (c : Bool) :
     Triple (fun s => s.RIP = p ∧
@@ -262,14 +341,14 @@ attribute [x86_compose] cmpxchgR8R8Effect
 
 @[x86_local] theorem cmpxchgR8R8Effect_local {p : BitVec 64} {len : Nat} {dst src : BitVec 5}
     {c : Bool} :
-    Effect.Local (cmpxchgR8R8Effect p len dst src c) := by
+    Effect.Local (σ := τ) (cmpxchgR8R8Effect p len dst src c) := by
   effect_local [cmpxchgR8R8Effect]
 
 attribute [x86_compose] cmpxchgR8R8NoRexEffect
 
 @[x86_local] theorem cmpxchgR8R8NoRexEffect_local {p : BitVec 64} {len : Nat} {dst src : BitVec 3}
     {c : Bool} :
-    Effect.Local (cmpxchgR8R8NoRexEffect p len dst src c) := by
+    Effect.Local (σ := τ) (cmpxchgR8R8NoRexEffect p len dst src c) := by
   effect_local [cmpxchgR8R8NoRexEffect]
 
 end X86Proofs

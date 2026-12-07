@@ -56,7 +56,7 @@ theorem fstp_dfd8_effect_step [Bindings] (p : BitVec 64) (top : BitVec 3) (i : B
       (by
         simp only [fswCC_fswSetTop]
         exact fswCC_fstStatus_c1 _ _)
-  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩
+  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩
 
 theorem fstp_dfd8_triple [Bindings] (p : BitVec 64) (top : BitVec 3) (i : BitVec 3) :
     Triple (fun s => X87Pre p top s ∧ ftwTag s.FP87_Tag_Word (top) ≠ 3)

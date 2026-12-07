@@ -58,12 +58,46 @@ structure SegLoadPre (p : BitVec 64) (r : SegReg) (base : BitVec 64)
   seg : r.Ready base s
   read : MemReadable s (base + addr s) len
 
-@[simp] theorem dataAccess_external (s : RamState) (event : String) :
+@[simp] theorem dataAccess_external {σ : Type} (s : X86.State σ) (event : String) :
     (dataAccess s event).external = s.external := rfl
 
+/-- Bytes the bare machine can read are readable in the memory model's sense. -/
+theorem MemReadable.readable [Bindings] {s : RamState} {addr : BitVec 64} {len : Nat}
+    (h : MemReadable s addr len) : DataReadable s addr len :=
+  ⟨h.low, h.mem⟩
+
+/-- The precondition of a load at `p` on any machine with a data model: RIP = `p`, and the `len`
+bytes at the operand's address (a function of the start state) can be read (`DataReadable`). -/
+structure DataLoadPre {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] (p : BitVec 64) (addr : X86.State σ → BitVec 64) (len : Nat)
+    (s : X86.State σ) : Prop where
+  rip : s.RIP = p
+  read : DataReadable s (addr s) len
+
+/-- The bare machine's load precondition gives the data model's. -/
+theorem LoadPre.data [Bindings] {p : BitVec 64} {addr : RamState → BitVec 64} {len : Nat}
+    {s : RamState} (h : LoadPre p addr len s) : DataLoadPre p addr len s :=
+  ⟨h.rip, h.read.readable⟩
+
+section Model
+
+variable {σ : Type} [PhysicalMemory σ]
+
+/-- A load into a register keeps the fixed part of the state. -/
+theorem fixedPart_afterStep_load (s : X86.State σ) (length : Nat) {n : Nat} (r : BitVec 5)
+    (v : X86.State σ → BitVec n) (nextIP : BitVec 64) :
+    fixedPart (afterStep s length fun t =>
+      writeResult (dataAccess t "load") (.reg r) (v t) nextIP) = fixedPart s := by
+  simp only [fixedPart, afterStep, finishStep, writeResult, Operand.write, dataAccess,
+    afterFetches, beforeFetch, resetStepFields]
+
+variable [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+  [Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+
 /-- After a load form ending in `writeResult … nextIP`, RIP is `nextIP`. -/
-theorem afterStep_load_rip [Bindings] {s : RamState} (h : ReadyToStep s) (length : Nat)
-    {n : Nat} (dst : Operand n) (v : RamState → BitVec n) (nextIP : BitVec 64) :
+theorem afterStep_load_rip {s : X86.State σ} (h : ReadyToStep s) (length : Nat)
+    {n : Nat} (dst : Operand n) (v : X86.State σ → BitVec n) (nextIP : BitVec 64) :
     (afterStep s length fun t => writeResult (dataAccess t "load") dst (v t) nextIP).RIP =
       nextIP := by
   cases dst <;>
@@ -72,30 +106,21 @@ theorem afterStep_load_rip [Bindings] {s : RamState} (h : ReadyToStep s) (length
 
 /-- Preservation for a load into a register: only that register, the oracle, the trace,
 `Next_IP`, RIP and per-step bookkeeping change. -/
-theorem ReadyToStep.afterStep_load [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) {n : Nat} (r : BitVec 5) (v : RamState → BitVec n) (nextIP : BitVec 64) :
+theorem ReadyToStep.afterStep_load {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) {n : Nat} (r : BitVec 5) (v : X86.State σ → BitVec n) (nextIP : BitVec 64) :
     ReadyToStep (afterStep s length fun t =>
-      writeResult (dataAccess t "load") (.reg r) (v t) nextIP) := by
-  have hst : SameControls s (afterStep s length fun t =>
       writeResult (dataAccess t "load") (.reg r) (v t) nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass, hc.debug,
-      hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+  h.of_fixedPart (fixedPart_afterStep_load s length r v nextIP) rfl
+
+end Model
 
 /-- A load into register `r` changes only `r` and RIP (besides the per-step bookkeeping). -/
-theorem AgreesExcept.afterStep_load (s : RamState) (length : Nat) {n : Nat} (r : BitVec 5)
-    (v : RamState → BitVec n) (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_load {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
+    (s : X86.State σ) (length : Nat) {n : Nat} (r : BitVec 5)
+    (v : X86.State σ → BitVec n) (nextIP : BitVec 64) :
     AgreesExcept [.reg r, .rip] s
       (afterStep s length fun t => writeResult (dataAccess t "load") (.reg r) (v t) nextIP) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | reg r' =>
       have hne : r ≠ r' := fun h => hc (h ▸ List.mem_cons_self)
@@ -115,6 +140,8 @@ theorem AgreesExcept.afterStep_load (s : RamState) (length : Nat) {n : Nat} (r :
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => rfl
   · simp only [fixedPart, afterStep, finishStep, writeResult, Operand.write, dataAccess,

@@ -4,10 +4,14 @@ import X86Proofs.Program.Compose
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
+
+variable {τ : Type} [PhysicalMemory τ] {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
 
 def adcR64Imm8Effect (p : BitVec 64) (dst : BitVec 5) (imm : BitVec 8) (c : Bool)
-    (s : RamState) : Effect :=
+    (s : X86.State τ) : Effect :=
   let a := (Operand.reg dst : Operand 64).read s
   let b := imm.signExtend 64
   { rip := p + 4
@@ -15,22 +19,22 @@ def adcR64Imm8Effect (p : BitVec 64) (dst : BitVec 5) (imm : BitVec 8) (c : Bool
     flags := some (.ofStatusFlags (adcSpec c a b).2) }
 
 @[simp] theorem adcR64Imm8Effect_components (p : BitVec 64) (dst : BitVec 5) (imm : BitVec 8)
-    (c : Bool) (s : RamState) :
+    (c : Bool) (s : X86.State τ) :
     (adcR64Imm8Effect p dst imm c s).components = [.reg dst, .flags, .rip] := rfl
 
 theorem adcR64Imm8Effect_avoids (p : BitVec 64) (dst : BitVec 5) (imm : BitVec 8)
-    (c : Bool) (s : RamState) (code : CodeMap) : (adcR64Imm8Effect p dst imm c s).Avoids code :=
+    (c : Bool) (s : X86.State τ) (code : CodeMap) : (adcR64Imm8Effect p dst imm c s).Avoids code :=
   Effect.Avoids.of_noMem (by simp [Component.Covers]) code
 
-theorem adc_r64_imm8_effect_step [Bindings] (p : BitVec 64) (rex modrm : UInt8)
+theorem adc_r64_imm8_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8)
     (imm : BitVec 8) (c : Bool) (hrex : RexWPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
     (hreg : modrmReg modrm = 2) :
-    StepEffect (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
       (codeRange p (rex :: 0x83 :: modrm :: immBytes 8 imm))
       (adcR64Imm8Effect p (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) imm c) := by
   rintro s h hcode ⟨rfl, rfl⟩
   refine ⟨_, adc_r64_imm8_step s h rex modrm imm hrex hmod hreg hcode.bytesAt
-    (by simpa using hcode.low (by simp) (by simp)), adc_r64_imm8_ready h rex modrm imm,
+    (by simpa using hcode.below (by simp) (by simp)), adc_r64_imm8_ready h rex modrm imm,
     ⟨afterStep_writeOutputs_rip h 4 _ _ 0 _, ?_, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeOutputs s 4 _ _ 0 _⟩⟩
   · show Operand.read _ _ = _
@@ -38,6 +42,18 @@ theorem adc_r64_imm8_effect_step [Bindings] (p : BitVec 64) (rex modrm : UInt8)
     simp only [Operand.read_writeOutputs_self, adcSpec, Operand.read_afterFetches,
       Operand.read_beforeFetch, afterFetches_RFLAGS, beforeFetch_RFLAGS]
   · exact StatusFlagsOutcome.allows_ofStatusFlags _
+
+theorem adc_r64_imm8_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8)
+    (imm : BitVec 8) (c : Bool) (hrex : RexWPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
+    (hreg : modrmReg modrm = 2) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+      (codeRange p (rex :: 0x83 :: modrm :: immBytes 8 imm))
+      (adcR64Imm8Effect p (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) imm c) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain ⟨rfl, rfl⟩ := hpre
+      exact ⟨_, adc_r64_imm8_step s h rex modrm imm hrex hmod hreg hcode.bytesAt
+        (by simpa using hcode.below (by simp) (by simp)), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem adc_r64_imm8_triple_of_bytes [Bindings] (p : BitVec 64) (rex modrm : UInt8)
     (imm : BitVec 8) (c : Bool) (hrex : RexWPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
@@ -58,7 +74,7 @@ theorem adc_r64_imm8_triple [Bindings] (p : BitVec 64) (dst : BitVec 4) (imm : B
   exact adc_r64_imm8_triple_of_bytes p rex modrm imm c hrex hmod hreg
 
 def adcR32Imm8Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 8) (c : Bool)
-    (s : RamState) : Effect :=
+    (s : X86.State τ) : Effect :=
   let a := (Operand.reg dst : Operand 32).read s
   let b := imm.signExtend 32
   { rip := p + BitVec.ofNat 64 len
@@ -66,22 +82,22 @@ def adcR32Imm8Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 
     flags := some (.ofStatusFlags (adcSpec c a b).2) }
 
 @[simp] theorem adcR32Imm8Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 8)
-    (c : Bool) (s : RamState) :
+    (c : Bool) (s : X86.State τ) :
     (adcR32Imm8Effect p len dst imm c s).components = [.reg dst, .flags, .rip] := rfl
 
 theorem adcR32Imm8Effect_avoids (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 8)
-    (c : Bool) (s : RamState) (code : CodeMap) : (adcR32Imm8Effect p len dst imm c s).Avoids code :=
+    (c : Bool) (s : X86.State τ) (code : CodeMap) : (adcR32Imm8Effect p len dst imm c s).Avoids code :=
   Effect.Avoids.of_noMem (by simp [Component.Covers]) code
 
-theorem adc_r32_imm8_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
+theorem adc_r32_imm8_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (imm : BitVec 8) (c : Bool) (hmod : modrmMod modrm = 3)
     (hreg : modrmReg modrm = 2) :
-    StepEffect (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
       (codeRange p (0x83 :: modrm :: immBytes 8 imm))
       (adcR32Imm8Effect p 3 (gprNumber 0 0 (modrmRm modrm)) imm c) := by
   rintro s h hcode ⟨rfl, rfl⟩
   refine ⟨_, adc_r32_imm8_step s h modrm imm hmod hreg hcode.bytesAt
-    (by simpa using hcode.low (by simp) (by simp)), adc_r32_imm8_ready h modrm imm,
+    (by simpa using hcode.below (by simp) (by simp)), adc_r32_imm8_ready h modrm imm,
     ⟨afterStep_writeOutputs_rip h 3 _ _ 0 _, ?_, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeOutputs s 3 _ _ 0 _⟩⟩
   · show Operand.read _ _ = _
@@ -89,6 +105,18 @@ theorem adc_r32_imm8_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
     simp only [Operand.read_writeOutputs_self32, adcSpec, Operand.read_afterFetches,
       Operand.read_beforeFetch, afterFetches_RFLAGS, beforeFetch_RFLAGS]
   · exact StatusFlagsOutcome.allows_ofStatusFlags _
+
+theorem adc_r32_imm8_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (imm : BitVec 8) (c : Bool) (hmod : modrmMod modrm = 3)
+    (hreg : modrmReg modrm = 2) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+      (codeRange p (0x83 :: modrm :: immBytes 8 imm))
+      (adcR32Imm8Effect p 3 (gprNumber 0 0 (modrmRm modrm)) imm c) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain ⟨rfl, rfl⟩ := hpre
+      exact ⟨_, adc_r32_imm8_step s h modrm imm hmod hreg hcode.bytesAt
+        (by simpa using hcode.below (by simp) (by simp)), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem adc_r32_imm8_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
     (imm : BitVec 8) (c : Bool) (hmod : modrmMod modrm = 3)
@@ -99,15 +127,15 @@ theorem adc_r32_imm8_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
   Triple.of_effect (fun s _ => adcR32Imm8Effect_avoids p _ _ _ _ s _)
     (adc_r32_imm8_effect_step p modrm imm c hmod hreg)
 
-theorem adc_r32_imm8_rex_effect_step [Bindings] (p : BitVec 64) (rex modrm : UInt8)
+theorem adc_r32_imm8_rex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8)
     (imm : BitVec 8) (c : Bool) (hrex : RexNoWPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
     (hreg : modrmReg modrm = 2) :
-    StepEffect (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
       (codeRange p (rex :: 0x83 :: modrm :: immBytes 8 imm))
       (adcR32Imm8Effect p 4 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) imm c) := by
   rintro s h hcode ⟨rfl, rfl⟩
   refine ⟨_, adc_r32_imm8_rex_step s h rex modrm imm hrex hmod hreg hcode.bytesAt
-    (by simpa using hcode.low (by simp) (by simp)), adc_r32_imm8_rex_ready h rex modrm imm,
+    (by simpa using hcode.below (by simp) (by simp)), adc_r32_imm8_rex_ready h rex modrm imm,
     ⟨afterStep_writeOutputs_rip h 4 _ _ 0 _, ?_, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeOutputs s 4 _ _ 0 _⟩⟩
   · show Operand.read _ _ = _
@@ -115,6 +143,18 @@ theorem adc_r32_imm8_rex_effect_step [Bindings] (p : BitVec 64) (rex modrm : UIn
     simp only [Operand.read_writeOutputs_self32, adcSpec, Operand.read_afterFetches,
       Operand.read_beforeFetch, afterFetches_RFLAGS, beforeFetch_RFLAGS]
   · exact StatusFlagsOutcome.allows_ofStatusFlags _
+
+theorem adc_r32_imm8_rex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8)
+    (imm : BitVec 8) (c : Bool) (hrex : RexNoWPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
+    (hreg : modrmReg modrm = 2) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+      (codeRange p (rex :: 0x83 :: modrm :: immBytes 8 imm))
+      (adcR32Imm8Effect p 4 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) imm c) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain ⟨rfl, rfl⟩ := hpre
+      exact ⟨_, adc_r32_imm8_rex_step s h rex modrm imm hrex hmod hreg hcode.bytesAt
+        (by simpa using hcode.below (by simp) (by simp)), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem adc_r32_imm8_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex modrm : UInt8)
     (imm : BitVec 8) (c : Bool) (hrex : RexNoWPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
@@ -138,7 +178,7 @@ theorem adc_r32_imm8_triple [Bindings] (p : BitVec 64) (dst : BitVec 4) (imm : B
     simpa using adc_r32_imm8_rex_triple_of_bytes p rex modrm imm c hrex hmod hreg
 
 def adcR16Imm8Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 8) (c : Bool)
-    (s : RamState) : Effect :=
+    (s : X86.State τ) : Effect :=
   let a := (Operand.reg dst : Operand 16).read s
   let b := imm.signExtend 16
   { rip := p + BitVec.ofNat 64 len
@@ -147,22 +187,22 @@ def adcR16Imm8Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 
     flags := some (.ofStatusFlags (adcSpec c a b).2) }
 
 @[simp] theorem adcR16Imm8Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 8)
-    (c : Bool) (s : RamState) :
+    (c : Bool) (s : X86.State τ) :
     (adcR16Imm8Effect p len dst imm c s).components = [.reg dst, .flags, .rip] := rfl
 
 theorem adcR16Imm8Effect_avoids (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 8)
-    (c : Bool) (s : RamState) (code : CodeMap) : (adcR16Imm8Effect p len dst imm c s).Avoids code :=
+    (c : Bool) (s : X86.State τ) (code : CodeMap) : (adcR16Imm8Effect p len dst imm c s).Avoids code :=
   Effect.Avoids.of_noMem (by simp [Component.Covers]) code
 
-theorem adc_r16_imm8_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
+theorem adc_r16_imm8_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (imm : BitVec 8) (c : Bool) (hmod : modrmMod modrm = 3)
     (hreg : modrmReg modrm = 2) :
-    StepEffect (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
       (codeRange p (0x66 :: 0x83 :: modrm :: immBytes 8 imm))
       (adcR16Imm8Effect p 4 (gprNumber 0 0 (modrmRm modrm)) imm c) := by
   rintro s h hcode ⟨rfl, rfl⟩
   refine ⟨_, adc_r16_imm8_step s h modrm imm hmod hreg hcode.bytesAt
-    (by simpa using hcode.low (by simp) (by simp)), adc_r16_imm8_ready h modrm imm,
+    (by simpa using hcode.below (by simp) (by simp)), adc_r16_imm8_ready h modrm imm,
     ⟨afterStep_writeOutputs_rip h 4 _ _ 0 _, ?_, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeOutputs s 4 _ _ 0 _⟩⟩
   · show Operand.read _ _ = _
@@ -170,6 +210,18 @@ theorem adc_r16_imm8_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
     simp only [Operand.read_writeOutputs_self_merge, adcSpec, Operand.read_afterFetches,
       Operand.read_beforeFetch, afterFetches_RFLAGS, beforeFetch_RFLAGS]
   · exact StatusFlagsOutcome.allows_ofStatusFlags _
+
+theorem adc_r16_imm8_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (imm : BitVec 8) (c : Bool) (hmod : modrmMod modrm = 3)
+    (hreg : modrmReg modrm = 2) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+      (codeRange p (0x66 :: 0x83 :: modrm :: immBytes 8 imm))
+      (adcR16Imm8Effect p 4 (gprNumber 0 0 (modrmRm modrm)) imm c) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain ⟨rfl, rfl⟩ := hpre
+      exact ⟨_, adc_r16_imm8_step s h modrm imm hmod hreg hcode.bytesAt
+        (by simpa using hcode.below (by simp) (by simp)), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem adc_r16_imm8_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
     (imm : BitVec 8) (c : Bool) (hmod : modrmMod modrm = 3)
@@ -180,15 +232,15 @@ theorem adc_r16_imm8_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
   Triple.of_effect (fun s _ => adcR16Imm8Effect_avoids p _ _ _ _ s _)
     (adc_r16_imm8_effect_step p modrm imm c hmod hreg)
 
-theorem adc_r16_imm8_rex_effect_step [Bindings] (p : BitVec 64) (rex modrm : UInt8)
+theorem adc_r16_imm8_rex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8)
     (imm : BitVec 8) (c : Bool) (hrex : RexNoWPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
     (hreg : modrmReg modrm = 2) :
-    StepEffect (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
       (codeRange p (0x66 :: rex :: 0x83 :: modrm :: immBytes 8 imm))
       (adcR16Imm8Effect p 5 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) imm c) := by
   rintro s h hcode ⟨rfl, rfl⟩
   refine ⟨_, adc_r16_imm8_rex_step s h rex modrm imm hrex hmod hreg hcode.bytesAt
-    (by simpa using hcode.low (by simp) (by simp)), adc_r16_imm8_rex_ready h rex modrm imm,
+    (by simpa using hcode.below (by simp) (by simp)), adc_r16_imm8_rex_ready h rex modrm imm,
     ⟨afterStep_writeOutputs_rip h 5 _ _ 0 _, ?_, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeOutputs s 5 _ _ 0 _⟩⟩
   · show Operand.read _ _ = _
@@ -196,6 +248,18 @@ theorem adc_r16_imm8_rex_effect_step [Bindings] (p : BitVec 64) (rex modrm : UIn
     simp only [Operand.read_writeOutputs_self_merge, adcSpec, Operand.read_afterFetches,
       Operand.read_beforeFetch, afterFetches_RFLAGS, beforeFetch_RFLAGS]
   · exact StatusFlagsOutcome.allows_ofStatusFlags _
+
+theorem adc_r16_imm8_rex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8)
+    (imm : BitVec 8) (c : Bool) (hrex : RexNoWPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
+    (hreg : modrmReg modrm = 2) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+      (codeRange p (0x66 :: rex :: 0x83 :: modrm :: immBytes 8 imm))
+      (adcR16Imm8Effect p 5 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) imm c) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain ⟨rfl, rfl⟩ := hpre
+      exact ⟨_, adc_r16_imm8_rex_step s h rex modrm imm hrex hmod hreg hcode.bytesAt
+        (by simpa using hcode.below (by simp) (by simp)), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem adc_r16_imm8_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex modrm : UInt8)
     (imm : BitVec 8) (c : Bool) (hrex : RexNoWPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
@@ -222,17 +286,17 @@ attribute [x86_compose] adcR64Imm8Effect adcR32Imm8Effect adcR16Imm8Effect
 
 @[x86_local] theorem adcR64Imm8Effect_local {p : BitVec 64} {dst : BitVec 5}
     {imm8 : BitVec 8} {c : Bool} :
-    Effect.Local (adcR64Imm8Effect p dst imm8 c) := by
+    Effect.Local (σ := τ) (adcR64Imm8Effect p dst imm8 c) := by
   effect_local [adcR64Imm8Effect]
 
 @[x86_local] theorem adcR32Imm8Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {imm8 : BitVec 8} {c : Bool} :
-    Effect.Local (adcR32Imm8Effect p len dst imm8 c) := by
+    Effect.Local (σ := τ) (adcR32Imm8Effect p len dst imm8 c) := by
   effect_local [adcR32Imm8Effect]
 
 @[x86_local] theorem adcR16Imm8Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {imm8 : BitVec 8} {c : Bool} :
-    Effect.Local (adcR16Imm8Effect p len dst imm8 c) := by
+    Effect.Local (σ := τ) (adcR16Imm8Effect p len dst imm8 c) := by
   effect_local [adcR16Imm8Effect]
 
 end X86Proofs

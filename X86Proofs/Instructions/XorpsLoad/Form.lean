@@ -46,8 +46,6 @@ theorem xorps_xmm_m_seg_form [Bindings] (s t : RamState) (ip : BitVec 64)
   unfold X86.Instructions.XORPS_XMMxud_MEMxud
   simp only [haddr, hrep, hlock, hosz, hvex, hevex]
   refine (specM_bind_run _ _ hea).trans ?_
-  spec_bind_rfl
-  spec_bind_rfl
   refine (specM_bind_run _ _ (readXMM128_run _ _ hmode)).trans ?_
   refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
   spec_run [
@@ -58,7 +56,7 @@ theorem xorps_xmm_m_seg_form [Bindings] (s t : RamState) (ip : BitVec 64)
     X86.Instructions.Operations.PXOR => pxor_operation _ _]
   have hm' : In64BitMode { dataAccess t "load" with Next_IP := next } := hmode.of_cs_lma_eq rfl rfl
   refine (writeXMM128_run _ _ _ hm').trans ?_
-  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_xmm_reg]
+  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_gprNumber]
 
 /--
 Layer 2 for `XORPS_XMMxud_MEMxud` (`0F 57 /r`, `mod ≠ 3`). As `movups_xmm_m_form`, with the 16 bytes

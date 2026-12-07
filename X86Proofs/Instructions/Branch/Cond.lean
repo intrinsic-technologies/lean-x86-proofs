@@ -51,7 +51,8 @@ def condHolds (cc : BitVec 4) (f : StatusFlags) : Bool :=
 
 /-! A condition of a literal code as the flags it reads, `condHolds`'s cases (`condHolds 15 f` is
 `!(f.ZF || f.SF != f.OF)`). Proved by cases rather than `rfl`, so that none is a `dsimp` lemma (an
-`if`'s `Decidable` instance would keep the term rewritten). -/
+`if`'s `Decidable` instance would keep the term rewritten; the lifter's `cfg_eval` rewrites with
+them). -/
 
 section Conditions
 

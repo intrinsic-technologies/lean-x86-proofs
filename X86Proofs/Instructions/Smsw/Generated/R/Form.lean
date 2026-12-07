@@ -23,7 +23,7 @@ theorem smsw_r_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instructio
     unfold X86.Instructions.SMSW_GPRv
     simp only [writeResult, Operand.write_reg64]
     spec_run [MonadState.get => get_run _]
-    simp only [Int.reduceToNat, hu, HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and,
+    simp only [bitSlice_get_bitVec, Int.reduceToNat, hu, HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte]
     spec_run [X86.Instructions.Operations.SMSW => smsw_operation _ 64 (by decide) (by exact hsys.vmx),
       Write_GPR => writeGPR64_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
@@ -34,7 +34,7 @@ theorem smsw_r_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instructio
     unfold X86.Instructions.SMSW_GPRv
     simp only [writeResult, Operand.write_reg32]
     spec_run [MonadState.get => get_run _]
-    simp only [Int.reduceToNat, hu, HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and,
+    simp only [bitSlice_get_bitVec, Int.reduceToNat, hu, HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte]
     spec_run [X86.Instructions.Operations.SMSW => smsw_operation _ 32 (by decide) (by exact hsys.vmx),
       Write_GPR => writeGPR32_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
@@ -45,7 +45,7 @@ theorem smsw_r_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instructio
     unfold X86.Instructions.SMSW_GPRv
     simp only [writeResult, Operand.write_reg16]
     spec_run [MonadState.get => get_run _]
-    simp only [Int.reduceToNat, hu, HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and,
+    simp only [bitSlice_get_bitVec, Int.reduceToNat, hu, HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte]
     spec_run [X86.Instructions.Operations.SMSW => smsw_operation _ 16 (by decide) (by exact hsys.vmx),
       Write_GPR => writeGPR16_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]

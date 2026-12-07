@@ -6,13 +6,18 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem decodeLegacy1_run_of_B1_memory_lock [Bindings] (s : RamState) (h : ReadyToStep s)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem decodeLegacy1_run_of_B1_memory_lock [Bindings] [MemoryModel σ]
+    (s : X86.State σ) (h : ReadyToStep s)
     (ctx : Instruction_Context) (hrex2 : ctx.rex2_prefix_present = false)
     (hlock : ctx.lock_prefix_present = true)
     (modrm : UInt8) (hmod : modrmMod modrm ≠ 3) (bytes : List UInt8) (k : Nat)
     (hk : k + 1 < 15) (hb1 : bytes[k]? = some 0xB1)
     (hm : bytes[k + 1]? = some modrm) (hcode : BytesAt s s.RIP bytes)
-    (hlow : s.RIP.toNat + bytes.length ≤ 2^32) :
+    (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ) :
     (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 k)) ctx).run
         (afterFetches (beforeFetch s) (k + 1)) =
       some ((X86.Instructions.CMPXCHG_LOCK_MEMv_GPRv (BitVec.add s.RIP (BitVec.ofNat 64 (k + 2))) ctx

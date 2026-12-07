@@ -27,7 +27,7 @@ theorem frndint_operation (s : RamState) (x : BitVec 80)
   spec_run_until [X86.FP87_Control.RC => fp87ControlRC_run _,
     liftM => liftM_run_of_ok hok.eq _,
     FP87.Is_Unmasked_Pre_Computation_Exception => isUnmaskedPre_masked _ _ (by exact hm)]
-  simp only [Int.reduceToNat, extractLsb'_zero_self, oracleSkip_oracleSkip, Bool.not_false,
+  simp only [oracleSkip_oracleSkip, Bool.not_false,
     Bool.and_true]
   rfl
 

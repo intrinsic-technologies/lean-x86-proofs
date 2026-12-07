@@ -1,3 +1,4 @@
+import X86Proofs.Instructions.Xorps.Generated.DataLoad.Triple
 import X86Proofs.Instructions.XorpsLoad.Step
 import X86Proofs.Instructions.XorpsLoad.Encode
 import X86Proofs.Instructions.Movups.Triple
@@ -29,20 +30,6 @@ precondition is `SseAlignedLoadPre p (fun s => am.addr s (p + len))`: RIP = `p`,
 namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
-
-/-- The effect of `xorps dst, [am]` at `p`, for an encoding of `len` bytes: RIP = `p + len`, the
-XMM register `dst` set to its old value xor the 16 bytes at the operand's address, both in the
-start state. -/
-def xorpsXmmM128Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s : RamState) :
-    Effect where
-  rip := p + BitVec.ofNat 64 len
-  writes := [⟨(Operand.xmm dst : Operand 128), (Operand.xmm dst : Operand 128).read s ^^^
-    (Operand.mem (am.addr s (p + BitVec.ofNat 64 len)) : Operand 128).read s⟩]
-
-/-- XORPS changes the destination XMM register and RIP. -/
-@[simp] theorem xorpsXmmM128Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5)
-    (am : AddrMode) (s : RamState) :
-    (xorpsXmmM128Effect p len dst am s).components = [.xmm dst, .rip] := rfl
 
 /-- XORPS writes no memory. -/
 theorem xorpsXmmM128Effect_avoids (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
@@ -290,9 +277,9 @@ example : encodeXorpsXmmM128 9 (.sib 4 none 0 (.d8 0x20)) = [0x44, 0x0F, 0x57, 0
   decide
 attribute [x86_compose] xorpsXmmM128Effect
 
-@[x86_local] theorem xorpsXmmM128Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
+@[x86_local] theorem xorpsXmmM128Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {am : AddrMode} :
-    Effect.Local (xorpsXmmM128Effect p len dst am) := by
+    Effect.Local (σ := τ) (xorpsXmmM128Effect p len dst am) := by
   effect_local [xorpsXmmM128Effect]
 
 attribute [x86_compose] xorpsXmmM128SegEffect

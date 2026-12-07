@@ -8,7 +8,8 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem mov_m_rax_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem mov_m_rax_form [Bindings] {asz : Int}
+    (s t : RamState) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (n : Nat) (hn : n = 64 ∨ n = 32 ∨ n = 16) (hsize : ctx.operand_size = n)
     (haddr : ctx.address_size = asz) (hrex2 : ctx.rex2_prefix_present = false)
@@ -28,14 +29,13 @@ theorem mov_m_rax_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       cases ctx
       simp_all
     rw [← hcontext]
-    have hwrite := logicalMemWrite_run_seg _ (ht.withNextIP next) seg moffs lin hseg 64
+    have hwrite := logicalMemWrite_run_seg (σ := Ram) _ (ht.withNextIP next) seg moffs lin hseg 64
       (by decide) ((Operand.reg 0 : Operand 64).read t) hw.low hw.mem
     unfold X86.Instructions.MOV_MEMv_OrAX
     refine (specM_bind_run _ _ hoff).trans ?_
-    simp only [hrip]
+    simp only [hrip, bitSliceGet_zero (N := 64) (by decide) (by decide)]
     spec_run [
       RAX => rax_run _,
-      X86.Runtime.CheckedSlice.read => checkedSliceRead_zero_run _ _ 64 (by decide) (by decide),
       Logical_Mem_Write => hwrite]
   · have hcontext :
         {ctx with
@@ -44,14 +44,13 @@ theorem mov_m_rax_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       cases ctx
       simp_all
     rw [← hcontext]
-    have hwrite := logicalMemWrite_run_seg _ (ht.withNextIP next) seg moffs lin hseg 32
+    have hwrite := logicalMemWrite_run_seg (σ := Ram) _ (ht.withNextIP next) seg moffs lin hseg 32
       (by decide) ((Operand.reg 0 : Operand 32).read t) hw.low hw.mem
     unfold X86.Instructions.MOV_MEMv_OrAX
     refine (specM_bind_run _ _ hoff).trans ?_
-    simp only [hrip]
+    simp only [hrip, bitSliceGet_zero (N := 32) (by decide) (by decide)]
     spec_run [
       RAX => rax_run _,
-      X86.Runtime.CheckedSlice.read => checkedSliceRead_zero_run _ _ 32 (by decide) (by decide),
       Logical_Mem_Write => hwrite]
   · have hcontext :
         {ctx with
@@ -60,17 +59,17 @@ theorem mov_m_rax_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       cases ctx
       simp_all
     rw [← hcontext]
-    have hwrite := logicalMemWrite_run_seg _ (ht.withNextIP next) seg moffs lin hseg 16
+    have hwrite := logicalMemWrite_run_seg (σ := Ram) _ (ht.withNextIP next) seg moffs lin hseg 16
       (by decide) ((Operand.reg 0 : Operand 16).read t) hw.low hw.mem
     unfold X86.Instructions.MOV_MEMv_OrAX
     refine (specM_bind_run _ _ hoff).trans ?_
-    simp only [hrip]
+    simp only [hrip, bitSliceGet_zero (N := 16) (by decide) (by decide)]
     spec_run [
       RAX => rax_run _,
-      X86.Runtime.CheckedSlice.read => checkedSliceRead_zero_run _ _ 16 (by decide) (by decide),
       Logical_Mem_Write => hwrite]
 
-theorem mov_m8_al_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem mov_m8_al_form [Bindings] {asz : Int}
+    (s t : RamState) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (haddr : ctx.address_size = asz) (hrex2 : ctx.rex2_prefix_present = false)
     (hlock : ctx.lock_prefix_present = false) (seg : Segment) (moffs next : BitVec 64)
@@ -88,7 +87,7 @@ theorem mov_m8_al_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     cases ctx
     simp_all
   rw [← hcontext]
-  have hwrite := logicalMemWrite_run_seg _ (ht.withNextIP next) seg moffs lin hseg 8
+  have hwrite := logicalMemWrite_run_seg (σ := Ram) _ (ht.withNextIP next) seg moffs lin hseg 8
     (by decide) ((Operand.reg 0 : Operand 8).read t) hw.low hw.mem
   unfold X86.Instructions.MOV_MEMb_AL
   refine (specM_bind_run _ _ hoff).trans ?_

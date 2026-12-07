@@ -486,24 +486,20 @@ section Monad
 
 variable {m : Type → Type} [Monad m] {ε : Type} [MonadExcept (Error ε) m] [LawfulMonad m]
 
+omit [Monad m] [MonadExcept (Error ε) m] [LawfulMonad m] in
 /-- A tag read out of the tag word at register index `n % 8`. -/
 theorem sliceElement_tag (ftw : Bits 16) (n : Nat) :
-    (sliceElement ftw 2 (((n % 8 : Nat) : Int)) : m (Bits 2)) =
-      pure (ftw.extractLsb' ((n % 8) * 2) 2) := by
-  have : n % 8 < 8 := Nat.mod_lt _ (by decide)
-  rw [sliceElement_bitVec_eq_pure _ (by omega) (by omega) (by omega)]
+    sliceElement ftw 2 (((n % 8 : Nat) : Int)) = ftw.extractLsb' ((n % 8) * 2) 2 := by
   have e : (((n % 8 : Nat) : Int) * 2).toNat = (n % 8) * 2 := by omega
-  simp only [e]
+  simp only [sliceElement_eq, bitSlice_get_bitVec, e]
   rfl
 
+omit [Monad m] [MonadExcept (Error ε) m] [LawfulMonad m] in
 /-- A tag set in the tag word at register index `n % 8`. -/
-theorem setSliceChecked_tag (ftw : Bits 16) (n : Nat) (tag : Bits 2) :
-    (setSliceChecked ftw (((n % 8 : Nat) : Int) * 2) 2 tag : m (Bits 16)) =
-      pure (setSlice ftw ((n % 8) * 2) 2 tag) := by
-  have : n % 8 < 8 := Nat.mod_lt _ (by decide)
-  rw [setSliceChecked_eq_pure _ _ (by omega) (by omega) (by omega)]
+theorem assignSlice_tag (ftw : Bits 16) (n : Nat) (tag : Bits 2) :
+    assignSlice ftw (((n % 8 : Nat) : Int) * 2) 2 tag = setSlice ftw ((n % 8) * 2) 2 tag := by
   have e : (((n % 8 : Nat) : Int) * 2).toNat = (n % 8) * 2 := by omega
-  simp only [e]
+  simp only [assignSlice_eq, e]
   rfl
 
 omit [LawfulMonad m] in
@@ -522,22 +518,18 @@ omit [LawfulMonad m] in
 theorem assert_natCast_nonneg (n : Nat) : (assert (decide (0 ≤ (n : Int))) : m Unit) = pure () :=
   assert_of_true (by simp)
 
+omit [Monad m] [MonadExcept (Error ε) m] [LawfulMonad m] in
 /-- A tag set in the tag word at the index of a 3-bit register number. -/
-theorem setSliceChecked_tagW (ftw : Bits 16) {w : Nat} (x : BitVec w) (hw : w = 3)
-    (tag : Bits 2) :
-    (setSliceChecked ftw ((x.toNat : Int) * 2) 2 tag : m (Bits 16)) =
-      pure (setSlice ftw (x.toNat * 2) 2 tag) := by
-  have : x.toNat < 8 := by subst hw; exact x.isLt
-  rw [setSliceChecked_eq_pure _ _ (by omega) (by omega) (by omega)]
+theorem assignSlice_tagW (ftw : Bits 16) {w : Nat} (x : BitVec w) (tag : Bits 2) :
+    assignSlice ftw ((x.toNat : Int) * 2) 2 tag = setSlice ftw (x.toNat * 2) 2 tag := by
   have e : ((x.toNat : Int) * 2).toNat = x.toNat * 2 := by omega
-  simp only [e]
+  simp only [assignSlice_eq, e]
   rfl
 
+omit [Monad m] [MonadExcept (Error ε) m] [LawfulMonad m] in
 /-- The ModRM `rm` field sliced out of itself (`rm[2:0]`), as the x87 forms take ST(i)'s
 index. -/
-theorem sliceInclusive_rm (rm : BitVec 3) :
-    (sliceInclusive rm 2 0 : m (Bits (2 - 0 + 1))) = pure rm := by
-  rw [sliceInclusive_eq_pure _ (by decide) (by decide) (by decide)]
+theorem sliceInclusive_rm (rm : BitVec 3) : (sliceInclusive rm 2 0 : Bits (2 - 0 + 1)) = rm := by
   simp
 
 end Monad
@@ -585,9 +577,7 @@ theorem st_run (s : X86.State σ) (k : Int) (i : BitVec 3) (hk : k = (i.toNat : 
     pure_bind]
   refine (specM_bind_run _ _ (fp87StatusTOP_run _)).trans ?_
   simp only [stdAddInt_eq_ok _ _ (by decide : (0 : Int) ≤ 3), liftM_ok, pure_bind, unsigned_eq,
-    toNat_add_ofInt _ _ (rfl : Int.toNat 3 = 3), assert_of_true (decide_mod8_mul2 _),
-    assert_of_true (decide_mod8_lt8 _), assert_of_true (decide_natCast_nonneg _),
-    sliceElement_tag]
+    toNat_add_ofInt _ _ (rfl : Int.toNat 3 = 3), sliceElement_tag]
   simp only [← toNat_add3]
   refine (specM_bind_run _ _ rfl).trans ?_
   have hne' : (BitVec.extractLsb' ((fswTop s.FP87_Status + i).toNat * 2) 2 s.FP87_Tag_Word == 3) =
@@ -634,11 +624,7 @@ theorem fp87ControlIM_run (s : X86.State σ) :
 theorem unspecified1_run (s : X86.State σ) :
     (UNSPECIFIED (size := 1) : SpecM X86.Exception (X86.State σ) (Bits 1)).run s =
       (.ok (BitVec.ofBool (oracleBit s.oracle)), { s with oracle := oracleSkip s.oracle 1 }) := by
-  have h := oracleTake_one s.oracle
-  simp [UNSPECIFIED, x86_runtime, get, getThe, MonadStateOf.get, set, MonadStateOf.set, bind, pure,
-    ExceptT.bind, ExceptT.run, ExceptT.mk, StateT.bind, ExceptT.bindCont, liftM, monadLift,
-    MonadLift.monadLift, ExceptT.pure, StateT.pure, StateT.get, StateT.set, ExceptT.lift,
-    Functor.map, StateT.map, h]
+  simp only [unspecified_run, Int.reduceLE, ite_true, Int.reduceToNat, oracleTake_one]
 
 theorem isSTiEmpty_run' (s : X86.State σ) (k : Int) (i : BitVec 3) (hk : k = (i.toNat : Int)) :
     (FP87.Is_STi_Empty k : SpecM X86.Exception (X86.State σ) _).run s =
@@ -661,14 +647,12 @@ theorem stWrite_run (s : X86.State σ) (k : Int) (i : BitVec 3) (hk : k = (i.toN
         FP87_Tag_Word := ftwSet s.FP87_Tag_Word (fswTop s.FP87_Status + i) (x87Tag v)
         FP87 := fprSet s.FP87 (fswTop s.FP87_Status + i) v }) := by
   subst hk
-  unfold ST_write X86.FP87_Tag_Word.setSlice
+  unfold ST_write
   simp only [assert_of_true (by simp [toNat3_lt] : decide ((i.toNat : Int) < 8) = true),
     pure_bind]
   refine (specM_bind_run _ _ (fp87StatusTOP_run _)).trans ?_
   simp only [stdAddInt_eq_ok _ _ (by decide : (0 : Int) ≤ 3), liftM_ok, pure_bind, unsigned_eq,
-    toNat_add_ofInt _ _ (rfl : Int.toNat 3 = 3), assert_of_true (decide_mod8_mul2 _),
-    assert_of_true (decide_mod8_lt8 _), assert_of_true (decide_natCast_nonneg _),
-    setSliceChecked_tag, getTagWordValue_eq]
+    toNat_add_ofInt _ _ (rfl : Int.toNat 3 = 3), assignSlice_tag, getTagWordValue_eq]
   simp only [← toNat_add3]
   spec_run [X86.FP87.set => fp87Set_run _ _ _ rfl _]
 
@@ -711,9 +695,9 @@ theorem pop_run (s : X86.State σ) :
       (.ok (), { s with
         FP87_Tag_Word := ftwSet s.FP87_Tag_Word (fswTop s.FP87_Status) 3
         FP87_Status := fswSetTop s.FP87_Status (fswTop s.FP87_Status + 1) }) := by
-  unfold FP87.Pop X86.FP87_Tag_Word.setSlice
+  unfold FP87.Pop
   simp only [unsigned_eq, assert_toNatW_mul2, assert_natCast_nonneg, pure_bind,
-    setSliceChecked_tagW, Int.reduceToNat]
+    assignSlice_tagW, Int.reduceToNat]
   spec_run [X86.FP87_Status.TOP => fp87StatusTOP_run _,
     liftM => liftM_run_of_ok (addInt3_one _) _]
 
@@ -732,9 +716,10 @@ theorem processExceptions_run (s : X86.State σ) (f : BitVec 6)
       (.ok (), { s with FP87_Status := fswOrFlags s.FP87_Status f }) := by
   unfold FP87.Process_Exceptions
   unfold FcwMasked at hm
-  spec_run [X86.FP87_Status.Exception_Flags => fp87StatusFlags_run _,
-    X86.FP87_Control.Exception_Masks => fp87ControlMasks_run _]
-  simp only [hm, prioritizeExceptions_masked]
+  refine (specM_bind_run _ _ (fp87StatusFlags_run _)).trans ?_
+  refine (specM_bind_run _ _ (fp87ControlMasks_run _)).trans ?_
+  rw [hm]
+  refine (specM_bind_run _ _ (liftM_run_of_ok (prioritizeExceptions_masked f) _)).trans ?_
   spec_run [X86.FP87_Control.Exception_Masks => fp87ControlMasks_run _,
     liftM => liftM_run_of_ok (by rw [hm]; exact isUnmaskedException_masked f) _]
 
@@ -744,7 +729,7 @@ theorem free_run (s : X86.State σ) (k : Int) (i : BitVec 3) (hk : k = (i.toNat 
       (.ok (), { s with
         FP87_Tag_Word := ftwSet s.FP87_Tag_Word (fswTop s.FP87_Status + i) 3 }) := by
   subst hk
-  unfold FP87.Free X86.FP87_Tag_Word.setSlice
+  unfold FP87.Free
   have h07 : inRange (i.toNat : Int) 0 7 = true := by
     have := i.isLt
     simp only [inRange_eq, decide_eq_true_eq, Bool.and_eq_true]
@@ -752,8 +737,7 @@ theorem free_run (s : X86.State σ) (k : Int) (i : BitVec 3) (hk : k = (i.toNat 
   simp only [assert_of_true h07, pure_bind]
   refine (specM_bind_run _ _ (fp87StatusTOP_run _)).trans ?_
   simp only [stdAddInt_eq_ok _ _ (by decide : (0 : Int) ≤ 3), liftM_ok, pure_bind, unsigned_eq,
-    toNat_add_ofInt _ _ (rfl : Int.toNat 3 = 3), assert_of_true (decide_mod8_mul2 _),
-    assert_of_true (decide_natCast_nonneg _), setSliceChecked_tag]
+    toNat_add_ofInt _ _ (rfl : Int.toNat 3 = 3), assignSlice_tag]
   simp only [← toNat_add3]
   rfl
 

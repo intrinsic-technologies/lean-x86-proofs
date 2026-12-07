@@ -8,7 +8,12 @@ namespace X86Proofs
 
 open X86 X86.Helpers X86.Machine X86.UserProcess
 
-theorem movsx_r_m8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem movsx_r_m8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (reg rm : BitVec 3)
     (n : Nat) (hn : n = 64 ∨ n = 32) (hsize : ctx.operand_size = n)
@@ -18,9 +23,9 @@ theorem movsx_r_m8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + 1 ≤ 2^32)
-    (hmem : ∀ i, i < 1 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + 1 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin 1) :
     (X86.Instructions.MOVSX_GPRv_MEMb_1 ip ctx mod reg rm).run s =
       let dst : Operand n := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "load") dst
@@ -61,7 +66,8 @@ theorem movsx_r_m8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       liftM => movsx_operation _ 8 32 (by decide) (by decide) (by decide) _,
       Write_GPR => writeGPR32_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
 
-theorem movsx_r16_m8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem movsx_r16_m8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (reg rm : BitVec 3)
     (hsize : ctx.operand_size = 16)
@@ -71,9 +77,9 @@ theorem movsx_r16_m8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 6
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + 1 ≤ 2^32)
-    (hmem : ∀ i, i < 1 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + 1 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin 1) :
     (X86.Instructions.MOVSX_GPRv_MEMb_1 ip ctx mod reg rm).run s =
       let dst : Operand 16 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "load") dst

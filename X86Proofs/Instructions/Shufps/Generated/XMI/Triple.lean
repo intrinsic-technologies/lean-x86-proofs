@@ -50,6 +50,7 @@ theorem shufps_xmm_m128_imm8_effect_step [Bindings]
       (codeRange p (0x0F :: 0xC6 :: am.modrm reg :: (am.tail ++ immBytes 8 imm)))
       (shufpsXmmM128Imm8Effect p (4 + am.tail.length)
         (gprNumber 0 0 reg) am imm) := by
+
   rintro s h hcode ⟨⟨hp, hsse, hread⟩, halign⟩
   have hfeat := hsse.feature
   subst hp
@@ -100,6 +101,7 @@ theorem shufps_xmm_m128_imm8_rex_effect_step [Bindings]
       (codeRange p (rex :: 0x0F :: 0xC6 :: am.modrm reg :: (am.tail ++ immBytes 8 imm)))
       (shufpsXmmM128Imm8Effect p (5 + am.tail.length)
         (gprNumber 0 (rexR rex.toBitVec) reg) am imm) := by
+
   rintro s h hcode ⟨⟨hp, hsse, hread⟩, halign⟩
   have hfeat := hsse.feature
   subst hp
@@ -152,6 +154,7 @@ theorem shufps_xmm_m128_imm8_seg_effect_step [Bindings]
       (codeRange p (r.prefixByte :: 0x0F :: 0xC6 :: am.modrm reg :: (am.tail ++ immBytes 8 imm)))
       (shufpsXmmM128Imm8SegEffect p (5 + am.tail.length) base
         (gprNumber 0 0 reg) am imm) := by
+
   rintro s h hcode ⟨⟨⟨hp, hsse, hread⟩, halign⟩, hseg, hbase⟩
   have hfeat := hsse.feature
   subst hp hbase
@@ -208,6 +211,7 @@ theorem shufps_xmm_m128_imm8_rex_seg_effect_step [Bindings]
       (codeRange p (r.prefixByte :: rex :: 0x0F :: 0xC6 :: am.modrm reg :: (am.tail ++ immBytes 8 imm)))
       (shufpsXmmM128Imm8SegEffect p (6 + am.tail.length) base
         (gprNumber 0 (rexR rex.toBitVec) reg) am imm) := by
+
   rintro s h hcode ⟨⟨⟨hp, hsse, hread⟩, halign⟩, hseg, hbase⟩
   have hfeat := hsse.feature
   subst hp hbase
@@ -263,6 +267,7 @@ theorem shufps_xmm_m128_imm8_a32_effect_step [Bindings]
       (codeRange p (0x67 :: 0x0F :: 0xC6 :: am.modrm reg :: (am.tail ++ immBytes 8 imm)))
       (shufpsXmmM128Imm8A32Effect p (5 + am.tail.length)
         (gprNumber 0 0 reg) am imm) := by
+
   rintro s h hcode ⟨⟨hp, hsse, hread⟩, halign⟩
   have hfeat := hsse.feature
   subst hp
@@ -316,6 +321,7 @@ theorem shufps_xmm_m128_imm8_rex_a32_effect_step [Bindings]
       (codeRange p (0x67 :: rex :: 0x0F :: 0xC6 :: am.modrm reg :: (am.tail ++ immBytes 8 imm)))
       (shufpsXmmM128Imm8A32Effect p (6 + am.tail.length)
         (gprNumber 0 (rexR rex.toBitVec) reg) am imm) := by
+
   rintro s h hcode ⟨⟨hp, hsse, hread⟩, halign⟩
   have hfeat := hsse.feature
   subst hp

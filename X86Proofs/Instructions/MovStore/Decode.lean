@@ -31,6 +31,10 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
 /-! ### `89 /r` -/
 
 /-! ### `C7 /0` and `C6 /0` -/
@@ -39,8 +43,8 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 
 /-- The fetches of the opcode (offset `i`) and the ModRM byte (offset `i + 1`) of an instruction
 at RIP below 4 GiB, after `i + 1` fetches (the prefix scan fetches the opcode once already). -/
-theorem memFetch_run_of_bytesAt_opcode_modrm [Bindings] (s : RamState) (h : ReadyToStep s) {bytes : List UInt8}
-    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32) (i : Nat)
+theorem memFetch_run_of_bytesAt_opcode_modrm [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) {bytes : List UInt8}
+    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ) (i : Nat)
     (hi : i + 1 < bytes.length) (h15 : i + 1 < 15) :
     (Mem_Fetch (BitVec.add s.RIP (BitVec.ofNat 64 i)) 8).run (afterFetches (beforeFetch s) (i + 1)) =
       (.ok bytes[i].toBitVec, afterFetches (beforeFetch s) (i + 2)) ∧
@@ -58,17 +62,17 @@ Decoding `pfx 89 modrm rest` with `mod ≠ 3`, one prefix byte `pfx` (a REX byte
 `ctx` the prefix scan produced (no REX2). From the state after the prefix scan (two fetches),
 `Decode_Legacy_0` fetches the opcode and the ModRM byte and calls `MOV_MEMv_GPRv_1` with RIP + 3.
 -/
-theorem decodeLegacy0_run_of_pfx_89_memory [Bindings] (s : RamState) (h : ReadyToStep s) (pfx modrm : UInt8)
+theorem decodeLegacy0_run_of_pfx_89_memory [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (pfx modrm : UInt8)
     (ctx : Instruction_Context) (hrex2 : ctx.rex2_prefix_present = false)
     (hmod : modrmMod modrm ≠ 3) (rest : List UInt8)
     (hcode : BytesAt s s.RIP (pfx :: 0x89 :: modrm :: rest))
-    (hlow : s.RIP.toNat + (pfx :: 0x89 :: modrm :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (pfx :: 0x89 :: modrm :: rest).length ≤ memoryLimit σ) :
     (Decode_Legacy_0 (BitVec.add s.RIP 1#64) ctx).run (afterFetches (beforeFetch s) 2) =
       some ((X86.Instructions.MOV_MEMv_GPRv_1 (BitVec.add s.RIP 3#64) ctx (modrmMod modrm)
         (modrmReg modrm) (modrmRm modrm)).run (afterFetches (beforeFetch s) 4)) := by
   obtain ⟨f2, f3⟩ := memFetch_run_of_bytesAt_opcode_modrm s h hcode hlow 1 (by simp) (by decide)
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) 4) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features
@@ -83,17 +87,17 @@ Decoding `pfx C7 modrm rest` with `mod ≠ 3` and `reg = 0`, one prefix byte `pf
 `66`) and the context `ctx` the prefix scan produced (no REX2): `Decode_Legacy_0` calls
 `MOV_MEMv_IMMz_1` with RIP + 3.
 -/
-theorem decodeLegacy0_run_of_pfx_C7_memory [Bindings] (s : RamState) (h : ReadyToStep s) (pfx modrm : UInt8)
+theorem decodeLegacy0_run_of_pfx_C7_memory [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (pfx modrm : UInt8)
     (ctx : Instruction_Context) (hrex2 : ctx.rex2_prefix_present = false)
     (hmod : modrmMod modrm ≠ 3) (hreg : modrmReg modrm = 0) (rest : List UInt8)
     (hcode : BytesAt s s.RIP (pfx :: 0xC7 :: modrm :: rest))
-    (hlow : s.RIP.toNat + (pfx :: 0xC7 :: modrm :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (pfx :: 0xC7 :: modrm :: rest).length ≤ memoryLimit σ) :
     (Decode_Legacy_0 (BitVec.add s.RIP 1#64) ctx).run (afterFetches (beforeFetch s) 2) =
       some ((X86.Instructions.MOV_MEMv_IMMz_1 (BitVec.add s.RIP 3#64) ctx (modrmMod modrm)
         (modrmRm modrm)).run (afterFetches (beforeFetch s) 4)) := by
   obtain ⟨f2, f3⟩ := memFetch_run_of_bytesAt_opcode_modrm s h hcode hlow 1 (by simp) (by decide)
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) 4) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features
@@ -108,17 +112,17 @@ Decoding `C6 modrm rest` with no prefix, `mod ≠ 3` and `reg = 0`. From the sta
 scan (one fetch), `Decode_Legacy_0` fetches the opcode again and the ModRM byte and calls
 `MOV_MEMb_IMMb_1` with RIP + 2 and the default context.
 -/
-theorem decodeLegacy0_run_of_C6_memory [Bindings] (s : RamState) (h : ReadyToStep s) (modrm : UInt8)
+theorem decodeLegacy0_run_of_C6_memory [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (modrm : UInt8)
     (hmod : modrmMod modrm ≠ 3) (hreg : modrmReg modrm = 0) (rest : List UInt8)
     (hcode : BytesAt s s.RIP (0xC6 :: modrm :: rest))
-    (hlow : s.RIP.toNat + (0xC6 :: modrm :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (0xC6 :: modrm :: rest).length ≤ memoryLimit σ) :
     (Decode_Legacy_0 s.RIP (legacyContext s.DS)).run (afterFetches (beforeFetch s) 1) =
       some ((X86.Instructions.MOV_MEMb_IMMb_1 (BitVec.add s.RIP 2#64) (legacyContext s.DS)
         (modrmMod modrm) (modrmRm modrm)).run (afterFetches (beforeFetch s) 3)) := by
   obtain ⟨f1, f2⟩ := memFetch_run_of_bytesAt_opcode_modrm s h hcode hlow 0 (by simp) (by decide)
   rw [show BitVec.add s.RIP (BitVec.ofNat 64 0) = s.RIP from BitVec.add_zero _] at f1 f2
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) 3) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features
@@ -131,10 +135,10 @@ Decoding `C6 /0` with `mod ≠ 3` at offset `j` of the instruction (after `j` pr
 `step_scan_legacy0` hands over), in any decode context without REX2: `Decode_Legacy_0` fetches
 the ModRM byte and calls `MOV_MEMb_IMMb_1` at the address after it.
 -/
-theorem decodeLegacy0_run_of_C6_memory_at [Bindings] (s : RamState) (h : ReadyToStep s)
+theorem decodeLegacy0_run_of_C6_memory_at [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s)
     (bytes : List UInt8) (j : Nat) (modrm : UInt8) (hmod : modrmMod modrm ≠ 3)
     (hreg : modrmReg modrm = 0)
-    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32)
+    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ)
     (hop : bytes[j]? = some 0xC6) (hm : bytes[j + 1]? = some modrm) (hj : j + 1 < 15)
     (ctx : Instruction_Context) (hrex2 : ctx.rex2_prefix_present = false) :
     (Decode_Legacy_0 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run

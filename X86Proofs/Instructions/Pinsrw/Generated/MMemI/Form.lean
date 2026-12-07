@@ -30,10 +30,10 @@ theorem pinsrw_mm_m_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : Bi
   unfold X86.Instructions.PINSRW_MMXq_MEMw_IMMb
   simp only [haddr, hrep, hlock, hosz]
   simp only [writeResult, mmxEnter, Operand.write_mmx, Operand.read_mmx]
+  try simp only [bitSlice_get_bits_self]
   pspec_run [
     Effective_Address => hea,
     Read_MMX => readMMX_run _ _,
-    X86.Runtime.CheckedSlice.read => checkedSliceRead_mmx_prun _ _,
     Mem_Fetch => hfetch,
     Handle_RIP_Relative_Address => partialSpecM_liftM_run_of_ok hrip _,
     X86.CR0.EM => cr0EM_run_of_cr0 hcr0,

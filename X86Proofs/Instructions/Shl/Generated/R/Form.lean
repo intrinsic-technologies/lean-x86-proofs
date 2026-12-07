@@ -7,7 +7,9 @@ open X86 X86.Helpers
 
 attribute [local irreducible] X86.Instructions.Operations.SHL
 
-theorem shl_r_imm8_form [X86.Machine.Bindings] (s t : X86.Machine.RamState)
+theorem shl_r_imm8_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s t : X86.State σ)
     (ip : BitVec 64) (ctx : Instruction_Context) (rm : BitVec 3) (count : BitVec 8)
     (hmode : In64BitMode s) (hfetch : (Mem_Fetch ip 8).run s = (.ok count, t))
     (htmode : In64BitMode t) (n : Nat) (hn : n = 64 ∨ n = 32)
@@ -42,7 +44,9 @@ theorem shl_r_imm8_form [X86.Machine.Bindings] (s t : X86.Machine.RamState)
       X86.Instructions.Operations.SHL => shl_operation _ 32 (by decide) _ _,
       Write_GPR => writeGPR32_run _ _ _ (htmode.of_cs_lma_eq rfl rfl)]
 
-theorem shl_r16_imm8_form [X86.Machine.Bindings] (s t : X86.Machine.RamState)
+theorem shl_r16_imm8_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s t : X86.State σ)
     (ip : BitVec 64) (ctx : Instruction_Context) (rm : BitVec 3) (count : BitVec 8)
     (hmode : In64BitMode s) (hfetch : (Mem_Fetch ip 8).run s = (.ok count, t))
     (htmode : In64BitMode t)
@@ -65,7 +69,9 @@ theorem shl_r16_imm8_form [X86.Machine.Bindings] (s t : X86.Machine.RamState)
     X86.Instructions.Operations.SHL => shl_operation _ 16 (by decide) _ _,
     Write_GPR => writeGPR16_run _ _ _ (htmode.of_cs_lma_eq rfl rfl)]
 
-theorem shl_r_one_form [X86.Machine.Bindings] (s : X86.Machine.RamState) (ip : BitVec 64)
+theorem shl_r_one_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (rm : BitVec 3) (hmode : In64BitMode s) (n : Nat)
     (hn : n = 64 ∨ n = 32) (hsize : ctx.operand_size = n)
     (hlock : ctx.lock_prefix_present = false) :
@@ -95,7 +101,9 @@ theorem shl_r_one_form [X86.Machine.Bindings] (s : X86.Machine.RamState) (ip : B
       X86.Instructions.Operations.SHL => shl_operation _ 32 (by decide) _ _,
       Write_GPR => writeGPR32_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
 
-theorem shl_r16_one_form [X86.Machine.Bindings] (s : X86.Machine.RamState) (ip : BitVec 64)
+theorem shl_r16_one_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (rm : BitVec 3) (hmode : In64BitMode s)
     (hsize : ctx.operand_size = 16) (hlock : ctx.lock_prefix_present = false) :
     (X86.Instructions.SHL_GPRv_ONE_D1r4 ip ctx rm).run s =

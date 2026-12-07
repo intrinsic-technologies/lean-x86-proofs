@@ -26,6 +26,6 @@ theorem smsw_operation (s : RamState) (n : Nat) (hn : n = 64 ∨ n = 32 ∨ n = 
   · spec_run [MonadState.get => get_run _]
     simp only [hb, Bool.false_eq_true, ↓reduceIte]
     spec_run [MonadState.get => get_run _]
-    try simp [smswSpec, x86_runtime, X86.Runtime.CheckedSlice.read]
+    try simp [smswSpec, x86_runtime]
 
 end X86Proofs

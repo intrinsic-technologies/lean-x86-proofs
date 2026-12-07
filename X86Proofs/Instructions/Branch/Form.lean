@@ -1,6 +1,7 @@
 import X86Proofs.Instructions.Branch.Cond
 import X86Proofs.Instructions.Nop.Form
 import X86Proofs.Step.Fetch
+import X86Proofs.Step.StackModel
 
 /-!
 # Layer 2: relative branch forms
@@ -21,9 +22,16 @@ nextIP` (as for a NOP).
 - `jmp_operation_abs`: `JMP_NEAR` with an absolute target (`FF /4`, register or memory), for the
   generated `Instructions/Jmp`.
 
-A taken branch checks that the target is canonical (`Check_New_RIP`); `checkNewRIP_run` passes
-it for a target below 4 GiB in the flat 64-bit code segment. `JMP_NEAR` also asks whether CET
-end-branch tracking is on (`isEndBranchEnabledAndNotSuppressed_run`: not with `CR4.CET` clear).
+A taken branch checks that the target is canonical (`Check_New_RIP`); `checkNewRIP_run_data`
+passes it on any machine for a target below the model's limit (the data model's canonicality of a
+1-byte access, `isCanonicalWrtPagingMode_zero_run`), `checkNewRIP_run` on the bare machine for a
+target below 4 GiB (`BranchReady`, for the forms still stated there). `JMP_NEAR` also asks whether
+CET end-branch tracking is on (`isEndBranchEnabledAndNotSuppressed_run_of_cet`: not with
+`CR4.CET` clear, which `StackModel.dataReady_cet` gives).
+
+The forms of this file are stated for any machine with a data model (`jcc_rel8_form`, …, under
+`DataModel.DataReady` of the state they run in; the `JMP_NEAR` ones with a stack model too), except
+`checkNewRIP_run` and `BranchReady`, which the bare machine's `LOOP` forms use.
 -/
 
 namespace X86Proofs
@@ -81,14 +89,21 @@ theorem relativeBranchWrap_run {σ : Type} (t : X86.State σ) (size : Int) (targ
   rfl
 
 /-- With `CR4.CET` clear, CET end-branch tracking is off. -/
-theorem isEndBranchEnabledAndNotSuppressed_run {σ : Type} (s : X86.State σ) (hcpl : 0 ≤ s.CPL ∧ s.CPL ≤ 3)
-    (hcr4 : Prelude.SupportedIntegerCR4 s.CR4) :
+theorem isEndBranchEnabledAndNotSuppressed_run_of_cet {σ : Type} (s : X86.State σ)
+    (hcpl : 0 ≤ s.CPL ∧ s.CPL ≤ 3) (hcet : Prelude.CR4.ControlFlowEnforcementDisabled s.CR4) :
     (Is_End_Branch_Enabled_And_Not_Suppressed s.CPL).run s = (.ok false, s) := by
+  have hc : s.CR4.extractLsb' 23 1 = 0 := hcet.cet
   simp [Is_End_Branch_Enabled_And_Not_Suppressed, cr4CET_eq, cr0PE_eq, rflagsVM_eq,
-    x86_runtime, hcpl, HAnd.hAnd, AndOp.and, strictAnd, supportedIntegerCR4_extractLsb_cet hcr4,
+    x86_runtime, hcpl, HAnd.hAnd, AndOp.and, strictAnd, hc,
     bind, pure, get, getThe, ExceptT.bind, ExceptT.pure, ExceptT.run, ExceptT.mk, ExceptT.bindCont,
     StateT.bind, StateT.pure, MonadStateOf.get, StateT.get, Functor.map, StateT.map, Bind.bind,
     Pure.pure, ExceptT.lift, liftM, monadLift, MonadLift.monadLift]
+
+/-- With `CR4.CET` clear (`Prelude.SupportedIntegerCR4`), CET end-branch tracking is off. -/
+theorem isEndBranchEnabledAndNotSuppressed_run {σ : Type} (s : X86.State σ)
+    (hcpl : 0 ≤ s.CPL ∧ s.CPL ≤ 3) (hcr4 : Prelude.SupportedIntegerCR4 s.CR4) :
+    (Is_End_Branch_Enabled_And_Not_Suppressed s.CPL).run s = (.ok false, s) :=
+  isEndBranchEnabledAndNotSuppressed_run_of_cet s hcpl hcr4.toControlFlowEnforcementDisabled
 
 /-- Sign-extending a 64-bit value to 64 bits changes nothing. -/
 theorem signExtend64_run {σ : Type} (x : BitVec 64) (t : X86.State σ) :
@@ -96,11 +111,33 @@ theorem signExtend64_run {σ : Type} (x : BitVec 64) (t : X86.State σ) :
       X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run t = (.ok x, t) := by
   simp [x86_runtime, pure, ExceptT.pure, ExceptT.run, ExceptT.mk, StateT.pure]
 
+section Model
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+/-- `Check_New_RIP` passes on any machine with a data model, for a target below the model's limit
+in the flat 64-bit code segment: the target's canonical check is a 1-byte access's
+(`isCanonicalWrtPagingMode_zero_run`, `DataModel.canonical`). -/
+theorem checkNewRIP_run_data [Bindings] [MemoryModel σ] [DataModel σ] (t : X86.State σ)
+    (target : BitVec 64) (h : DataModel.DataReady t) (htarget : target.toNat < memoryLimit σ) :
+    (Check_New_RIP t.CS target).run t = (.ok (), t) := by
+  unfold Check_New_RIP
+  refine (specM_bind_run _ _ ((DataModel.dataReady_cs h).is64Bit t
+    (DataModel.dataReady_lma h))).trans ?_
+  have hcan := (isCanonicalWrtPagingMode_zero_run t target true).trans
+    (DataModel.canonical h target 1 (by decide) (by simp only [memoryLimit] at htarget; omega)
+      true)
+  refine (specM_bind_run _ _ hcan).trans ?_
+  rfl
+
+omit [PhysicalMemory σ] translation events in
 /--
 lean-x86's `Operations.Jcc` at 64 bits, from a state `t` with `Next_IP` set: if `condHolds cc`
 of the flags, a near branch to `Next_IP + off`, else nothing.
 -/
-theorem jcc_operation [Bindings] (t : RamState) (ctx : Instruction_Context) (cc : BitVec 4)
+theorem jcc_operation [Bindings] (t : X86.State σ) (ctx : Instruction_Context) (cc : BitVec 4)
     (off : BitVec 64) (hmode : In64BitMode t)
     (hcheck : condHolds cc (StatusFlags.ofRFLAGS t.RFLAGS) = true →
       (Check_New_RIP t.CS (BitVec.add t.Next_IP off)).run t = (.ok (), t)) :
@@ -113,11 +150,11 @@ theorem jcc_operation [Bindings] (t : RamState) (ctx : Instruction_Context) (cc 
   cases hc : condHolds cc (StatusFlags.ofRFLAGS t.RFLAGS)
   · rfl
   · simp only [↓reduceIte]
-    refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception RamState RamState) _
+    refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception (X86.State σ) (X86.State σ)) _
       (s := t) rfl).trans ?_
     refine (specM_bind_run _ _ (signExtend64_run off t)).trans ?_
     refine (specM_bind_run _ _ (relativeBranchWrap_run t _ _ hmode)).trans ?_
-    refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception RamState RamState) _
+    refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception (X86.State σ) (X86.State σ)) _
       (s := t) rfl).trans ?_
     refine (specM_bind_run _ _ (hcheck hc)).trans ?_
     rfl
@@ -139,39 +176,42 @@ theorem BranchReady.jumpState [Bindings] {s : RamState} (h : BranchReady s) (n t
   h.of_eq ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl
 
 /-- The `Jcc` forms after the displacement fetch: set `Next_IP`, then `Operations.Jcc`. -/
-theorem jcc_tail [Bindings] (v : RamState) (ctx : Instruction_Context) (cc : BitVec 4)
-    (nextIP off : BitVec 64) (hmode : In64BitMode v) (hready : BranchReady v)
+theorem jcc_tail [Bindings] [MemoryModel σ] [DataModel σ] (v : X86.State σ)
+    (ctx : Instruction_Context) (cc : BitVec 4) (nextIP off : BitVec 64) (hmode : In64BitMode v)
+    (hready : DataModel.DataReady v)
     (htarget : condHolds cc (StatusFlags.ofRFLAGS v.RFLAGS) = true →
-      (BitVec.add nextIP off).toNat < 2^32) :
+      (BitVec.add nextIP off).toNat < memoryLimit σ) :
     (do Next_IP.assign nextIP; X86.Instructions.Operations.Jcc 64 ctx cc off :
-      X86.Runtime.SpecM X86.Exception RamState Unit).run v =
+      X86.Runtime.SpecM X86.Exception (X86.State σ) Unit).run v =
       (.ok (), branchState v (condHolds cc (StatusFlags.ofRFLAGS v.RFLAGS)) nextIP
         (BitVec.add nextIP off)) := by
   refine (specM_bind_run _ _ (s := v) (t := withNextIP v nextIP) (value := ()) rfl).trans ?_
   refine (jcc_operation (withNextIP v nextIP) ctx cc off (hmode.of_cs_lma_eq rfl rfl)
-    fun hc => checkNewRIP_run _ _ (hready.withNextIP nextIP) (htarget hc)).trans ?_
+    fun hc => checkNewRIP_run_data _ _ (DataModel.dataReady_of_fixedPart hready rfl rfl)
+      (htarget hc)).trans ?_
   rw [show (withNextIP v nextIP).RFLAGS = v.RFLAGS from rfl]
   unfold branchState
   cases condHolds cc (StatusFlags.ofRFLAGS v.RFLAGS) <;> rfl
 
 /--
-Layer 2 for `Jcc rel8` (`JO_RELBRb_0`, and its per-condition copies by `rfl`): `ip` is the address
-of the displacement byte. If fetching it returns `disp` and leaves `v` (in 64-bit mode), the form
-branches to `ip + 1 + sext disp` if `condHolds` of the opcode's low four bits holds of the flags,
-else only sets `Next_IP := ip + 1`.
+Layer 2 for `Jcc rel8` (`JO_RELBRb_0`, and its per-condition copies by `rfl`), on any machine with
+a data model: `ip` is the address of the displacement byte. If fetching it returns `disp` and
+leaves `v` (in 64-bit mode, ready for data accesses), the form branches to `ip + 1 + sext disp`
+(below the model's limit) if `condHolds` of the opcode's low four bits holds of the flags, else
+only sets `Next_IP := ip + 1`.
 -/
-theorem jcc_rel8_form [Bindings] (u v : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
+theorem jcc_rel8_form [Bindings] [MemoryModel σ] [DataModel σ] (u v : X86.State σ)
+    (ip : BitVec 64) (ctx : Instruction_Context)
     (op disp : BitVec 8) (hlock : ctx.lock_prefix_present = false)
     (hrex2 : ctx.rex2_prefix_present = false)
     (hfetch : (Mem_Fetch ip 8).run u = (.ok disp, v)) (hmode : In64BitMode v)
-    (hready : BranchReady v)
+    (hready : DataModel.DataReady v)
     (htarget : condHolds (op.extractLsb' 0 4) (StatusFlags.ofRFLAGS v.RFLAGS) = true →
-      (BitVec.add (BitVec.add ip 1#64) (disp.signExtend 64)).toNat < 2^32) :
+      (BitVec.add (BitVec.add ip 1#64) (disp.signExtend 64)).toNat < memoryLimit σ) :
     (X86.Instructions.JO_RELBRb_0 ip ctx op).run u =
       (.ok (), branchState v (condHolds (op.extractLsb' 0 4) (StatusFlags.ofRFLAGS v.RFLAGS))
         (BitVec.add ip 1#64) (BitVec.add (BitVec.add ip 1#64) (disp.signExtend 64))) := by
   unfold X86.Instructions.JO_RELBRb_0
-  spec_bind_rfl
   refine (specM_bind_run _ _ hfetch).trans ?_
   spec_bind_rfl
   simp only [hrex2, hlock, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
@@ -181,18 +221,18 @@ theorem jcc_rel8_form [Bindings] (u v : RamState) (ip : BitVec 64) (ctx : Instru
 
 /-- Layer 2 for `Jcc rel32` (`JO_RELBRd_0`, `0F 80+cc`, and its per-condition copies by `rfl`): as
 `jcc_rel8_form` with a 32-bit displacement at `ip`; `Next_IP` is `ip + 4`. -/
-theorem jcc_rel32_form [Bindings] (u v : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
+theorem jcc_rel32_form [Bindings] [MemoryModel σ] [DataModel σ] (u v : X86.State σ)
+    (ip : BitVec 64) (ctx : Instruction_Context)
     (op : BitVec 8) (disp : BitVec 32) (hlock : ctx.lock_prefix_present = false)
     (hrex2 : ctx.rex2_prefix_present = false)
     (hfetch : (Mem_Fetch ip 32).run u = (.ok disp, v)) (hmode : In64BitMode v)
-    (hready : BranchReady v)
+    (hready : DataModel.DataReady v)
     (htarget : condHolds (op.extractLsb' 0 4) (StatusFlags.ofRFLAGS v.RFLAGS) = true →
-      (BitVec.add (BitVec.add ip 4#64) (disp.signExtend 64)).toNat < 2^32) :
+      (BitVec.add (BitVec.add ip 4#64) (disp.signExtend 64)).toNat < memoryLimit σ) :
     (X86.Instructions.JO_RELBRd_0 ip ctx op).run u =
       (.ok (), branchState v (condHolds (op.extractLsb' 0 4) (StatusFlags.ofRFLAGS v.RFLAGS))
         (BitVec.add ip 4#64) (BitVec.add (BitVec.add ip 4#64) (disp.signExtend 64))) := by
   unfold X86.Instructions.JO_RELBRd_0
-  spec_bind_rfl
   refine (specM_bind_run _ _ hfetch).trans ?_
   spec_bind_rfl
   simp only [hrex2, hlock, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
@@ -200,71 +240,78 @@ theorem jcc_rel32_form [Bindings] (u v : RamState) (ip : BitVec 64) (ctx : Instr
     (value := BitVec.add ip 4#64) rfl).trans ?_
   exact jcc_tail v ctx (op.extractLsb' 0 4) _ (disp.signExtend 64) hmode hready htarget
 
-/-- `JMP_NEAR` with a relative operand, after `Next_IP` is set: a near branch to
-`nextIP + off`. -/
-theorem jmp_tail [Bindings] (v : RamState) (ctx : Instruction_Context) (nextIP off : BitVec 64)
-    (hmode : In64BitMode v) (hready : BranchReady v)
-    (htarget : (BitVec.add nextIP off).toNat < 2^32) :
+/-- `JMP_NEAR` with a relative operand, after `Next_IP` is set, on any machine with a data and a
+stack model: a near branch to `nextIP + off` (below the model's limit). -/
+theorem jmp_tail [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (v : X86.State σ)
+    (ctx : Instruction_Context) (nextIP off : BitVec 64)
+    (hmode : In64BitMode v) (hready : DataModel.DataReady v)
+    (htarget : (BitVec.add nextIP off).toNat < memoryLimit σ) :
     (do Next_IP.assign nextIP
         X86.Instructions.Operations.JMP_NEAR 64 ctx off false false :
-      X86.Runtime.SpecM X86.Exception RamState Unit).run v =
+      X86.Runtime.SpecM X86.Exception (X86.State σ) Unit).run v =
       (.ok (), jumpState v nextIP (BitVec.add nextIP off)) := by
   refine (specM_bind_run _ _ (s := v) (t := withNextIP v nextIP) (value := ()) rfl).trans ?_
-  have hw := hready.withNextIP nextIP
-  have hj := hready.jumpState nextIP (BitVec.add nextIP off)
+  have hw : DataModel.DataReady (withNextIP v nextIP) :=
+    DataModel.dataReady_of_fixedPart hready rfl rfl
+  have hend := isEndBranchEnabledAndNotSuppressed_run_of_cet
+    (jumpState v nextIP (BitVec.add nextIP off)) (DataModel.dataReady_cpl (s := v) hready)
+    (StackModel.dataReady_cet (s := v) hready)
   unfold X86.Instructions.Operations.JMP_NEAR
   refine (specM_bind_run _ _ (s := withNextIP v nextIP) (value := ()) rfl).trans ?_
   simp only [Bool.false_eq_true, ↓reduceIte]
-  refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception RamState RamState) _
+  refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception (X86.State σ) (X86.State σ)) _
     (s := withNextIP v nextIP) rfl).trans ?_
   refine (specM_bind_run _ _ (signExtend64_run off _)).trans ?_
   refine (specM_bind_run _ _ (relativeBranchWrap_run (withNextIP v nextIP) _ _
     (hmode.of_cs_lma_eq rfl rfl))).trans ?_
-  refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception RamState RamState) _
+  refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception (X86.State σ) (X86.State σ)) _
     (s := withNextIP v nextIP) rfl).trans ?_
-  refine (specM_bind_run _ _ (checkNewRIP_run _ _ hw htarget)).trans ?_
+  refine (specM_bind_run _ _ (checkNewRIP_run_data _ _ hw htarget)).trans ?_
   refine (specM_bind_run _ _ (s := withNextIP v nextIP)
     (t := jumpState v nextIP (BitVec.add nextIP off)) (value := ()) rfl).trans ?_
-  refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception RamState RamState) _
+  refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception (X86.State σ) (X86.State σ)) _
     (s := jumpState v nextIP (BitVec.add nextIP off)) rfl).trans ?_
-  refine (specM_bind_run _ _ (isEndBranchEnabledAndNotSuppressed_run _ hj.cpl hj.cr4)).trans ?_
+  refine (specM_bind_run _ _ hend).trans ?_
   rfl
 
 /-- `JMP_NEAR` with an absolute, indirect operand (`FF /4`: a register or memory), from `t` with
-`Next_IP` set: a near branch to `target`. CET end-branch tracking is off, so the no-track prefix
-does not matter. -/
-theorem jmp_operation_abs [Bindings] (t : RamState) (ctx : Instruction_Context)
-    (target : BitVec 64) (noTrack : Bool) (hready : BranchReady t)
-    (htarget : target.toNat < 2^32) :
+`Next_IP` set, on any machine with a data and a stack model: a near branch to `target` (below the
+model's limit). CET end-branch tracking is off, so the no-track prefix does not matter. -/
+theorem jmp_operation_abs [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (t : X86.State σ) (ctx : Instruction_Context)
+    (target : BitVec 64) (noTrack : Bool) (hready : DataModel.DataReady t)
+    (htarget : target.toNat < memoryLimit σ) :
     (X86.Instructions.Operations.JMP_NEAR 64 ctx target true noTrack).run t =
       (.ok (), { t with RIP := target, Branch_Taken := true }) := by
   have hz : (Std.Bits.Zero_Extend (source_size := 64) target 64 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run t = (.ok target, t) := by
+      X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run t = (.ok target, t) := by
     simp [x86_runtime, pure, ExceptT.pure, ExceptT.run, ExceptT.mk, StateT.pure]
-  have hj : BranchReady { t with RIP := target, Branch_Taken := true } :=
-    hready.of_eq ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl
+  have hend := isEndBranchEnabledAndNotSuppressed_run_of_cet
+    ({ t with RIP := target, Branch_Taken := true } : X86.State σ)
+    (DataModel.dataReady_cpl (s := t) hready) (StackModel.dataReady_cet (s := t) hready)
   unfold X86.Instructions.Operations.JMP_NEAR
   refine (specM_bind_run _ _ (s := t) (value := ()) rfl).trans ?_
   simp only [↓reduceIte]
   refine (specM_bind_run _ _ hz).trans ?_
-  refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception RamState RamState) _
+  refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception (X86.State σ) (X86.State σ)) _
     (s := t) rfl).trans ?_
-  refine (specM_bind_run _ _ (checkNewRIP_run _ _ hready htarget)).trans ?_
+  refine (specM_bind_run _ _ (checkNewRIP_run_data _ _ hready htarget)).trans ?_
   refine (specM_bind_run _ _ (s := t) (t := { t with RIP := target, Branch_Taken := true })
     (value := ()) rfl).trans ?_
-  refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception RamState RamState) _
+  refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception (X86.State σ) (X86.State σ)) _
     (s := { t with RIP := target, Branch_Taken := true }) rfl).trans ?_
-  refine (specM_bind_run _ _ (isEndBranchEnabledAndNotSuppressed_run _ hj.cpl hj.cr4)).trans ?_
+  refine (specM_bind_run _ _ hend).trans ?_
   rfl
 
-/-- Layer 2 for `JMP rel8` (`JMP_RELBRb_1`, `EB`): `ip` is the address of the displacement byte;
-the form branches to `ip + 1 + sext disp`. -/
-theorem jmp_rel8_form [Bindings] (u v : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
+/-- Layer 2 for `JMP rel8` (`JMP_RELBRb_1`, `EB`), on any machine with a data and a stack model:
+`ip` is the address of the displacement byte; the form branches to `ip + 1 + sext disp`. -/
+theorem jmp_rel8_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (u v : X86.State σ)
+    (ip : BitVec 64) (ctx : Instruction_Context)
     (disp : BitVec 8) (hlock : ctx.lock_prefix_present = false)
     (hrex2 : ctx.rex2_prefix_present = false)
     (hfetch : (Mem_Fetch ip 8).run u = (.ok disp, v)) (hmode : In64BitMode v)
-    (hready : BranchReady v)
-    (htarget : (BitVec.add (BitVec.add ip 1#64) (disp.signExtend 64)).toNat < 2^32) :
+    (hready : DataModel.DataReady v)
+    (htarget : (BitVec.add (BitVec.add ip 1#64) (disp.signExtend 64)).toNat < memoryLimit σ) :
     (X86.Instructions.JMP_RELBRb_1 ip ctx).run u =
       (.ok (), jumpState v (BitVec.add ip 1#64)
         (BitVec.add (BitVec.add ip 1#64) (disp.signExtend 64))) := by
@@ -278,12 +325,13 @@ theorem jmp_rel8_form [Bindings] (u v : RamState) (ip : BitVec 64) (ctx : Instru
 
 /-- Layer 2 for `JMP rel32` (`JMP_RELBRd`, `E9`): as `jmp_rel8_form` with a 32-bit displacement;
 `Next_IP` is `ip + 4`. -/
-theorem jmp_rel32_form [Bindings] (u v : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
+theorem jmp_rel32_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (u v : X86.State σ)
+    (ip : BitVec 64) (ctx : Instruction_Context)
     (disp : BitVec 32) (hlock : ctx.lock_prefix_present = false)
     (hrex2 : ctx.rex2_prefix_present = false)
     (hfetch : (Mem_Fetch ip 32).run u = (.ok disp, v)) (hmode : In64BitMode v)
-    (hready : BranchReady v)
-    (htarget : (BitVec.add (BitVec.add ip 4#64) (disp.signExtend 64)).toNat < 2^32) :
+    (hready : DataModel.DataReady v)
+    (htarget : (BitVec.add (BitVec.add ip 4#64) (disp.signExtend 64)).toNat < memoryLimit σ) :
     (X86.Instructions.JMP_RELBRd ip ctx).run u =
       (.ok (), jumpState v (BitVec.add ip 4#64)
         (BitVec.add (BitVec.add ip 4#64) (disp.signExtend 64))) := by
@@ -294,5 +342,7 @@ theorem jmp_rel32_form [Bindings] (u v : RamState) (ip : BitVec 64) (ctx : Instr
   refine (specM_bind_run (liftM (Std.Bits.Add_int (n := 64) ip 4)) _ (s := v)
     (value := BitVec.add ip 4#64) rfl).trans ?_
   exact jmp_tail v ctx _ (disp.signExtend 64) hmode hready htarget
+
+end Model
 
 end X86Proofs

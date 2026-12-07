@@ -3,9 +3,13 @@ import X86Proofs.Step.LegacyStep
 import X86Proofs.Program.Agrees
 import X86Proofs.Instructions.Movs.Decode
 import X86Proofs.Instructions.Movs.Form
+import X86Proofs.Step.StringModel
 
 /-!
 # Layer 3: `movsb` step theorem and preservation
+
+`movsb_step` on the bare machine; `movsb_step_data` on any machine with a data and a string model
+(`StringModel`: ES can carry a data access), the byte read and the byte written accessible.
 -/
 
 namespace X86Proofs
@@ -13,7 +17,7 @@ namespace X86Proofs
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
 /-- The state `movsb` (one byte, `A4` at RIP) steps to: `afterStep` around `movsSpec 8`. -/
-def movsbAfter (s : RamState) : RamState :=
+def movsbAfter {σ : Type} [PhysicalMemory σ] (s : X86.State σ) : X86.State σ :=
   afterStep s 1 fun t => movsSpec 8 { t with Next_IP := BitVec.add s.RIP 1#64 }
 
 /--
@@ -30,12 +34,40 @@ theorem movsb_step [Bindings] (s : RamState) (h : ReadyToStep s)
     X86.Machine.step s = some (.next (movsbAfter s)) := by
   have hdecode := decodeLegacy0_run_of_A4 s h hcode hlow
   let t := afterFetches (beforeFetch s) 2
-  have hmode : In64BitMode t := in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have ht : DataReady t := h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    rfl rfl rfl rfl rfl h.memory.tables
-  rw [movsb_form t _ _ ht hmode rfl rfl rfl rfl rfl rfl h.cpu.ds h.cpu.es hdf hsrc hdst hsrcMem
+    rfl rfl rfl rfl rfl h.ram.memory.tables
+  rw [movsb_form t _ _ ht hmode rfl rfl rfl rfl rfl rfl h.ram.cpu.ds h.ram.cpu.es hdf hsrc hdst hsrcMem
     hdstMem] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
+  · exact h.ready.repeatClear
+  · exact step_none_legacy0 s _ h 0xA4 [] (legacyOpcode_of_check _ ⟨by decide, by decide⟩) hcode
+      hlow hdecode (hmode.of_cs_lma_eq rfl rfl)
+
+/--
+Layer 3 for `movsb` (`A4`, no prefix) on any machine with a data model and a string model: as
+`movsb_step`, if the byte at RSI can be read and the byte at RDI written in place
+(`DataReadable`, `DataWritable`; below the model's limit), one `step` runs normally to
+`movsbAfter s`.
+-/
+theorem movsb_step_data {σ : Type} [PhysicalMemory σ] [Bindings]
+    [translation : Translate_Linear_To_Physical.Semantics σ]
+    [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ] [StringModel σ]
+    (s : X86.State σ) (h : ReadyToStep s) (hdf : DirectionFlagClear s.RFLAGS)
+    (hcode : BytesAt s s.RIP [0xA4]) (hlow : s.RIP.toNat + 1 ≤ memoryLimit σ)
+    (hrd : DataReadable s (rsi.read s) 1) (hwr : DataWritable s (rdi.read s) 1) :
+    X86.Machine.step s translation events = some (.next (movsbAfter s)) := by
+  have hdecode := decodeLegacy0_run_of_A4 s h hcode hlow
+  let t := afterFetches (beforeFetch s) 2
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
+  have ht : DataModel.DataReady t :=
+    DataModel.dataReady_of_fixedPart (DataModel.modelReady_dataReady h.model)
+      (by simp only [t, fixedPart, afterFetches, beforeFetch, resetStepFields]) rfl
+  have hds : s.DS.is_code.isSome ∧ s.DS.is_64bit_mode_data_segment.isSome := by
+    simpa using DataModel.modelReady_segments h.model false
+  rw [movsb_form_data t _ _ ht hmode rfl rfl rfl rfl rfl rfl hds h.es hdf
+    (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
+  apply eq_of_finishDecoded (fun t : X86.State σ => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   · exact step_none_legacy0 s _ h 0xA4 [] (legacyOpcode_of_check _ ⟨by decide, by decide⟩) hcode
       hlow hdecode (hmode.of_cs_lma_eq rfl rfl)
@@ -82,20 +114,22 @@ theorem movsb_ready [Bindings] {s : RamState} (h : ReadyToStep s)
     (htables : PageTableEntriesApart (rdi.read s).toNat 1) :
     ReadyToStep (movsbAfter s) := by
   have hst : SameControls s (movsbAfter s) := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
+  have hc := h.ram.cpu
   have hr := h.ready
   have hmem : Prelude.IdentityMappedMemory (movsbAfter s) := by
-    refine ⟨h.memory.cr3, ?_⟩
+    refine ⟨h.ram.memory.cr3, ?_⟩
     rw [movsbAfter_external]
-    exact IdentityPageTableMemory.memStore h.memory.tables _ _ hdst htables
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
+    exact IdentityPageTableMemory.memStore h.ram.memory.tables _ _ hdst htables
+  exact ReadyToStep.ofRam
+    (⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
       reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass, hc.debug,
-      hc.aet⟩,
-    hmem,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+      hc.aet⟩)
+    (hmem)
+    (⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
+      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩)
+    (smrrUnblocked_of_sameControls hst h.ram.smrr)
+    (writeBackMemoryType_of_sameControls hst h.ram.memoryType)
+    (h.features.of_sameControls hst)
 
 /-- `movsb` changes only RSI, RDI, the byte at RDI and RIP (besides the per-step bookkeeping). -/
 theorem AgreesExcept.movsb (s : RamState) :
@@ -118,6 +152,8 @@ theorem AgreesExcept.movsb (s : RamState) :
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => rfl
   · rw [movsbAfter_external]

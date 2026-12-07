@@ -9,7 +9,10 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem cmpps_xmm_xmm_imm8_form [Bindings] (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+
+theorem cmpps_xmm_xmm_imm8_form [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (reg rm : BitVec 3) (imm : BitVec 8) (hmode : In64BitMode s)
     (hmt : In64BitMode t) (hsse : Prelude.SupportedSSE Bindings.processor t)
     (hlock : ctx.lock_prefix_present = false)
@@ -44,7 +47,7 @@ theorem cmpps_xmm_xmm_imm8_form [Bindings] (s t : RamState) (ip : BitVec 64)
     X86.Instructions.Operations.CMP3Pf => cmpfp_operation 32 (by decide) _ _ _ _ (by exact hm) (by exact hok)]
   refine (writeXMM128_run _ _ _ hm').trans ?_
   simp only [writeResult, Operand.write_xmm, Operand.write_mxcsr, Operand.read_xmm,
-    concatBits_xmm_reg]
+    concatBits_gprNumber]
   rfl
 
 end X86Proofs

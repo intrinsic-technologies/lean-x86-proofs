@@ -55,6 +55,8 @@ The lemmas:
   facts it reads); `directMemoryOffset_run_seg`: the same with any segment prefix (`SegMoffsContext`;
   the segment is `ctxSegment ctx false`); `directMemoryOffset32_run_seg` (`SegMoffsContext32`),
   `handleRIPRelativeAddress32_zext_run`: at address size 32, a 4-byte offset, zero-extended.
+  `directMemoryOffset_run_data`, `directMemoryOffset32_run_data`: the same for any machine whose
+  processor does not report LAM, the segment `effSegment ctx` of DS (`getEffectiveSegment_moffs`).
 
 Segments: in 64-bit mode lean-x86 replaces the segment by a null segment of the same kind
 (`Get_Effective_Segment` → `Null_Segment`) unless there is a segment prefix, so DS, ES and SS all
@@ -69,6 +71,10 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 open scoped X86.Runtime.Syntax
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
 
 /-! ### Addressing shapes and their encoding -/
 
@@ -231,13 +237,13 @@ def baseUsesRsp : AddrMode → Bool
   | _ => false
 
 /-- The 64-bit value of register number `r`. -/
-def reg64 (r : BitVec 4) (s : RamState) : BitVec 64 :=
+def reg64 (r : BitVec 4) (s : X86.State σ) : BitVec 64 :=
   (Operand.reg (r.setWidth 5) : Operand 64).read s
 
 /-- The address of the operand in state `s`: `base + (index <<< scale) + disp`, or for a
 RIP-relative operand `next + disp`, where `next` is the address after the displacement (the end
 of the instruction if no immediate follows). Wraps at 2^64. -/
-def addr (am : AddrMode) (s : RamState) (next : BitVec 64) : BitVec 64 :=
+def addr (am : AddrMode) (s : X86.State σ) (next : BitVec 64) : BitVec 64 :=
   match am with
   | .base b d => reg64 b s + d.value
   | .sib b none _ d => reg64 b s + d.value
@@ -248,12 +254,12 @@ def addr (am : AddrMode) (s : RamState) (next : BitVec 64) : BitVec 64 :=
 
 /-- The operand's address in state `s` for an instruction of `len` bytes at RIP: `addr` with the
 instruction's end, RIP + `len`, as the RIP-relative base. -/
-abbrev addrAt (am : AddrMode) (s : RamState) (len : Nat) : BitVec 64 :=
+abbrev addrAt (am : AddrMode) (s : X86.State σ) (len : Nat) : BitVec 64 :=
   am.addr s (BitVec.add s.RIP (BitVec.ofNat 64 len))
 
 /-- What `Effective_Address` returns as the offset: the address, except that a RIP-relative
 operand's RIP is added afterwards (`Handle_RIP_Relative_Address`). -/
-def offset (am : AddrMode) (s : RamState) : BitVec 64 :=
+def offset (am : AddrMode) (s : X86.State σ) : BitVec 64 :=
   match am with
   | .rip d => d.signExtend 64
   | am => am.addr s 0
@@ -262,17 +268,17 @@ def offset (am : AddrMode) (s : RamState) : BitVec 64 :=
 `base32 + index32 * 2^scale + disp` (for a RIP-relative operand `next + disp`, EIP-relative),
 zero-extended to 64 bits. It is `addr`'s low 32 bits, zero-extended, since those depend only on the
 registers' low 32 bits. -/
-def addr32 (am : AddrMode) (s : RamState) (next : BitVec 64) : BitVec 64 :=
+def addr32 (am : AddrMode) (s : X86.State σ) (next : BitVec 64) : BitVec 64 :=
   ((am.addr s next).setWidth 32).setWidth 64
 
 /-- `addr32` for an instruction of `len` bytes at RIP (`addrAt` at address size 32). -/
-abbrev addrAt32 (am : AddrMode) (s : RamState) (len : Nat) : BitVec 64 :=
+abbrev addrAt32 (am : AddrMode) (s : X86.State σ) (len : Nat) : BitVec 64 :=
   am.addr32 s (BitVec.add s.RIP (BitVec.ofNat 64 len))
 
 /-- What `Effective_Address` returns as the offset at address size 32: `offset`, except that a
 base without a SIB byte is read as its low 32 bits, sign-extended. `Handle_RIP_Relative_Address`
 then keeps the low 32 bits (`handleRIPRelativeAddress_addrMode32_run`). -/
-def offset32 (am : AddrMode) (s : RamState) : BitVec 64 :=
+def offset32 (am : AddrMode) (s : X86.State σ) : BitVec 64 :=
   match am with
   | .base b d => ((reg64 b s).setWidth 32).signExtend 64 + d.value
   | am => am.offset s
@@ -301,8 +307,9 @@ theorem tail_length_abs (sc : BitVec 2) (v : BitVec 32) (o : Option (BitVec 4)) 
     (AddrMode.abs o sc v).tail.length = 5 := by
   simp [tail, immBytes]
 
+omit translation events in
 /-- The address depends only on the general-purpose registers. -/
-theorem addr_of_gpr {am : AddrMode} {s t : RamState} (h : t.GPR = s.GPR) (next : BitVec 64) :
+theorem addr_of_gpr {am : AddrMode} {s t : X86.State σ} (h : t.GPR = s.GPR) (next : BitVec 64) :
     am.addr t next = am.addr s next := by
   cases am with
   | base b d => simp [addr, reg64, Operand.read, h]
@@ -310,8 +317,9 @@ theorem addr_of_gpr {am : AddrMode} {s t : RamState} (h : t.GPR = s.GPR) (next :
   | rip d => rfl
   | abs i sc d => cases i <;> simp [addr, reg64, Operand.read, h]
 
+omit translation events in
 /-- The 32-bit address depends only on the general-purpose registers. -/
-theorem addr32_of_gpr {am : AddrMode} {s t : RamState} (h : t.GPR = s.GPR) (next : BitVec 64) :
+theorem addr32_of_gpr {am : AddrMode} {s t : X86.State σ} (h : t.GPR = s.GPR) (next : BitVec 64) :
     am.addr32 t next = am.addr32 s next := by
   simp only [addr32, addr_of_gpr h]
 
@@ -463,38 +471,34 @@ theorem gprNumber_reg (r : BitVec 4) : gprNumber 0 (regHigh r) (regLow r) = r.se
 
 /-! ### lean-x86's building blocks -/
 
-theorem concatBits_reg4 {ε σ : Type} (b : BitVec 4) :
+theorem concatBits_reg4 (b : BitVec 4) :
     (X86.Runtime.concatBits (leftSize := 1) (rightSize := 3) (regHigh b) (regLow b) :
-      X86.Runtime.SpecM ε σ (X86.Runtime.Bits (1 + 3))) =
-      (pure b : X86.Runtime.SpecM ε σ (BitVec 4)) := by
+      X86.Runtime.Bits (1 + 3)) = (b : BitVec 4) := by
   have : ∀ b : BitVec 4, BitVec.ofNat 4 ((regHigh b).toNat <<< 3 + (regLow b).toNat) = b := by
     decide
   simp only [x86_runtime]
-  exact congrArg (fun x => (pure x : X86.Runtime.SpecM ε σ _)) (this b)
+  exact this b
 
-theorem concatBits_hi2 {ε σ : Type} (h : BitVec 1) :
+theorem concatBits_hi2 (h : BitVec 1) :
     (X86.Runtime.concatBits (leftSize := 1) (rightSize := 1) (0 : BitVec 1) h :
-      X86.Runtime.SpecM ε σ (X86.Runtime.Bits (1 + 1))) =
-      (pure (h.setWidth 2) : X86.Runtime.SpecM ε σ (BitVec 2)) := by
+      X86.Runtime.Bits (1 + 1)) = (h.setWidth 2 : BitVec 2) := by
   have : ∀ h : BitVec 1, BitVec.ofNat 2 ((0 : BitVec 1).toNat <<< 1 + h.toNat) = h.setWidth 2 := by
     decide
   simp only [x86_runtime]
-  exact congrArg (fun x => (pure x : X86.Runtime.SpecM ε σ _)) (this h)
+  exact this h
 
-theorem concatBits_reg5 {ε σ : Type} (b : BitVec 4) :
+theorem concatBits_reg5 (b : BitVec 4) :
     (X86.Runtime.concatBits (leftSize := 2) (rightSize := 3) ((regHigh b).setWidth 2) (regLow b) :
-      X86.Runtime.SpecM ε σ (X86.Runtime.Bits (2 + 3))) =
-      (pure (b.setWidth 5) : X86.Runtime.SpecM ε σ (BitVec 5)) := by
+      X86.Runtime.Bits (2 + 3)) = (b.setWidth 5 : BitVec 5) := by
   have : ∀ b : BitVec 4,
       BitVec.ofNat 5 (((regHigh b).setWidth 2).toNat <<< 3 + (regLow b).toNat) = b.setWidth 5 := by
     decide
   simp only [x86_runtime]
-  exact congrArg (fun x => (pure x : X86.Runtime.SpecM ε σ _)) (this b)
+  exact this b
 
-theorem concatBits_none5 {ε σ : Type} :
+theorem concatBits_none5 :
     (X86.Runtime.concatBits (leftSize := 2) (rightSize := 3) ((0 : BitVec 1).setWidth 2)
-      (4 : BitVec 3) : X86.Runtime.SpecM ε σ (X86.Runtime.Bits (2 + 3))) =
-      (pure 4 : X86.Runtime.SpecM ε σ (BitVec 5)) := by
+      (4 : BitVec 3) : X86.Runtime.Bits (2 + 3)) = (4 : BitVec 5) := by
   simp only [x86_runtime]
   rfl
 
@@ -540,22 +544,24 @@ theorem nullDataSegment_stack (s : RamState) (hds : s.DS = {userStackSegment wit
     nullDataSegment (if b = true then s.SS else s.DS) = flatData b := by
   cases b <;> simp [hds, hss] <;> rfl
 
+omit [PhysicalMemory σ] translation events in
 /-- `get`, as a lemma for `spec_run`: stepping over `get` by `rfl` leaves the kernel to rediscover
 the state, which can be very slow, so the address lemmas give it explicitly. -/
-theorem get_run (t : RamState) :
-    (get : X86.Runtime.SpecM X86.Exception RamState RamState).run t = (.ok t, t) := rfl
+theorem get_run (t : X86.State σ) :
+    (get : X86.Runtime.SpecM X86.Exception (X86.State σ) (X86.State σ)).run t = (.ok t, t) := rfl
 
 /-! ### `Effective_Address`, given the fetches -/
 
 /-- The displacement `d` is fetched at `ip`, from `s` to `t` (nothing for `none`). -/
-def Disp.Fetched [Bindings] (d : Disp) (ip : BitVec 64) (s t : RamState) : Prop :=
+def Disp.Fetched [Bindings] (d : Disp) (ip : BitVec 64) (s t : X86.State σ) : Prop :=
   match d with
   | .none => t = s
   | .d8 v => (Mem_Fetch ip 8).run s = (.ok v, t)
   | .d32 v => (Mem_Fetch ip 32).run s = (.ok v, t)
 
+omit events in
 /-- `Read_SIB` with the SIB byte of `b`, `i`, `sc` and displacement `d`, given its fetches. -/
-theorem readSIB_run [Bindings] (s t u : RamState) (ctx : Instruction_Context) (ip : BitVec 64)
+theorem readSIB_run [Bindings] (s t u : X86.State σ) (ctx : Instruction_Context) (ip : BitVec 64)
     (b : BitVec 4) (i : Option (BitVec 4)) (sc : BitVec 2) (d : Disp)
     (hi4 : i ≠ some 4) (h5 : d = .none → regLow b ≠ 5)
     (hb3 : ctx.rex_b3 = regHigh b) (hb4 : ctx.rex_b4 = 0) (hx3 : ctx.rex_x3 = idxHigh i)
@@ -570,7 +576,7 @@ theorem readSIB_run [Bindings] (s t u : RamState) (ctx : Instruction_Context) (i
   unfold Read_SIB
   refine (specM_bind_run _ _ hsib).trans ?_
   simp (config := { decide := true }) only [sliceInclusive_eq,
-    X86.Runtime.CheckedSlice.read, slice_eq_pure, pure_bind, Int.reduceToNat, Int.reduceSub,
+    bitSlice_get_bitVec, Int.reduceToNat, Int.reduceSub,
     Int.reduceAdd, sibByte_toBitVec, append_hi, append_mid, append_lo, exp2_scale, hb3, hb4, hx3,
     hx4, concatBits_hi2, concatBits_reg5, HOr.hOr, OrOp.or, strictOr,
     getEffectiveSegment_run_eff ctx _ hm64]
@@ -578,7 +584,7 @@ theorem readSIB_run [Bindings] (s t u : RamState) (ctx : Instruction_Context) (i
   have hz : ∀ (x : BitVec 64), x + 0 = x := fun x => BitVec.add_zero x
   cases i with
   | none =>
-    simp (config := { decide := true }) only [idxHigh, idxLow, concatBits_none5, pure_bind,
+    simp (config := { decide := true }) only [
       ↓reduceIte]
     rw [setWidth5_stack]
     cases d with
@@ -607,7 +613,7 @@ theorem readSIB_run [Bindings] (s t u : RamState) (ctx : Instruction_Context) (i
         simp [AddrMode.reg64, Operand.read, Disp.value, Disp.bytes, BitVec.add_assoc, BitVec.signExtend]
   | some j =>
     have hj : j ≠ 4 := fun h => hi4 (h ▸ rfl)
-    simp (config := { decide := true }) only [idxHigh, idxLow, concatBits_reg5, pure_bind,
+    simp (config := { decide := true }) only [idxHigh, idxLow, concatBits_reg5,
       ↓reduceIte, setWidth5_ne4 j hj]
     rw [setWidth5_stack]
     cases d with
@@ -635,8 +641,9 @@ theorem readSIB_run [Bindings] (s t u : RamState) (ctx : Instruction_Context) (i
         rw [setWidth5_beq4]
         simp [AddrMode.reg64, Operand.read, Disp.value, Disp.bytes, BitVec.add_assoc, BitVec.signExtend]
 
+omit events in
 /-- `effectiveAddress_base_run` without a displacement (`mod = 00`; the base is not RBP/R13). -/
-theorem effectiveAddress_base_none_run [Bindings] (s : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress_base_none_run [Bindings] (s : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (b : BitVec 4) (h4 : regLow b ≠ 4) (h5 : regLow b ≠ 5)
     (hb3 : ctx.rex_b3 = regHigh b) (hb4 : ctx.rex_b4 = 0)
     (hm64 : ctx.is_mode64 = true) (hmode : In64BitMode s) :
@@ -657,8 +664,9 @@ theorem effectiveAddress_base_none_run [Bindings] (s : RamState) (ctx : Instruct
   rw [setWidth5_beq4_of_regLow b h4']
   simp [ofValue_eq_mk, AddrMode.reg64, Operand.read]
 
+omit events in
 /-- `effectiveAddress_base_run` with an 8-bit displacement (`mod = 01`). -/
-theorem effectiveAddress_base_d8_run [Bindings] (s t : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress_base_d8_run [Bindings] (s t : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (b : BitVec 4) (v : BitVec 8) (h4 : regLow b ≠ 4)
     (hb3 : ctx.rex_b3 = regHigh b) (hb4 : ctx.rex_b4 = 0)
     (hm64 : ctx.is_mode64 = true) (hfetch : (Mem_Fetch ip 8).run s = (.ok v, t))
@@ -680,8 +688,9 @@ theorem effectiveAddress_base_d8_run [Bindings] (s t : RamState) (ctx : Instruct
     try rw [setWidth5_beq4_of_regLow b h4']
     simp [ofValue_eq_mk, AddrMode.reg64, Operand.read, BitVec.signExtend]
 
+omit events in
 /-- `effectiveAddress_base_run` with a 32-bit displacement (`mod = 10`). -/
-theorem effectiveAddress_base_d32_run [Bindings] (s t : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress_base_d32_run [Bindings] (s t : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (b : BitVec 4) (v : BitVec 32) (h4 : regLow b ≠ 4)
     (hb3 : ctx.rex_b3 = regHigh b) (hb4 : ctx.rex_b4 = 0)
     (hm64 : ctx.is_mode64 = true) (hfetch : (Mem_Fetch ip 32).run s = (.ok v, t))
@@ -703,9 +712,10 @@ theorem effectiveAddress_base_d32_run [Bindings] (s t : RamState) (ctx : Instruc
     try rw [setWidth5_beq4_of_regLow b h4']
     simp [ofValue_eq_mk, AddrMode.reg64, Operand.read, BitVec.signExtend]
 
+omit events in
 /-- `Effective_Address` for `[b + disp]` without a SIB byte, given the displacement fetch. Split
 by displacement (`_none`, `_d8`, `_d32`) to keep each proof small for the kernel. -/
-theorem effectiveAddress_base_run [Bindings] (s t : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress_base_run [Bindings] (s t : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (b : BitVec 4) (d : Disp) (h4 : regLow b ≠ 4) (h5 : d = .none → regLow b ≠ 5)
     (hb3 : ctx.rex_b3 = regHigh b) (hb4 : ctx.rex_b4 = 0)
     (hm64 : ctx.is_mode64 = true) (hfetch : d.Fetched ip s t) (hmode : In64BitMode t) :
@@ -719,8 +729,9 @@ theorem effectiveAddress_base_run [Bindings] (s t : RamState) (ctx : Instruction
   | d8 v => exact effectiveAddress_base_d8_run s t ctx ip b v h4 hb3 hb4 hm64 hfetch hmode
   | d32 v => exact effectiveAddress_base_d32_run s t ctx ip b v h4 hb3 hb4 hm64 hfetch hmode
 
+omit events in
 /-- `Effective_Address` with a SIB byte, given its fetches. -/
-theorem effectiveAddress_sib_run [Bindings] (s t u : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress_sib_run [Bindings] (s t u : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (b : BitVec 4) (i : Option (BitVec 4)) (sc : BitVec 2) (d : Disp)
     (hi4 : i ≠ some 4) (h5 : d = .none → regLow b ≠ 5)
     (hb3 : ctx.rex_b3 = regHigh b) (hb4 : ctx.rex_b4 = 0) (hx3 : ctx.rex_x3 = idxHigh i)
@@ -753,8 +764,9 @@ theorem effectiveAddress_sib_run [Bindings] (s t u : RamState) (ctx : Instructio
     rw [k]
     rfl
 
+omit events in
 /-- `Effective_Address` for `[rip + disp32]`, given the displacement fetch. -/
-theorem effectiveAddress_rip_run [Bindings] (s t : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress_rip_run [Bindings] (s t : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (v : BitVec 32)
     (hm64 : ctx.is_mode64 = true) (hfetch : (Mem_Fetch ip 32).run s = (.ok v, t)) :
     (Effective_Address 64 ctx 0 5 1 ip).run s =
@@ -763,11 +775,11 @@ theorem effectiveAddress_rip_run [Bindings] (s t : RamState) (ctx : Instruction_
   simp (config := { decide := true }) only [assert_of_true, ↓reduceIte, pure_bind,
     getEffectiveSegment_run_eff ctx _ hm64, hm64]
   spec_run [Mem_Fetch => hfetch, MonadState.get => get_run _]
-  simp [ofValue_eq_mk, BitVec.signExtend] <;> rfl
 
+omit events in
 /-- `Read_SIB` with `mod = 00` and SIB base field `101` (no base: `[index * 2^scale + disp32]`),
 given its fetches. -/
-theorem readSIB_abs_run [Bindings] (s t u : RamState) (ctx : Instruction_Context) (ip : BitVec 64)
+theorem readSIB_abs_run [Bindings] (s t u : X86.State σ) (ctx : Instruction_Context) (ip : BitVec 64)
     (i : Option (BitVec 4)) (sc : BitVec 2) (v : BitVec 32) (hi4 : i ≠ some 4)
     (hb3 : ctx.rex_b3 = 0) (hb4 : ctx.rex_b4 = 0) (hx3 : ctx.rex_x3 = idxHigh i)
     (hx4 : ctx.rex_x4 = 0) (hm64 : ctx.is_mode64 = true)
@@ -780,23 +792,24 @@ theorem readSIB_abs_run [Bindings] (s t u : RamState) (ctx : Instruction_Context
   unfold Read_SIB
   refine (specM_bind_run _ _ hsib).trans ?_
   simp (config := { decide := true }) only [sliceInclusive_eq,
-    X86.Runtime.CheckedSlice.read, slice_eq_pure, pure_bind, Int.reduceToNat, Int.reduceSub,
+    bitSlice_get_bitVec, Int.reduceToNat, Int.reduceSub,
     Int.reduceAdd, sibByte_toBitVec, append_hi, append_mid, append_lo, exp2_scale, hb3, hb4, hx3,
     hx4, concatBits_hi2, HOr.hOr, OrOp.or, strictOr,
     getEffectiveSegment_run_eff ctx _ hm64]
   cases i with
   | none =>
-    simp (config := { decide := true }) only [idxHigh, idxLow, concatBits_none5, pure_bind,
+    simp (config := { decide := true }) only [
       ↓reduceIte]
     spec_run [Read_GPR => readGPR64_run _ _ hmode, Mem_Fetch => hdisp, MonadState.get => get_run _]
   | some j =>
     have hj : j ≠ 4 := fun h => hi4 (h ▸ rfl)
-    simp (config := { decide := true }) only [idxHigh, idxLow, concatBits_reg5, pure_bind,
+    simp (config := { decide := true }) only [idxHigh, idxLow, concatBits_reg5,
       ↓reduceIte, setWidth5_ne4 j hj]
     spec_run [Read_GPR => readGPR64_run _ _ hmode, Mem_Fetch => hdisp, MonadState.get => get_run _]
 
+omit events in
 /-- `Effective_Address` for `[index * 2^scale + disp32]` (SIB, no base), given its fetches. -/
-theorem effectiveAddress_abs_run [Bindings] (s t u : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress_abs_run [Bindings] (s t u : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (i : Option (BitVec 4)) (sc : BitVec 2) (v : BitVec 32) (hi4 : i ≠ some 4)
     (hb3 : ctx.rex_b3 = 0) (hb4 : ctx.rex_b4 = 0) (hx3 : ctx.rex_x3 = idxHigh i)
     (hx4 : ctx.rex_x4 = 0) (hm64 : ctx.is_mode64 = true)
@@ -823,8 +836,8 @@ theorem effectiveAddress_abs_run [Bindings] (s t u : RamState) (ctx : Instructio
 /-! ### From the instruction bytes -/
 
 /-- Fetching a displacement stored at offset `i` of the instruction at RIP. -/
-theorem disp_fetched [Bindings] (s : RamState) (k : Nat) (h : FetchReady s) {bytes : List UInt8}
-    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32) (d : Disp) (i : Nat)
+theorem disp_fetched [Bindings] [MemoryModel σ] (s : X86.State σ) (k : Nat) (h : MemoryModel.FetchReady s) {bytes : List UInt8}
+    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ) (d : Disp) (i : Nat)
     (hd : ∀ j < d.bytes.length, bytes[i + j]? = d.bytes[j]?) (hlen : i + d.bytes.length ≤ bytes.length)
     (h15 : i + d.bytes.length ≤ 15) :
     d.Fetched (BitVec.add s.RIP (BitVec.ofNat 64 i)) (afterFetches s k)
@@ -845,28 +858,30 @@ theorem effSegment_stack (s : RamState) (hds : s.DS = {userStackSegment with is_
   unfold effSegment ctxSegment
   rw [nullDataSegment_stack s hds hss]
 
-/--
-The address computation, run where the decoder runs it, with any segment prefix. If the
-instruction at RIP (`bytes`, below 4 GiB) has `am.tail` at offset `i`, and `k` bytes were fetched,
-`Effective_Address` with `am.mod`, `am.rm` and address size 64 fetches exactly `am.tail` (one
-fetch per byte) and returns `am.offset s`, the segment `ctxSegment ctx am.isStack` (the FS or GS
-segment after a segment prefix, else the flat segment `flatData am.isStack`), the address after the
-tail, whether the operand is RIP-relative and whether its base is RSP.
--/
-theorem effectiveAddress_run_seg [Bindings] (s : RamState) (k : Nat) (h : FetchReady s)
-    (hds : s.DS = {userStackSegment with is_stack := some false}) (hss : s.SS = userStackSegment)
+/-- `effectiveAddress_run_seg` for any machine: the segment is `segOf am.isStack`, for any `segOf` that
+agrees with the null data segment of SS or DS behind the context's segment prefix (`hsegOf`). The
+bare machine's flat segments give `ctxSegment ctx`; a machine with other valid SS and DS states
+its own. -/
+theorem effectiveAddress_run_of_segment [Bindings] [MemoryModel σ] (s : X86.State σ) (k : Nat)
+    (h : MemoryModel.FetchReady s)
     (am : AddrMode) (hv : am.Valid) (ctx : Instruction_Context) (hctx : SegAddrContext ctx am)
-    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32)
+    (segOf : Bool → Segment)
+    (hsegOf : ∀ b : Bool, effSegment ctx (if b = true then s.SS else s.DS) = segOf b)
+    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ)
     (i : Nat) (htail : ∀ j < am.tail.length, bytes[i + j]? = am.tail[j]?)
     (hlen : i + am.tail.length ≤ bytes.length) (h15 : i + am.tail.length ≤ 15) :
     (Effective_Address 64 ctx am.mod am.rm 1 (BitVec.add s.RIP (BitVec.ofNat 64 i))).run
         (afterFetches s k) =
-      (.ok (am.offset s, ctxSegment ctx am.isStack,
+      (.ok (am.offset s, segOf am.isStack,
         BitVec.add s.RIP (BitVec.ofNat 64 (i + am.tail.length)), am.isRip, am.baseUsesRsp),
         afterFetches s (k + am.tail.length)) := by
+  have hsegAt (j : Nat) : ∀ b : Bool, effSegment ctx
+      (if b = true then (afterFetches s j).SS else (afterFetches s j).DS) = segOf b := hsegOf
   have hmode (k' : Nat) : In64BitMode (afterFetches s k') :=
-    in64BitMode_of_userCodeSegment (s := afterFetches s k') h.cs h.efer.lma
-  have hseg := effSegment_stack (afterFetches s (k + am.tail.length)) hds hss ctx
+    in64BitMode_of_flatCode64 (s := afterFetches s k')
+      (MemoryModel.fetchReady_cs (MemoryModel.fetchReady_afterFetches h k'))
+      (MemoryModel.fetchReady_lma (MemoryModel.fetchReady_afterFetches h k'))
+  have hseg := hsegAt (k + am.tail.length)
   cases am with
   | base b d =>
     obtain ⟨h4, h5⟩ := hv
@@ -895,7 +910,7 @@ theorem effectiveAddress_run_seg [Bindings] (s : RamState) (k : Nat) (h : FetchR
     rw [hip] at hf
     refine (effectiveAddress_sib_run _ _ _ ctx _ b ix sc d hi4 h5 hctx.b3 hctx.b4 hctx.x3 hctx.x4
       hctx.mode64 hsib (hmode _) hf).trans ?_
-    have hseg' := effSegment_stack (afterFetches s (k + 1)) hds hss ctx
+    have hseg' := hsegAt (k + 1)
     simp only [AddrMode.tail, List.length_cons] at hseg ⊢
     rw [hseg', ← BitVec.add_eq (BitVec.add _ _), add_ofNat_add, show k + 1 + d.bytes.length = k + (d.bytes.length + 1) by omega,
       show 1 + d.bytes.length = d.bytes.length + 1 by omega]
@@ -905,7 +920,7 @@ theorem effectiveAddress_run_seg [Bindings] (s : RamState) (k : Nat) (h : FetchR
       (fun j hj => by rw [htail j (by simpa [AddrMode.tail] using hj)]; exact immBytes_getElem? v hj)
       (by simpa [AddrMode.tail] using hlen) (by simpa [AddrMode.tail] using h15)
     refine (effectiveAddress_rip_run _ _ ctx _ v hctx.mode64 hf).trans ?_
-    have hseg' := effSegment_stack (afterFetches s (k + 32 / 8)) hds hss ctx false
+    have hseg' := hsegAt (k + 32 / 8) false
     simp only [Bool.false_eq_true, ↓reduceIte] at hseg'
     have hip : BitVec.add s.RIP (BitVec.ofNat 64 i) + 4 =
         BitVec.add s.RIP (BitVec.ofNat 64 (i + 32 / 8)) := add_ofNat_add s.RIP i 4
@@ -932,7 +947,7 @@ theorem effectiveAddress_run_seg [Bindings] (s : RamState) (k : Nat) (h : FetchR
     rw [hip] at hf
     refine (effectiveAddress_abs_run _ _ _ ctx _ ix sc v hv hctx.b3 hctx.b4 hctx.x3 hctx.x4
       hctx.mode64 hsib (hmode _) hf).trans ?_
-    have hseg' := effSegment_stack (afterFetches s (k + 1 + 32 / 8)) hds hss ctx false
+    have hseg' := hsegAt (k + 1 + 32 / 8) false
     simp only [Bool.false_eq_true, ↓reduceIte] at hseg'
     have hip5 : BitVec.add s.RIP (BitVec.ofNat 64 i) + 5 =
         BitVec.add s.RIP (BitVec.ofNat 64 (i + 5)) := add_ofNat_add s.RIP i 5
@@ -940,6 +955,28 @@ theorem effectiveAddress_run_seg [Bindings] (s : RamState) (k : Nat) (h : FetchR
     simp only [AddrMode.tail, List.length_cons, immBytes_length]
     rw [show k + 1 + 32 / 8 = k + (32 / 8 + 1) by omega]
     cases ix <;> rfl
+
+/--
+The address computation, run where the decoder runs it, with any segment prefix. If the
+instruction at RIP (`bytes`, below 4 GiB) has `am.tail` at offset `i`, and `k` bytes were fetched,
+`Effective_Address` with `am.mod`, `am.rm` and address size 64 fetches exactly `am.tail` (one
+fetch per byte) and returns `am.offset s`, the segment `ctxSegment ctx am.isStack` (the FS or GS
+segment after a segment prefix, else the flat segment `flatData am.isStack`), the address after the
+tail, whether the operand is RIP-relative and whether its base is RSP.
+-/
+theorem effectiveAddress_run_seg [Bindings] (s : RamState) (k : Nat) (h : FetchReady s)
+    (hds : s.DS = {userStackSegment with is_stack := some false}) (hss : s.SS = userStackSegment)
+    (am : AddrMode) (hv : am.Valid) (ctx : Instruction_Context) (hctx : SegAddrContext ctx am)
+    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32)
+    (i : Nat) (htail : ∀ j < am.tail.length, bytes[i + j]? = am.tail[j]?)
+    (hlen : i + am.tail.length ≤ bytes.length) (h15 : i + am.tail.length ≤ 15) :
+    (Effective_Address 64 ctx am.mod am.rm 1 (BitVec.add s.RIP (BitVec.ofNat 64 i))).run
+        (afterFetches s k) =
+      (.ok (am.offset s, ctxSegment ctx am.isStack,
+        BitVec.add s.RIP (BitVec.ofNat 64 (i + am.tail.length)), am.isRip, am.baseUsesRsp),
+        afterFetches s (k + am.tail.length)) :=
+  effectiveAddress_run_of_segment s k h am hv ctx hctx (ctxSegment ctx) (effSegment_stack s hds hss ctx) hcode hlow i
+    htail hlen h15
 
 /--
 The address computation, run where the decoder runs it, without a segment prefix
@@ -960,14 +997,34 @@ theorem effectiveAddress_run [Bindings] (s : RamState) (k : Nat) (h : FetchReady
   rw [effectiveAddress_run_seg s k h hds hss am hv ctx hctx.toSeg hcode hlow i htail hlen h15]
   simp [ctxSegment, hctx.seg]
 
+/--
+The address computation without a segment prefix, for any machine: the segment is the null data
+segment of SS (a base of RSP or RBP) or DS, which is flat on every machine (`SegAccess.nullData`).
+-/
+theorem effectiveAddress_run_data [Bindings] [MemoryModel σ] (s : X86.State σ) (k : Nat)
+    (h : MemoryModel.FetchReady s) (am : AddrMode) (hv : am.Valid) (ctx : Instruction_Context)
+    (hctx : AddrContext ctx am) {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes)
+    (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ)
+    (i : Nat) (htail : ∀ j < am.tail.length, bytes[i + j]? = am.tail[j]?)
+    (hlen : i + am.tail.length ≤ bytes.length) (h15 : i + am.tail.length ≤ 15) :
+    (Effective_Address 64 ctx am.mod am.rm 1 (BitVec.add s.RIP (BitVec.ofNat 64 i))).run
+        (afterFetches s k) =
+      (.ok (am.offset s, nullDataSegment (if am.isStack = true then s.SS else s.DS),
+        BitVec.add s.RIP (BitVec.ofNat 64 (i + am.tail.length)), am.isRip, am.baseUsesRsp),
+        afterFetches s (k + am.tail.length)) :=
+  effectiveAddress_run_of_segment s k h am hv ctx hctx.toSeg
+    (fun b => nullDataSegment (if b = true then s.SS else s.DS))
+    (fun _ => effSegment_of_not hctx.seg _) hcode hlow i htail hlen h15
+
 theorem handleRIPRelativeAddress64_run (isRip : Bool) (off next : BitVec 64) :
     Handle_RIP_Relative_Address 64 isRip off next = .ok (if isRip then off + next else off) := by
   simp only [Handle_RIP_Relative_Address, x86_runtime]
   cases isRip <;> simp [assert_of_true, bind, pure, Except.bind, Except.pure]
 
+omit translation events in
 /-- `Handle_RIP_Relative_Address` at address size 64 turns `am.offset` into `am.addr`, given the
 address after the displacement. -/
-theorem handleRIPRelativeAddress_addrMode_run (am : AddrMode) (s : RamState) (next : BitVec 64) :
+theorem handleRIPRelativeAddress_addrMode_run (am : AddrMode) (s : X86.State σ) (next : BitVec 64) :
     Handle_RIP_Relative_Address 64 am.isRip (am.offset s) next = .ok (am.addr s next) := by
   rw [handleRIPRelativeAddress64_run]
   cases am with
@@ -976,9 +1033,10 @@ theorem handleRIPRelativeAddress_addrMode_run (am : AddrMode) (s : RamState) (ne
   | sib b i sc d => cases i <;> rfl
   | abs i sc d => cases i <;> rfl
 
+omit translation events in
 /-- `Handle_RIP_Relative_Address` at address size 64 of `am.offset` plus `d` (BT, BTS, BTR, BTC add
 their bit-string offset before it) is `am.addr` plus `d`. -/
-theorem handleRIPRelativeAddress_addrMode_add_run (am : AddrMode) (s : RamState)
+theorem handleRIPRelativeAddress_addrMode_add_run (am : AddrMode) (s : X86.State σ)
     (next d : BitVec 64) :
     Handle_RIP_Relative_Address 64 am.isRip (am.offset s + d) next = .ok (am.addr s next + d) := by
   have h := handleRIPRelativeAddress_addrMode_run am s next
@@ -987,11 +1045,12 @@ theorem handleRIPRelativeAddress_addrMode_add_run (am : AddrMode) (s : RamState)
   · rw [h]
   · rw [← h, BitVec.add_assoc, BitVec.add_comm d, ← BitVec.add_assoc]
 
+omit [PhysicalMemory σ] translation events in
 /-- In 64-bit mode without an address-size prefix (`67`), lean-x86's `Address_Size` is 64 and
 leaves the state unchanged. -/
 theorem addressSize_run (ctx : Instruction_Context) (hm64 : ctx.is_mode64 = true)
-    (hasz : ctx.asz_prefix_present = false) (s : RamState) :
-    (Address_Size ctx : X86.Runtime.SpecM X86.Exception RamState Int).run s = (.ok 64, s) := by
+    (hasz : ctx.asz_prefix_present = false) (s : X86.State σ) :
+    (Address_Size ctx : X86.Runtime.SpecM X86.Exception (X86.State σ) Int).run s = (.ok 64, s) := by
   rw [addressSize_mode64_run ctx hm64, hasz]
   rfl
 
@@ -1002,8 +1061,9 @@ RIP-relative and no-base forms compute the same 64-bit sum as at address size 64
 form reads the base's low 32 bits (sign-extended); `Handle_RIP_Relative_Address` then keeps the
 low 32 bits of the result, zero-extended (`AddrMode.addr32`). -/
 
+omit events in
 /-- `effectiveAddress32_base_run` without a displacement. -/
-theorem effectiveAddress32_base_none_run [Bindings] (s : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress32_base_none_run [Bindings] (s : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (b : BitVec 4) (h4 : regLow b ≠ 4) (h5 : regLow b ≠ 5)
     (hb3 : ctx.rex_b3 = regHigh b) (hb4 : ctx.rex_b4 = 0)
     (hm64 : ctx.is_mode64 = true) (hmode : In64BitMode s) :
@@ -1026,8 +1086,9 @@ theorem effectiveAddress32_base_none_run [Bindings] (s : RamState) (ctx : Instru
   simp [ofValue_eq_mk, AddrMode.offset32, AddrMode.reg64, Operand.read, Disp.value,
     BitVec.signExtend]
 
+omit events in
 /-- `effectiveAddress32_base_run` with an 8-bit displacement. -/
-theorem effectiveAddress32_base_d8_run [Bindings] (s t : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress32_base_d8_run [Bindings] (s t : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (b : BitVec 4) (v : BitVec 8) (h4 : regLow b ≠ 4)
     (hb3 : ctx.rex_b3 = regHigh b) (hb4 : ctx.rex_b4 = 0)
     (hm64 : ctx.is_mode64 = true) (hfetch : (Mem_Fetch ip 8).run s = (.ok v, t))
@@ -1050,8 +1111,9 @@ theorem effectiveAddress32_base_d8_run [Bindings] (s t : RamState) (ctx : Instru
     simp [ofValue_eq_mk, AddrMode.offset32, AddrMode.reg64, Operand.read, Disp.value,
       BitVec.signExtend]
 
+omit events in
 /-- `effectiveAddress32_base_run` with a 32-bit displacement. -/
-theorem effectiveAddress32_base_d32_run [Bindings] (s t : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress32_base_d32_run [Bindings] (s t : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (b : BitVec 4) (v : BitVec 32) (h4 : regLow b ≠ 4)
     (hb3 : ctx.rex_b3 = regHigh b) (hb4 : ctx.rex_b4 = 0)
     (hm64 : ctx.is_mode64 = true) (hfetch : (Mem_Fetch ip 32).run s = (.ok v, t))
@@ -1070,13 +1132,15 @@ theorem effectiveAddress32_base_d32_run [Bindings] (s t : RamState) (ctx : Instr
   · simp only [hb5, ↓reduceIte, beq_self_eq_true, beq_iff_eq]
     spec_run [Mem_Fetch => hfetch, Read_GPR => readGPR32_run _ _ hmode,
       MonadState.get => get_run _]
-    try rw [setWidth5_beq4_of_regLow b h4']
-    simp [ofValue_eq_mk, AddrMode.offset32, AddrMode.reg64, Operand.read, Disp.value,
-      BitVec.signExtend]
+    all_goals
+      rw [setWidth5_beq4_of_regLow b h4']
+      simp [ofValue_eq_mk, AddrMode.offset32, AddrMode.reg64, Operand.read, Disp.value,
+        BitVec.signExtend]
 
+omit events in
 /-- `Effective_Address` at address size 32 for `[b + disp]` without a SIB byte, given the
 displacement fetch: the base's low 32 bits, sign-extended, plus the displacement. -/
-theorem effectiveAddress32_base_run [Bindings] (s t : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress32_base_run [Bindings] (s t : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (b : BitVec 4) (d : Disp) (h4 : regLow b ≠ 4) (h5 : d = .none → regLow b ≠ 5)
     (hb3 : ctx.rex_b3 = regHigh b) (hb4 : ctx.rex_b4 = 0)
     (hm64 : ctx.is_mode64 = true) (hfetch : d.Fetched ip s t) (hmode : In64BitMode t) :
@@ -1091,9 +1155,10 @@ theorem effectiveAddress32_base_run [Bindings] (s t : RamState) (ctx : Instructi
   | d8 v => exact effectiveAddress32_base_d8_run s t ctx ip b v h4 hb3 hb4 hm64 hfetch hmode
   | d32 v => exact effectiveAddress32_base_d32_run s t ctx ip b v h4 hb3 hb4 hm64 hfetch hmode
 
+omit events in
 /-- `Effective_Address` at address size 32 with a SIB byte, given its fetches: as at address size
 64 (`effectiveAddress_sib_run`). -/
-theorem effectiveAddress32_sib_run [Bindings] (s t u : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress32_sib_run [Bindings] (s t u : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (b : BitVec 4) (i : Option (BitVec 4)) (sc : BitVec 2) (d : Disp)
     (hi4 : i ≠ some 4) (h5 : d = .none → regLow b ≠ 5)
     (hb3 : ctx.rex_b3 = regHigh b) (hb4 : ctx.rex_b4 = 0) (hx3 : ctx.rex_x3 = idxHigh i)
@@ -1126,9 +1191,10 @@ theorem effectiveAddress32_sib_run [Bindings] (s t u : RamState) (ctx : Instruct
     rw [k]
     rfl
 
+omit events in
 /-- `Effective_Address` at address size 32 for `[rip + disp32]` (EIP-relative), given the
 displacement fetch: as at address size 64 (`effectiveAddress_rip_run`). -/
-theorem effectiveAddress32_rip_run [Bindings] (s t : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress32_rip_run [Bindings] (s t : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (v : BitVec 32)
     (hm64 : ctx.is_mode64 = true) (hfetch : (Mem_Fetch ip 32).run s = (.ok v, t)) :
     (Effective_Address 32 ctx 0 5 1 ip).run s =
@@ -1137,11 +1203,11 @@ theorem effectiveAddress32_rip_run [Bindings] (s t : RamState) (ctx : Instructio
   simp (config := { decide := true }) only [assert_of_true, ↓reduceIte, pure_bind,
     getEffectiveSegment_run_eff ctx _ hm64, hm64]
   spec_run [Mem_Fetch => hfetch, MonadState.get => get_run _]
-  simp [ofValue_eq_mk, BitVec.signExtend] <;> rfl
 
+omit events in
 /-- `Effective_Address` at address size 32 for `[index * 2^scale + disp32]` (SIB, no base), given
 its fetches: as at address size 64 (`effectiveAddress_abs_run`). -/
-theorem effectiveAddress32_abs_run [Bindings] (s t u : RamState) (ctx : Instruction_Context)
+theorem effectiveAddress32_abs_run [Bindings] (s t u : X86.State σ) (ctx : Instruction_Context)
     (ip : BitVec 64) (i : Option (BitVec 4)) (sc : BitVec 2) (v : BitVec 32) (hi4 : i ≠ some 4)
     (hb3 : ctx.rex_b3 = 0) (hb4 : ctx.rex_b4 = 0) (hx3 : ctx.rex_x3 = idxHigh i)
     (hx4 : ctx.rex_x4 = 0) (hm64 : ctx.is_mode64 = true)
@@ -1165,25 +1231,30 @@ theorem effectiveAddress32_abs_run [Bindings] (s t u : RamState) (ctx : Instruct
     rw [mul_pow_shift]
     simp [AddrMode.addr, BitVec.add_comm]
 
-/--
-The address computation at address size 32 (`67`), run where the decoder runs it, with any segment
-prefix: as `effectiveAddress_run_seg`, returning `am.offset32 s` (which
-`handleRIPRelativeAddress_addrMode32_run` turns into `am.addr32`).
--/
-theorem effectiveAddress32_run_seg [Bindings] (s : RamState) (k : Nat) (h : FetchReady s)
-    (hds : s.DS = {userStackSegment with is_stack := some false}) (hss : s.SS = userStackSegment)
+/-- `effectiveAddress32_run_seg` for any machine: the segment is `segOf am.isStack`, for any `segOf` that
+agrees with the null data segment of SS or DS behind the context's segment prefix (`hsegOf`). The
+bare machine's flat segments give `ctxSegment ctx`; a machine with other valid SS and DS states
+its own. -/
+theorem effectiveAddress32_run_of_segment [Bindings] [MemoryModel σ] (s : X86.State σ) (k : Nat)
+    (h : MemoryModel.FetchReady s)
     (am : AddrMode) (hv : am.Valid) (ctx : Instruction_Context) (hctx : SegAddrContext ctx am)
-    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32)
+    (segOf : Bool → Segment)
+    (hsegOf : ∀ b : Bool, effSegment ctx (if b = true then s.SS else s.DS) = segOf b)
+    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ)
     (i : Nat) (htail : ∀ j < am.tail.length, bytes[i + j]? = am.tail[j]?)
     (hlen : i + am.tail.length ≤ bytes.length) (h15 : i + am.tail.length ≤ 15) :
     (Effective_Address 32 ctx am.mod am.rm 1 (BitVec.add s.RIP (BitVec.ofNat 64 i))).run
         (afterFetches s k) =
-      (.ok (am.offset32 s, ctxSegment ctx am.isStack,
+      (.ok (am.offset32 s, segOf am.isStack,
         BitVec.add s.RIP (BitVec.ofNat 64 (i + am.tail.length)), am.isRip, am.baseUsesRsp),
         afterFetches s (k + am.tail.length)) := by
+  have hsegAt (j : Nat) : ∀ b : Bool, effSegment ctx
+      (if b = true then (afterFetches s j).SS else (afterFetches s j).DS) = segOf b := hsegOf
   have hmode (k' : Nat) : In64BitMode (afterFetches s k') :=
-    in64BitMode_of_userCodeSegment (s := afterFetches s k') h.cs h.efer.lma
-  have hseg := effSegment_stack (afterFetches s (k + am.tail.length)) hds hss ctx
+    in64BitMode_of_flatCode64 (s := afterFetches s k')
+      (MemoryModel.fetchReady_cs (MemoryModel.fetchReady_afterFetches h k'))
+      (MemoryModel.fetchReady_lma (MemoryModel.fetchReady_afterFetches h k'))
+  have hseg := hsegAt (k + am.tail.length)
   cases am with
   | base b d =>
     obtain ⟨h4, h5⟩ := hv
@@ -1212,7 +1283,7 @@ theorem effectiveAddress32_run_seg [Bindings] (s : RamState) (k : Nat) (h : Fetc
     rw [hip] at hf
     refine (effectiveAddress32_sib_run _ _ _ ctx _ b ix sc d hi4 h5 hctx.b3 hctx.b4 hctx.x3 hctx.x4
       hctx.mode64 hsib (hmode _) hf).trans ?_
-    have hseg' := effSegment_stack (afterFetches s (k + 1)) hds hss ctx
+    have hseg' := hsegAt (k + 1)
     simp only [AddrMode.tail, List.length_cons] at hseg ⊢
     rw [hseg', ← BitVec.add_eq (BitVec.add _ _), add_ofNat_add, show k + 1 + d.bytes.length = k + (d.bytes.length + 1) by omega,
       show 1 + d.bytes.length = d.bytes.length + 1 by omega]
@@ -1222,7 +1293,7 @@ theorem effectiveAddress32_run_seg [Bindings] (s : RamState) (k : Nat) (h : Fetc
       (fun j hj => by rw [htail j (by simpa [AddrMode.tail] using hj)]; exact immBytes_getElem? v hj)
       (by simpa [AddrMode.tail] using hlen) (by simpa [AddrMode.tail] using h15)
     refine (effectiveAddress32_rip_run _ _ ctx _ v hctx.mode64 hf).trans ?_
-    have hseg' := effSegment_stack (afterFetches s (k + 32 / 8)) hds hss ctx false
+    have hseg' := hsegAt (k + 32 / 8) false
     simp only [Bool.false_eq_true, ↓reduceIte] at hseg'
     have hip : BitVec.add s.RIP (BitVec.ofNat 64 i) + 4 =
         BitVec.add s.RIP (BitVec.ofNat 64 (i + 32 / 8)) := add_ofNat_add s.RIP i 4
@@ -1249,7 +1320,7 @@ theorem effectiveAddress32_run_seg [Bindings] (s : RamState) (k : Nat) (h : Fetc
     rw [hip] at hf
     refine (effectiveAddress32_abs_run _ _ _ ctx _ ix sc v hv hctx.b3 hctx.b4 hctx.x3 hctx.x4
       hctx.mode64 hsib (hmode _) hf).trans ?_
-    have hseg' := effSegment_stack (afterFetches s (k + 1 + 32 / 8)) hds hss ctx false
+    have hseg' := hsegAt (k + 1 + 32 / 8) false
     simp only [Bool.false_eq_true, ↓reduceIte] at hseg'
     have hip5 : BitVec.add s.RIP (BitVec.ofNat 64 i) + 5 =
         BitVec.add s.RIP (BitVec.ofNat 64 (i + 5)) := add_ofNat_add s.RIP i 5
@@ -1257,6 +1328,25 @@ theorem effectiveAddress32_run_seg [Bindings] (s : RamState) (k : Nat) (h : Fetc
     simp only [AddrMode.tail, List.length_cons, immBytes_length]
     rw [show k + 1 + 32 / 8 = k + (32 / 8 + 1) by omega]
     cases ix <;> rfl
+
+/--
+The address computation at address size 32 (`67`), run where the decoder runs it, with any segment
+prefix: as `effectiveAddress_run_seg`, returning `am.offset32 s` (which
+`handleRIPRelativeAddress_addrMode32_run` turns into `am.addr32`).
+-/
+theorem effectiveAddress32_run_seg [Bindings] (s : RamState) (k : Nat) (h : FetchReady s)
+    (hds : s.DS = {userStackSegment with is_stack := some false}) (hss : s.SS = userStackSegment)
+    (am : AddrMode) (hv : am.Valid) (ctx : Instruction_Context) (hctx : SegAddrContext ctx am)
+    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32)
+    (i : Nat) (htail : ∀ j < am.tail.length, bytes[i + j]? = am.tail[j]?)
+    (hlen : i + am.tail.length ≤ bytes.length) (h15 : i + am.tail.length ≤ 15) :
+    (Effective_Address 32 ctx am.mod am.rm 1 (BitVec.add s.RIP (BitVec.ofNat 64 i))).run
+        (afterFetches s k) =
+      (.ok (am.offset32 s, ctxSegment ctx am.isStack,
+        BitVec.add s.RIP (BitVec.ofNat 64 (i + am.tail.length)), am.isRip, am.baseUsesRsp),
+        afterFetches s (k + am.tail.length)) :=
+  effectiveAddress32_run_of_segment s k h am hv ctx hctx (ctxSegment ctx) (effSegment_stack s hds hss ctx) hcode hlow i
+    htail hlen h15
 
 theorem handleRIPRelativeAddress32_run (isRip : Bool) (off next : BitVec 64) :
     Handle_RIP_Relative_Address 32 isRip off next =
@@ -1272,9 +1362,10 @@ theorem setWidth32_signExtend_setWidth32 (x : BitVec 64) :
   simp [BitVec.getLsbD_signExtend, hi]
   omega
 
+omit translation events in
 /-- `Handle_RIP_Relative_Address` at address size 32 turns `am.offset32` into `am.addr32`, given the
 address after the displacement. -/
-theorem handleRIPRelativeAddress_addrMode32_run (am : AddrMode) (s : RamState)
+theorem handleRIPRelativeAddress_addrMode32_run (am : AddrMode) (s : X86.State σ)
     (next : BitVec 64) :
     Handle_RIP_Relative_Address 32 am.isRip (am.offset32 s) next = .ok (am.addr32 s next) := by
   rw [handleRIPRelativeAddress32_run]
@@ -1289,9 +1380,10 @@ theorem handleRIPRelativeAddress_addrMode32_run (am : AddrMode) (s : RamState)
   | sib b i sc d => cases i <;> rfl
   | abs i sc d => cases i <;> rfl
 
+omit translation events in
 /-- `Handle_RIP_Relative_Address` at address size 32 of `am.offset32` plus `d` (BT, BTS, BTR, BTC
 add their bit-string offset before it): the low 32 bits of `am.addr` plus `d`, zero-extended. -/
-theorem handleRIPRelativeAddress_addrMode32_add_run (am : AddrMode) (s : RamState)
+theorem handleRIPRelativeAddress_addrMode32_add_run (am : AddrMode) (s : X86.State σ)
     (next d : BitVec 64) :
     Handle_RIP_Relative_Address 32 am.isRip (am.offset32 s + d) next =
       .ok (((am.addr s next + d).setWidth 32).setWidth 64) := by
@@ -1432,6 +1524,70 @@ theorem directMemoryOffset32_run_seg [Bindings] (s : RamState) (k : Nat) (h : Fe
   spec_run [
     Mem_Fetch => hfetch,
     CPUID_LAM => hlam]
+  rw [← add_ofNat_add]
+  have hv : BitVec.ofNat (Int.toNat 64) moffs.toNat = moffs.setWidth 64 := BitVec.ofNat_toNat _ _
+  rw [hv]
+  rfl
+
+/-- The segment `Direct_Memory_Offset` picks, on any machine: `effSegment ctx` of DS (FS or GS
+after a segment prefix, else the null data segment of DS). -/
+theorem getEffectiveSegment_moffs (ctx : Instruction_Context) (ds : X86.Helpers.Segment)
+    (hmode : ctx.is_mode64 = true) (hseg : ctx.seg_prefix_present = false → ctx.segment = ds) :
+    Get_Effective_Segment ctx ctx.segment = .ok (effSegment ctx ds) := by
+  rw [getEffectiveSegment_run_eff ctx ctx.segment hmode]
+  unfold effSegment
+  cases hs : ctx.seg_prefix_present
+  · rw [hseg hs]
+  · rfl
+
+/-- `directMemoryOffset_run_seg` for any machine: the segment returned is `effSegment ctx` of DS,
+if the processor does not report LAM (`hlam`), which the offset's computation reads. -/
+theorem directMemoryOffset_run_data [Bindings] [MemoryModel σ] (s : X86.State σ) (k : Nat)
+    (h : MemoryModel.FetchReady s) (ctx : Instruction_Context) (hctx : SegMoffsContext ctx s.DS)
+    (hlam : Prelude.ReportsCPUFeature Bindings.processor s CPUID_LAM_Encoding false)
+    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes)
+    (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ)
+    (moffs : BitVec 64) (i : Nat) (hbytes : ∀ j < 8, bytes[i + j]? = some (immByte moffs j))
+    (hlen : i + 8 ≤ bytes.length) (h15 : i + 8 ≤ 15) :
+    (Direct_Memory_Offset 64 ctx (BitVec.add s.RIP (BitVec.ofNat 64 i))).run (afterFetches s k) =
+      (.ok (effSegment ctx s.DS, moffs, BitVec.add s.RIP (BitVec.ofNat 64 (i + 8))),
+        afterFetches s (k + 8)) := by
+  have hfetch := memFetch_run_of_bytesAt_imm64 s k h hcode hlow moffs i hbytes hlen h15
+  have hlam' := cpuidLAM_run_any (afterFetches s (k + 8))
+    (reportsCPUFeature_of_sameControls (SameControls.afterFetches s (k + 8)) hlam)
+  have hges := getEffectiveSegment_moffs ctx s.DS hctx.mode64 hctx.segment
+  unfold Direct_Memory_Offset
+  simp only [hges]
+  spec_run [
+    Mem_Fetch => hfetch,
+    CPUID_LAM => hlam']
+  rw [← add_ofNat_add]
+  have hv : BitVec.ofNat (Int.toNat 64) moffs.toNat = moffs := by
+    rw [BitVec.ofNat_toNat]; exact BitVec.setWidth_eq moffs
+  rw [hv]
+  rfl
+
+/-- `directMemoryOffset32_run_seg` for any machine: the segment returned is `effSegment ctx` of DS,
+if the processor does not report LAM (`hlam`). -/
+theorem directMemoryOffset32_run_data [Bindings] [MemoryModel σ] (s : X86.State σ) (k : Nat)
+    (h : MemoryModel.FetchReady s) (ctx : Instruction_Context) (hctx : SegMoffsContext32 ctx s.DS)
+    (hlam : Prelude.ReportsCPUFeature Bindings.processor s CPUID_LAM_Encoding false)
+    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes)
+    (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ)
+    (moffs : BitVec 32) (i : Nat) (hbytes : ∀ j < 4, bytes[i + j]? = some (immByte moffs j))
+    (hlen : i + 4 ≤ bytes.length) (h15 : i + 4 ≤ 15) :
+    (Direct_Memory_Offset 32 ctx (BitVec.add s.RIP (BitVec.ofNat 64 i))).run (afterFetches s k) =
+      (.ok (effSegment ctx s.DS, moffs.setWidth 64, BitVec.add s.RIP (BitVec.ofNat 64 (i + 4))),
+        afterFetches s (k + 4)) := by
+  have hfetch := memFetch_run_of_bytesAt_imm s k h hcode hlow 32 (by decide) moffs i hbytes hlen h15
+  have hlam' := cpuidLAM_run_any (afterFetches s (k + 4))
+    (reportsCPUFeature_of_sameControls (SameControls.afterFetches s (k + 4)) hlam)
+  have hges := getEffectiveSegment_moffs ctx s.DS hctx.mode64 hctx.segment
+  unfold Direct_Memory_Offset
+  simp only [hges]
+  spec_run [
+    Mem_Fetch => hfetch,
+    CPUID_LAM => hlam']
   rw [← add_ofNat_add]
   have hv : BitVec.ofNat (Int.toNat 64) moffs.toNat = moffs.setWidth 64 := BitVec.ofNat_toNat _ _
   rw [hv]

@@ -7,7 +7,9 @@ open X86 X86.Helpers
 
 attribute [local irreducible] X86.Instructions.Operations.RCR
 
-theorem rcr_r8_cl_form [X86.Machine.Bindings] (s : X86.Machine.RamState) (ip : BitVec 64)
+theorem rcr_r8_cl_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (rm : BitVec 3) (hmode : In64BitMode s)
     (hrm : ctx.rex_prefix_present = true ∨ (gprNumber ctx.rex_b4 ctx.rex_b3 rm).toNat < 4)
     (hlock : ctx.lock_prefix_present = false) :
@@ -29,7 +31,9 @@ theorem rcr_r8_cl_form [X86.Machine.Bindings] (s : X86.Machine.RamState) (ip : B
     Write_GPR8 => writeGPR8_run_of_lowByte _ _ _ (lowByte_of_rex ‹_›) _
       (hmode.of_cs_lma_eq rfl rfl)]
 
-theorem rcr_r8_cl_gpr8_form [X86.Machine.Bindings] (s : X86.Machine.RamState) (ip : BitVec 64)
+theorem rcr_r8_cl_gpr8_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (rm : BitVec 3) (hmode : In64BitMode s)
     (hlock : ctx.lock_prefix_present = false) :
     (X86.Instructions.RCR_GPR8_CL ip ctx rm).run s =

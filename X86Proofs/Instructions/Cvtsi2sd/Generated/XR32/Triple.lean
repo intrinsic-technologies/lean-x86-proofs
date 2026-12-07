@@ -2,12 +2,15 @@ import X86Proofs.Instructions.Cvtsi2sd.Generated.XR32.Step
 import X86Proofs.Instructions.Cvtsi2sd.Generated.XR32.Encode
 import X86Proofs.Program.Effect
 import X86Proofs.Program.Compose
+import X86Proofs.Core.FloatTotal
 
 namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
 
-def cvtsi2sdXmmR32Effect (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (s : RamState) :
+variable {σ : Type} [PhysicalMemory σ]
+
+def cvtsi2sdXmmR32Effect (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (s : X86.State σ) :
     Effect :=
   let a := (Operand.xmm dst : Operand 128).read s
   let b := (Operand.reg src : Operand 32).read s
@@ -15,17 +18,24 @@ def cvtsi2sdXmmR32Effect (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (s : R
     writes := [⟨(Operand.xmm dst : Operand 128), cvtsi2sSpec 32 64 s.MXCSR a b⟩,
       ⟨(Operand.mxcsr : Operand 32), mxOr s.MXCSR (cvtsi2sFlags 32 64 s.MXCSR a b)⟩] }
 
-def cvtsi2sdXmmR32Ok (dst src : BitVec 5) (s : RamState) : Prop :=
+def cvtsi2sdXmmR32Ok (dst src : BitVec 5) (s : X86.State σ) : Prop :=
   cvtsi2sOk 32 64 s.MXCSR ((Operand.xmm dst : Operand 128).read s)
     ((Operand.reg src : Operand 32).read s)
 
 @[simp] theorem cvtsi2sdXmmR32Effect_components (p : BitVec 64) (len : Nat) (dst src : BitVec 5)
-    (s : RamState) :
+    (s : X86.State σ) :
     (cvtsi2sdXmmR32Effect p len dst src s).components = [.xmm dst, .mxcsr, .rip] := rfl
 
-theorem cvtsi2sd_xmm_r32_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
+theorem cvtsi2sdXmmR32Ok_total {dst src : BitVec 5} (s : X86.State σ) :
+    cvtsi2sdXmmR32Ok dst src s := by
+  unfold cvtsi2sdXmmR32Ok
+  apply cvtsi2sOk_total <;> decide
+
+theorem cvtsi2sd_xmm_r32_effect_step [Bindings]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+    [X86.Helpers.Handle_Vectored_Event.Semantics σ] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) :
-    StepEffect
+    StepEffect (σ := σ)
       (FpPre (Sse2Pre p) (cvtsi2sdXmmR32Ok (gprNumber 0 0 (modrmReg modrm))
         (gprNumber 0 0 (modrmRm modrm))))
       (codeRange p ([0xF2, 0x0F, 0x2A, modrm]))
@@ -34,8 +44,8 @@ theorem cvtsi2sd_xmm_r32_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
   intro s h hcode ⟨hpre, hm, hok⟩
   have hp := hpre.rip
   subst hp
-  have hlow : s.RIP.toNat + 4 ≤ 2^32 := by
-    have := hcode.low (by simp) (by simp)
+  have hlow : s.RIP.toNat + 4 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
     simp only [List.length_cons, List.length_nil] at this
     omega
   have hstep := cvtsi2sd_xmm_r32_step s h hpre.sse hpre.sse2 [0xF2]
@@ -66,6 +76,35 @@ theorem cvtsi2sd_xmm_r32_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
     simp only [Operand.read_afterFetches, Operand.read_beforeFetch, afterFetches_MXCSR,
       beforeFetch_MXCSR]
 
+theorem cvtsi2sd_xmm_r32_effect_exact [Bindings]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+    [X86.Helpers.Handle_Vectored_Event.Semantics σ] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    StepExact (σ := σ)
+      (FpPre (Sse2Pre p) (cvtsi2sdXmmR32Ok (gprNumber 0 0 (modrmReg modrm))
+        (gprNumber 0 0 (modrmRm modrm))))
+      (codeRange p ([0xF2, 0x0F, 0x2A, modrm]))
+      (cvtsi2sdXmmR32Effect p 4 (gprNumber 0 0 (modrmReg modrm))
+        (gprNumber 0 0 (modrmRm modrm))) := by
+  intro s h hcode ⟨hpre, hm, hok⟩
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + 4 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  have hstep := cvtsi2sd_xmm_r32_step s h hpre.sse hpre.sse2 [0xF2]
+    (by simpa using scanPrefix_f2) (by simp)
+    rfl rfl rfl
+    rfl rfl rfl
+    rfl
+    modrm hmod hcode.bytesAt hlow hm
+    hok
+  intro t ht
+  rw [hstep] at ht
+  cases ht
+  rfl
+
 theorem cvtsi2sd_xmm_r32_triple_of_bytes [Bindings]
     (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) :
@@ -79,10 +118,12 @@ theorem cvtsi2sd_xmm_r32_triple_of_bytes [Bindings]
     (by rw [cvtsi2sdXmmR32Effect_components]; simp [Component.Covers]) _)
     (cvtsi2sd_xmm_r32_effect_step p modrm hmod)
 
-theorem cvtsi2sd_xmm_r32_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem cvtsi2sd_xmm_r32_rex_effect_step [Bindings]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+    [X86.Helpers.Handle_Vectored_Event.Semantics σ] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
     (hr : RexNoWPrefix rex.toBitVec) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) :
-    StepEffect
+    StepEffect (σ := σ)
       (FpPre (Sse2Pre p) (cvtsi2sdXmmR32Ok (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
         (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))))
       (codeRange p ([0xF2, rex, 0x0F, 0x2A, modrm]))
@@ -91,8 +132,8 @@ theorem cvtsi2sd_xmm_r32_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8
   intro s h hcode ⟨hpre, hm, hok⟩
   have hp := hpre.rip
   subst hp
-  have hlow : s.RIP.toNat + 5 ≤ 2^32 := by
-    have := hcode.low (by simp) (by simp)
+  have hlow : s.RIP.toNat + 5 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
     simp only [List.length_cons, List.length_nil] at this
     omega
   have hc := scanContext_f2_rex s.DS (PrefixSegments.ofState s) hr.rexPrefix
@@ -124,6 +165,37 @@ theorem cvtsi2sd_xmm_r32_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8
     simp only [Operand.read_afterFetches, Operand.read_beforeFetch, afterFetches_MXCSR,
       beforeFetch_MXCSR]
 
+theorem cvtsi2sd_xmm_r32_rex_effect_exact [Bindings]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+    [X86.Helpers.Handle_Vectored_Event.Semantics σ] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hr : RexNoWPrefix rex.toBitVec) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    StepExact (σ := σ)
+      (FpPre (Sse2Pre p) (cvtsi2sdXmmR32Ok (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
+        (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))))
+      (codeRange p ([0xF2, rex, 0x0F, 0x2A, modrm]))
+      (cvtsi2sdXmmR32Effect p 5 (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
+        (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))) := by
+  intro s h hcode ⟨hpre, hm, hok⟩
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + 5 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  have hc := scanContext_f2_rex s.DS (PrefixSegments.ofState s) hr.rexPrefix
+  have hstep := cvtsi2sd_xmm_r32_step s h hpre.sse hpre.sse2 [0xF2, rex]
+    (by simp [scanPrefix_f2, hr.rexPrefix.scanPrefix]) (by simp)
+    (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; exact hr.rex_w s.DS)
+    (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; rfl)
+    (by rw [hc]; rfl)
+    modrm hmod hcode.bytesAt hlow hm
+    (by rw [hc]; exact hok)
+  intro t ht
+  rw [hstep] at ht
+  cases ht
+  rfl
+
 theorem cvtsi2sd_xmm_r32_rex_triple_of_bytes [Bindings]
     (p : BitVec 64) (rex : UInt8)
     (hr : RexNoWPrefix rex.toBitVec) (modrm : UInt8)
@@ -153,7 +225,7 @@ theorem cvtsi2sd_xmm_r32_triple [Bindings] (p : BitVec 64) (dst src : BitVec 4) 
 attribute [x86_compose] cvtsi2sdXmmR32Effect
 
 @[x86_local] theorem cvtsi2sdXmmR32Effect_local {p : BitVec 64} {len : Nat} {dst src : BitVec 5} :
-    Effect.Local (cvtsi2sdXmmR32Effect p len dst src) := by
+    Effect.Local (σ := σ) (cvtsi2sdXmmR32Effect p len dst src) := by
   effect_local [cvtsi2sdXmmR32Effect]
 
 end X86Proofs

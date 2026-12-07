@@ -7,13 +7,17 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
 
-def movapdM128XmmEffect (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
-    RamState → Effect :=
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
+def movapdM128XmmEffect {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (src : BitVec 5)
+    (am : AddrMode) : X86.State τ → Effect :=
   storeEffect p len (fun s => am.addr s (p + BitVec.ofNat 64 len))
     fun s => ((Operand.xmm src : Operand 128).read s)
 
-@[simp] theorem movapdM128XmmEffect_components (p : BitVec 64) (len : Nat) (src : BitVec 5)
-    (am : AddrMode) (s : RamState) : (movapdM128XmmEffect p len src am s).components =
+@[simp] theorem movapdM128XmmEffect_components {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat)
+    (src : BitVec 5) (am : AddrMode) (s : X86.State τ) : (movapdM128XmmEffect p len src am s).components =
       [.mem (am.addr s (p + BitVec.ofNat 64 len)) 16, .rip] := by
   simp [movapdM128XmmEffect]
 
@@ -37,7 +41,6 @@ def movapdM128XmmA32Effect (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : Ad
     (am : AddrMode) (s : RamState) : (movapdM128XmmA32Effect p len src am s).components =
       [.mem (am.addr32 s (p + BitVec.ofNat 64 len)) 16, .rip] := by
   simp [movapdM128XmmA32Effect]
-
 theorem movapd_m128_xmm_effect_step [Bindings] (p : BitVec 64) (reg : BitVec 3) (am : AddrMode)
     (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
     StepEffect
@@ -79,6 +82,62 @@ theorem movapd_m128_xmm_triple_of_bytes [Bindings]
   Triple.of_effect (fun _ hpre => storeEffect_avoids (by simp; omega) _ _ hpre.store)
     (movapd_m128_xmm_effect_step p reg am hv hx hb)
 
+theorem movapd_m128_xmm_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepEffect (σ := σ)
+      (DataSse2AlignedStorePre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))))
+      (codeRange p (0x66 :: 0x0F :: 0x29 :: am.modrm reg :: am.tail))
+      (movapdM128XmmEffect p (4 + am.tail.length)
+        (gprNumber 0 0 reg) am) :=
+  StepEffect.of_store_data (n := 128) (by decide) (by decide) _ _
+    (fun _ h => ⟨h.rip, h.write⟩) fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+      have := am.tail_length_le
+      have := hcode.below (by simp) (by simp; omega)
+      simp only [List.length_cons] at this
+      omega
+    have hstep := movapd_m128_xmm_step_data s h hpre.sse hpre.sse2 [0x66]
+      (by simpa using scanPrefix_66) (by simp)
+      rfl rfl rfl
+      rfl rfl
+      reg am hv (AddrContext.osz _ am hx hb)
+      hcode.bytesAt hlow hpre.align hpre.write
+    dsimp only at hstep
+    have hsrc : gprNumber (scanContext s.DS (PrefixSegments.ofState s) [0x66]).rex_r4
+        (scanContext s.DS (PrefixSegments.ofState s) [0x66]).rex_r3 reg = (gprNumber 0 0 reg) := rfl
+    rw [hsrc] at hstep
+    exact hstep
+
+theorem movapd_m128_xmm_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ)
+      (DataSse2AlignedStorePre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))))
+      (codeRange p (0x66 :: 0x0F :: 0x29 :: am.modrm reg :: am.tail))
+      (movapdM128XmmEffect p (4 + am.tail.length)
+        (gprNumber 0 0 reg) am) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+      have := am.tail_length_le
+      have := hcode.below (by simp) (by simp; omega)
+      simp only [List.length_cons] at this
+      omega
+    have hstep := movapd_m128_xmm_step_data s h hpre.sse hpre.sse2 [0x66]
+      (by simpa using scanPrefix_66) (by simp)
+      rfl rfl rfl
+      rfl rfl
+      reg am hv (AddrContext.osz _ am hx hb)
+      hcode.bytesAt hlow hpre.align hpre.write
+    dsimp only at hstep
+    have hsrc : gprNumber (scanContext s.DS (PrefixSegments.ofState s) [0x66]).rex_r4
+        (scanContext s.DS (PrefixSegments.ofState s) [0x66]).rex_r3 reg = (gprNumber 0 0 reg) := rfl
+    rw [hsrc] at hstep
+    exact hstep
 theorem movapd_m128_xmm_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hr : RexPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
     (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
@@ -123,6 +182,68 @@ theorem movapd_m128_xmm_rex_triple_of_bytes [Bindings]
   Triple.of_effect (fun _ hpre => storeEffect_avoids (by simp; omega) _ _ hpre.store)
     (movapd_m128_xmm_rex_effect_step p rex hr reg am hv hx hb)
 
+theorem movapd_m128_xmm_rex_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8)
+    (hr : RexPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (σ := σ)
+      (DataSse2AlignedStorePre p (fun s => am.addr s (p + BitVec.ofNat 64 (5 + am.tail.length))))
+      (codeRange p (0x66 :: rex :: 0x0F :: 0x29 :: am.modrm reg :: am.tail))
+      (movapdM128XmmEffect p (5 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  StepEffect.of_store_data (n := 128) (by decide) (by decide) _ _
+    (fun _ h => ⟨h.rip, h.write⟩) fun s h hcode hpre => by
+    have hc := scanContext_66_rex s.DS (PrefixSegments.ofState s) hr
+    have hp := hpre.rip
+    subst hp
+    have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
+      have := am.tail_length_le
+      have := hcode.below (by simp) (by simp; omega)
+      simp only [List.length_cons] at this
+      omega
+    have hstep := movapd_m128_xmm_step_data s h hpre.sse hpre.sse2 [0x66, rex]
+      (by simp [scanPrefix_66, hr.scanPrefix]) (by simp)
+      (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; rfl)
+      (by rw [hc]; rfl) (by rw [hc]; rfl)
+      reg am hv (by rw [hc]; exact AddrContext.oszRex _ _ am hx hb)
+      hcode.bytesAt hlow hpre.align hpre.write
+    dsimp only at hstep
+    simp only [hc] at hstep
+    have hsrc : gprNumber (oszRexContext s.DS rex.toBitVec).rex_r4
+        (oszRexContext s.DS rex.toBitVec).rex_r3 reg = (gprNumber 0 (rexR rex.toBitVec) reg) := rfl
+    rw [hsrc] at hstep
+    exact hstep
+
+theorem movapd_m128_xmm_rex_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8)
+    (hr : RexPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ)
+      (DataSse2AlignedStorePre p (fun s => am.addr s (p + BitVec.ofNat 64 (5 + am.tail.length))))
+      (codeRange p (0x66 :: rex :: 0x0F :: 0x29 :: am.modrm reg :: am.tail))
+      (movapdM128XmmEffect p (5 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre => by
+    have hc := scanContext_66_rex s.DS (PrefixSegments.ofState s) hr
+    have hp := hpre.rip
+    subst hp
+    have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
+      have := am.tail_length_le
+      have := hcode.below (by simp) (by simp; omega)
+      simp only [List.length_cons] at this
+      omega
+    have hstep := movapd_m128_xmm_step_data s h hpre.sse hpre.sse2 [0x66, rex]
+      (by simp [scanPrefix_66, hr.scanPrefix]) (by simp)
+      (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; rfl)
+      (by rw [hc]; rfl) (by rw [hc]; rfl)
+      reg am hv (by rw [hc]; exact AddrContext.oszRex _ _ am hx hb)
+      hcode.bytesAt hlow hpre.align hpre.write
+    dsimp only at hstep
+    simp only [hc] at hstep
+    have hsrc : gprNumber (oszRexContext s.DS rex.toBitVec).rex_r4
+        (oszRexContext s.DS rex.toBitVec).rex_r3 reg = (gprNumber 0 (rexR rex.toBitVec) reg) := rfl
+    rw [hsrc] at hstep
+    exact hstep
 theorem movapd_m128_xmm_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (base : BitVec 64) (reg : BitVec 3) (am : AddrMode)
     (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
@@ -170,7 +291,6 @@ theorem movapd_m128_xmm_seg_triple_of_bytes [Bindings]
         (gprNumber 0 0 reg) am)) :=
   Triple.of_effect (fun _ hpre => storeEffect_avoids (by simp; omega) _ _ hpre.1.store)
     (movapd_m128_xmm_seg_effect_step p r base reg am hv hx hb)
-
 theorem movapd_m128_xmm_rex_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (base : BitVec 64) (rex : UInt8)
     (hr : RexPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
@@ -220,7 +340,6 @@ theorem movapd_m128_xmm_rex_seg_triple_of_bytes [Bindings]
         (gprNumber 0 (rexR rex.toBitVec) reg) am)) :=
   Triple.of_effect (fun _ hpre => storeEffect_avoids (by simp; omega) _ _ hpre.1.store)
     (movapd_m128_xmm_rex_seg_effect_step p r base rex hr reg am hv hx hb)
-
 theorem movapd_m128_xmm_a32_effect_step [Bindings] (p : BitVec 64) (reg : BitVec 3) (am : AddrMode)
     (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
     StepEffect
@@ -264,7 +383,6 @@ theorem movapd_m128_xmm_a32_triple_of_bytes [Bindings]
         (gprNumber 0 0 reg) am)) :=
   Triple.of_effect (fun _ hpre => storeEffect_avoids (by simp; omega) _ _ hpre.store)
     (movapd_m128_xmm_a32_effect_step p reg am hv hx hb)
-
 theorem movapd_m128_xmm_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hr : RexPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
     (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
@@ -360,8 +478,8 @@ theorem movapd_m128_xmm_seg_triple [Bindings] (p : BitVec 64) (r : SegReg) (base
 attribute [x86_compose] movapdM128XmmEffect
 
 @[x86_local] theorem movapdM128XmmEffect_local {p : BitVec 64} {len : Nat} {src : BitVec 5}
-    {am : AddrMode} :
-    Effect.Local (movapdM128XmmEffect p len src am) := by
+    {am : AddrMode} {τ : Type} [PhysicalMemory τ] :
+    Effect.Local (σ := τ) (movapdM128XmmEffect p len src am) := by
   effect_local [movapdM128XmmEffect, storeEffect]
 
 attribute [x86_compose] movapdM128XmmSegEffect

@@ -249,7 +249,7 @@ theorem ReadyToStep.of_x87Store [Bindings] {s s' : RamState} {e : Effect} (h : R
     (hh : e.Holds s s') {a : BitVec 64} {n : Nat} {v : BitVec n}
     (hext : s'.external = memStore s.external a v) (hlow : a.toNat + n / 8 ≤ 2^32)
     (htables : PageTableEntriesApart a.toNat (n / 8)) : ReadyToStep s' :=
-  h.of_agreesExcept hh.agrees (hext ▸ IdentityPageTableMemory.memStore h.memory.tables a v hlow
+  h.of_agreesExcept hh.agrees (hext ▸ IdentityPageTableMemory.memStore h.ram.memory.tables a v hlow
     htables)
 
 /-! ### FLDCW, FNSTCW and FNSTSW with a memory operand -/

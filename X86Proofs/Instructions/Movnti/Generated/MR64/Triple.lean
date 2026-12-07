@@ -7,13 +7,17 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
 
-def movntiM64R64Effect (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
-    RamState → Effect :=
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
+def movntiM64R64Effect {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (src : BitVec 5)
+    (am : AddrMode) : X86.State τ → Effect :=
   storeEffect p len (fun s => am.addr s (p + BitVec.ofNat 64 len))
     fun s => movSpec ((Operand.reg src : Operand 64).read s)
 
-@[simp] theorem movntiM64R64Effect_components (p : BitVec 64) (len : Nat) (src : BitVec 5)
-    (am : AddrMode) (s : RamState) : (movntiM64R64Effect p len src am s).components =
+@[simp] theorem movntiM64R64Effect_components {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat)
+    (src : BitVec 5) (am : AddrMode) (s : X86.State τ) : (movntiM64R64Effect p len src am s).components =
       [.mem (am.addr s (p + BitVec.ofNat 64 len)) 8, .rip] := by
   simp [movntiM64R64Effect]
 
@@ -37,7 +41,6 @@ def movntiM64R64A32Effect (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : Add
     (am : AddrMode) (s : RamState) : (movntiM64R64A32Effect p len src am s).components =
       [.mem (am.addr32 s (p + BitVec.ofNat 64 len)) 8, .rip] := by
   simp [movntiM64R64A32Effect]
-
 theorem movnti_m64_r64_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hr : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
     (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
@@ -81,7 +84,6 @@ theorem movnti_m64_r64_rex_triple_of_bytes [Bindings]
         (gprNumber 0 (rexR rex.toBitVec) reg) am)) :=
   Triple.of_effect (fun _ hpre => storeEffect_avoids (by simp; omega) _ _ hpre.store)
     (movnti_m64_r64_rex_effect_step p rex hr reg am hv hx hb)
-
 theorem movnti_m64_r64_rex_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (base : BitVec 64) (rex : UInt8)
     (hr : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
@@ -131,7 +133,6 @@ theorem movnti_m64_r64_rex_seg_triple_of_bytes [Bindings]
         (gprNumber 0 (rexR rex.toBitVec) reg) am)) :=
   Triple.of_effect (fun _ hpre => storeEffect_avoids (by simp; omega) _ _ hpre.1.store)
     (movnti_m64_r64_rex_seg_effect_step p r base rex hr reg am hv hx hb)
-
 theorem movnti_m64_r64_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hr : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
     (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
@@ -217,8 +218,8 @@ theorem movnti_m64_r64_seg_triple [Bindings] (p : BitVec 64) (r : SegReg) (base 
 attribute [x86_compose] movntiM64R64Effect
 
 @[x86_local] theorem movntiM64R64Effect_local {p : BitVec 64} {len : Nat} {src : BitVec 5}
-    {am : AddrMode} :
-    Effect.Local (movntiM64R64Effect p len src am) := by
+    {am : AddrMode} {τ : Type} [PhysicalMemory τ] :
+    Effect.Local (σ := τ) (movntiM64R64Effect p len src am) := by
   effect_local [movntiM64R64Effect, storeEffect]
 
 attribute [x86_compose] movntiM64R64SegEffect

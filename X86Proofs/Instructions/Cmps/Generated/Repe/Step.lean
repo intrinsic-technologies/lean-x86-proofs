@@ -138,7 +138,10 @@ theorem repeCmpsAfter_rip (n len : Nat) (s : RamState) (hmsr : s.«MSRLIST::In_P
 theorem AgreesExcept.repeCmps (n len : Nat) (s : RamState) :
     AgreesExcept [.reg 1, .reg 6, .reg 7, .flags, .rip] (clearRep s)
       (clearRep (repeCmpsAfter n len s)) := by
-  refine ⟨fun c hc hm => ?_, fun x hx => ?_, ?_, fun x hx => ?_⟩
+  have hrest : fixedPart (clearRep (repeCmpsAfter n len s)) = fixedPart (clearRep s) := by
+    rw [repeCmpsAfter, afterStep, fixedPart_clearRep_finishStep, repeCmpsSpec_fixed]
+    simp only [fixedPart, clearRep, afterFetches, beforeFetch, resetStepFields]
+  refine ⟨fun c hc hm => ?_, fun x hx => ?_, hrest, fun x hx => ?_⟩
   · cases c with
     | reg r =>
       have h1' : r ≠ 1 := fun h => hc (by simp [h])
@@ -183,6 +186,8 @@ theorem AgreesExcept.repeCmps (n len : Nat) (s : RamState) :
       rw [repeCmpsAfter, afterStep, clearRep_FP87_Control, finishStep_FP87_Control,
         repeCmpsSpec_fcw]
       rfl
+    | fsBase => exact Component.agrees_fsBase_of_fixedPart hrest
+    | gsBase => exact Component.agrees_gsBase_of_fixedPart hrest
     | fpuPtr =>
       show _ = _
       rw [repeCmpsAfter, afterStep, fpuPtrOf_clearRep, fpuPtrOf_finishStep, repeCmpsSpec_fpuPtr]
@@ -192,15 +197,13 @@ theorem AgreesExcept.repeCmps (n len : Nat) (s : RamState) :
       rw [repeCmpsAfter_rflags]
       split <;> simp only [dfBit_store]
   · simp only [clearRep_external, repeCmpsAfter_external]
-  · rw [repeCmpsAfter, afterStep, fixedPart_clearRep_finishStep, repeCmpsSpec_fixed]
-    simp only [fixedPart, clearRep, afterFetches, beforeFetch, resetStepFields]
   · simpa [clearRep_external, repeCmpsAfter_external] using hx
 
 theorem ReadyMidRep.repeCmps [Bindings] {s : RamState} (h : ReadyMidRep s) (n len : Nat) :
     ReadyMidRep (repeCmpsAfter n len s) := by
   have htab : IdentityPageTableMemory (clearRep (repeCmpsAfter n len s)).external := by
     rw [clearRep_external, repeCmpsAfter_external]
-    exact (ReadyToStep.memory (s := clearRep s) h).tables
+    exact ((ReadyToStep.ram (s := clearRep s) h).memory).tables
   have : ReadyToStep (clearRep (repeCmpsAfter n len s)) :=
     ReadyToStep.of_agreesExcept h.clear (AgreesExcept.repeCmps n len s) htab
   exact this
@@ -335,7 +338,10 @@ theorem repeCmpsSegAfter_rip (base : BitVec 64) (n len : Nat) (s : RamState) (hm
 theorem AgreesExcept.repeCmpsSeg (base : BitVec 64) (n len : Nat) (s : RamState) :
     AgreesExcept [.reg 1, .reg 6, .reg 7, .flags, .rip] (clearRep s)
       (clearRep (repeCmpsSegAfter base n len s)) := by
-  refine ⟨fun c hc hm => ?_, fun x hx => ?_, ?_, fun x hx => ?_⟩
+  have hrest : fixedPart (clearRep (repeCmpsSegAfter base n len s)) = fixedPart (clearRep s) := by
+    rw [repeCmpsSegAfter, afterStep, fixedPart_clearRep_finishStep, repeCmpsSegSpec_fixed]
+    simp only [fixedPart, clearRep, afterFetches, beforeFetch, resetStepFields]
+  refine ⟨fun c hc hm => ?_, fun x hx => ?_, hrest, fun x hx => ?_⟩
   · cases c with
     | reg r =>
       have h1' : r ≠ 1 := fun h => hc (by simp [h])
@@ -380,6 +386,8 @@ theorem AgreesExcept.repeCmpsSeg (base : BitVec 64) (n len : Nat) (s : RamState)
       rw [repeCmpsSegAfter, afterStep, clearRep_FP87_Control, finishStep_FP87_Control,
         repeCmpsSegSpec_fcw]
       rfl
+    | fsBase => exact Component.agrees_fsBase_of_fixedPart hrest
+    | gsBase => exact Component.agrees_gsBase_of_fixedPart hrest
     | fpuPtr =>
       show _ = _
       rw [repeCmpsSegAfter, afterStep, fpuPtrOf_clearRep, fpuPtrOf_finishStep, repeCmpsSegSpec_fpuPtr]
@@ -389,15 +397,13 @@ theorem AgreesExcept.repeCmpsSeg (base : BitVec 64) (n len : Nat) (s : RamState)
       rw [repeCmpsSegAfter_rflags]
       split <;> simp only [dfBit_store]
   · simp only [clearRep_external, repeCmpsSegAfter_external]
-  · rw [repeCmpsSegAfter, afterStep, fixedPart_clearRep_finishStep, repeCmpsSegSpec_fixed]
-    simp only [fixedPart, clearRep, afterFetches, beforeFetch, resetStepFields]
   · simpa [clearRep_external, repeCmpsSegAfter_external] using hx
 
 theorem ReadyMidRep.repeCmpsSeg [Bindings] {s : RamState} (h : ReadyMidRep s) (base : BitVec 64) (n len : Nat) :
     ReadyMidRep (repeCmpsSegAfter base n len s) := by
   have htab : IdentityPageTableMemory (clearRep (repeCmpsSegAfter base n len s)).external := by
     rw [clearRep_external, repeCmpsSegAfter_external]
-    exact (ReadyToStep.memory (s := clearRep s) h).tables
+    exact ((ReadyToStep.ram (s := clearRep s) h).memory).tables
   have : ReadyToStep (clearRep (repeCmpsSegAfter base n len s)) :=
     ReadyToStep.of_agreesExcept h.clear (AgreesExcept.repeCmpsSeg base n len s) htab
   exact this
@@ -446,7 +452,7 @@ theorem repe_cmpsq_step [inst : Bindings]
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [repe_cmpsq_form hcm (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) hlock hseg hm64 hasz
     hcpu.ds hcpu.es hdf hcount (hsrc.of_external_eq rfl) (hdst.of_external_eq rfl)] at hdecode
   have hpreserve : scanPreservesRepeat (0xA7 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -486,7 +492,7 @@ theorem repe_cmpsq_seg_step [inst : Bindings]
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [repe_cmpsq_seg_form hcm (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) hlock hseg hm64 hasz
     hsr hcpu.es hdf hcount (hsrc.of_external_eq rfl) (hdst.of_external_eq rfl)] at hdecode
   have hpreserve : scanPreservesRepeat (0xA7 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -554,7 +560,7 @@ theorem repe_cmpsd_step [inst : Bindings]
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [repe_cmpsd_form hcm (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) hlock hseg hm64 hasz
     hcpu.ds hcpu.es hdf hcount (hsrc.of_external_eq rfl) (hdst.of_external_eq rfl)] at hdecode
   have hpreserve : scanPreservesRepeat (0xA7 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -595,7 +601,7 @@ theorem repe_cmpsd_seg_step [inst : Bindings]
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [repe_cmpsd_seg_form hcm (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) hlock hseg hm64 hasz
     hsr hcpu.es hdf hcount (hsrc.of_external_eq rfl) (hdst.of_external_eq rfl)] at hdecode
   have hpreserve : scanPreservesRepeat (0xA7 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -664,7 +670,7 @@ theorem repe_cmpsw_step [inst : Bindings]
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [repe_cmpsw_form hcm (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) hlock hseg hm64 hasz
     hcpu.ds hcpu.es hdf hcount (hsrc.of_external_eq rfl) (hdst.of_external_eq rfl)] at hdecode
   have hpreserve : scanPreservesRepeat (0xA7 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -705,7 +711,7 @@ theorem repe_cmpsw_seg_step [inst : Bindings]
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [repe_cmpsw_seg_form hcm (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) hlock hseg hm64 hasz
     hsr hcpu.es hdf hcount (hsrc.of_external_eq rfl) (hdst.of_external_eq rfl)] at hdecode
   have hpreserve : scanPreservesRepeat (0xA7 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -772,7 +778,7 @@ theorem repe_cmpsb_step [inst : Bindings]
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [repe_cmpsb_form hcm (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) hlock hseg hm64 hasz
     hcpu.ds hcpu.es hdf hcount (hsrc.of_external_eq rfl) (hdst.of_external_eq rfl)] at hdecode
   have hpreserve : scanPreservesRepeat (0xA6 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -811,7 +817,7 @@ theorem repe_cmpsb_seg_step [inst : Bindings]
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [repe_cmpsb_seg_form hcm (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) hlock hseg hm64 hasz
     hsr hcpu.es hdf hcount (hsrc.of_external_eq rfl) (hdst.of_external_eq rfl)] at hdecode
   have hpreserve : scanPreservesRepeat (0xA6 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -878,7 +884,7 @@ theorem repe_cmpsq_a32_step [inst : Bindings]
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [repe_cmpsq_a32_form hcm (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) hlock hseg hm64 hasz
     hcpu.ds hcpu.es hdf hcount (hsrc.of_external_eq rfl) (hdst.of_external_eq rfl) hsl hdl hcl] at hdecode
   have hpreserve : scanPreservesRepeat (0xA7 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -947,7 +953,7 @@ theorem repe_cmpsd_a32_step [inst : Bindings]
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [repe_cmpsd_a32_form hcm (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) hlock hseg hm64 hasz
     hcpu.ds hcpu.es hdf hcount (hsrc.of_external_eq rfl) (hdst.of_external_eq rfl) hsl hdl hcl] at hdecode
   have hpreserve : scanPreservesRepeat (0xA7 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -1017,7 +1023,7 @@ theorem repe_cmpsw_a32_step [inst : Bindings]
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [repe_cmpsw_a32_form hcm (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) hlock hseg hm64 hasz
     hcpu.ds hcpu.es hdf hcount (hsrc.of_external_eq rfl) (hdst.of_external_eq rfl) hsl hdl hcl] at hdecode
   have hpreserve : scanPreservesRepeat (0xA7 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -1085,7 +1091,7 @@ theorem repe_cmpsb_a32_step [inst : Bindings]
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [repe_cmpsb_a32_form hcm (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) hlock hseg hm64 hasz
     hcpu.ds hcpu.es hdf hcount (hsrc.of_external_eq rfl) (hdst.of_external_eq rfl) hsl hdl hcl] at hdecode
   have hpreserve : scanPreservesRepeat (0xA6 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by

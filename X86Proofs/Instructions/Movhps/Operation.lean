@@ -23,7 +23,7 @@ open X86
 theorem movhp_load_operation (w : Int) (dst : BitVec 128) (src : BitVec 64) :
     X86.Instructions.Operations.MOVHP_fromMem w dst src = .ok (movhpLoadSpec dst src) := by
   unfold X86.Instructions.Operations.MOVHP_fromMem
-  simp only [x86_runtime, sliceInclusive_eq, pure_bind]
+  simp only [x86_runtime, sliceInclusive_eq]
   exact congrArg Except.ok (ofNat_shiftLeft_add_eq_append_any _ _)
 
 theorem movhp_store_operation (w : Int) (src : BitVec 128) :

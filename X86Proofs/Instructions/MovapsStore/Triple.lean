@@ -27,6 +27,12 @@ The `_seg` triples (an FS/GS override `r : SegReg`, first) have the effect `mova
 (the store at `base + am.addr s (p + len)`) and the precondition `SseAlignedStorePre` at that
 address plus `r.Ready base` (the segment ready, with base `base`).
 
+On any machine with a data model (`[MemoryModel σ] [DataModel σ]`), `movaps_m128_xmm_effect_step_data`
+and `movaps_m128_xmm_rex_effect_step_data` give the step with its effect under
+`DataSseAlignedStorePre p (storeAddrAt p am len)` (RIP = `p`, SSE enabled, the 16 bytes writable in
+place, the address a multiple of 16), and `movaps_m128_xmm_effect_exact_data`,
+`movaps_m128_xmm_rex_effect_exact_data` the memory after it (the register stored there).
+
 Examples at the end: `0F 29` without a prefix, storing XMM0 or XMM1 to `[rsp + disp8]`,
 `[rsp + disp32]` or `[rsp + rcx + disp8]`, and one REX encoding.
 -/
@@ -37,14 +43,92 @@ open X86 X86.Machine X86.UserProcess
 
 /-- The effect of `movaps [am], src` at `p` for an encoding of `len` bytes: the 16 bytes at the
 operand's address set to the XMM register `src`. -/
-def movapsM128XmmEffect (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
-    RamState → Effect :=
+def movapsM128XmmEffect {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (src : BitVec 5)
+    (am : AddrMode) : X86.State τ → Effect :=
   storeEffect p len (storeAddrAt p am len) fun s => (Operand.xmm src : Operand 128).read s
 
-@[simp] theorem movapsM128XmmEffect_components (p : BitVec 64) (len : Nat) (src : BitVec 5)
-    (am : AddrMode) (s : RamState) : (movapsM128XmmEffect p len src am s).components =
+@[simp] theorem movapsM128XmmEffect_components {τ : Type} [PhysicalMemory τ] (p : BitVec 64)
+    (len : Nat) (src : BitVec 5) (am : AddrMode) (s : X86.State τ) :
+    (movapsM128XmmEffect p len src am s).components =
       [.mem (storeAddrAt p am len s) 16, .rip] := by
   simp [movapsM128XmmEffect]
+
+section Generic
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
+/-- The step of `movaps [am], xmm` (`0F 29 /r`, no prefix) at `p` with its effect on any machine
+with a data model: from a ready state with the instruction in memory, RIP = `p`, SSE enabled, and
+the 16 bytes at the operand's address aligned to 16 and writable in place
+(`DataSseAlignedStorePre`), one `step` reaches a ready state with the effect
+`movapsM128XmmEffect`: the bytes read back the register, every other register and storage cell
+is unchanged. -/
+theorem movaps_m128_xmm_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepEffect (σ := σ) (DataSseAlignedStorePre p (storeAddrAt p am (3 + am.tail.length)))
+      (codeRange p (0x0F :: 0x29 :: am.modrm reg :: am.tail))
+      (movapsM128XmmEffect p (3 + am.tail.length) (gprNumber 0 0 reg) am) :=
+  StepEffect.of_store_data (n := 128) (by decide) (by decide) _ _ (fun _ h => ⟨h.rip, h.write⟩)
+    fun s h hcode hpre => by
+      obtain ⟨hp, hsse, hw, halign⟩ := hpre
+      subst hp
+      have := am.tail_length_le
+      exact movaps_m128_xmm_step_data s h hsse reg am hv hx hb hcode.bytesAt
+        (by have := hcode.below (by simp) (by simp; omega); simp only [List.length_cons] at this
+            omega) halign hw
+
+/-- The step of `movaps [am], xmm` writes memory exactly as `movapsM128XmmEffect` says: the memory
+after it is the start state's with the register stored at the address. -/
+theorem movaps_m128_xmm_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ) (DataSseAlignedStorePre p (storeAddrAt p am (3 + am.tail.length)))
+      (codeRange p (0x0F :: 0x29 :: am.modrm reg :: am.tail))
+      (movapsM128XmmEffect p (3 + am.tail.length) (gprNumber 0 0 reg) am) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre => by
+    obtain ⟨hp, hsse, hw, halign⟩ := hpre
+    subst hp
+    have := am.tail_length_le
+    exact movaps_m128_xmm_step_data s h hsse reg am hv hx hb hcode.bytesAt
+      (by have := hcode.below (by simp) (by simp; omega); simp only [List.length_cons] at this
+          omega) halign hw
+
+/-- The step of `movaps [am], xmm` after a REX prefix (`rex 0F 29 /r`) with its effect on any
+machine with a data model: `movaps_m128_xmm_effect_step_data` for the 16 registers and any
+addressing shape (REX.X and REX.B as `am` needs). -/
+theorem movaps_m128_xmm_rex_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8) (hrex : RexPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (σ := σ) (DataSseAlignedStorePre p (storeAddrAt p am (4 + am.tail.length)))
+      (codeRange p (rex :: 0x0F :: 0x29 :: am.modrm reg :: am.tail))
+      (movapsM128XmmEffect p (4 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  StepEffect.of_store_data (n := 128) (by decide) (by decide) _ _ (fun _ h => ⟨h.rip, h.write⟩)
+    fun s h hcode hpre => by
+      obtain ⟨hp, hsse, hw, halign⟩ := hpre
+      subst hp
+      have := am.tail_length_le
+      exact movaps_m128_xmm_rex_step_data s h hsse rex hrex reg am hv hx hb hcode.bytesAt
+        (by have := hcode.below (by simp) (by simp; omega); simp only [List.length_cons] at this
+            omega) halign hw
+
+/-- The step of `movaps [am], xmm` after a REX prefix writes memory exactly as
+`movapsM128XmmEffect` says. -/
+theorem movaps_m128_xmm_rex_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8) (hrex : RexPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataSseAlignedStorePre p (storeAddrAt p am (4 + am.tail.length)))
+      (codeRange p (rex :: 0x0F :: 0x29 :: am.modrm reg :: am.tail))
+      (movapsM128XmmEffect p (4 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre => by
+    obtain ⟨hp, hsse, hw, halign⟩ := hpre
+    subst hp
+    have := am.tail_length_le
+    exact movaps_m128_xmm_rex_step_data s h hsse rex hrex reg am hv hx hb hcode.bytesAt
+      (by have := hcode.below (by simp) (by simp; omega); simp only [List.length_cons] at this
+          omega) halign hw
+
+end Generic
 
 /-- The step behind `movaps_m128_xmm_triple_of_bytes`: from a ready state with the instruction in
 memory and the precondition, one `step` reaches a ready state with the effect `movapsM128XmmEffect`.
@@ -283,9 +367,10 @@ example [Bindings] (p : BitVec 64) :
   movaps_m128_xmm_triple_of_bytes p 1 (.sib 4 (some 1) 0 (.d8 0x20)) ⟨by decide, by decide⟩ rfl rfl
 attribute [x86_compose] movapsM128XmmEffect
 
-@[x86_local] theorem movapsM128XmmEffect_local {p : BitVec 64} {len : Nat} {src : BitVec 5}
+@[x86_local] theorem movapsM128XmmEffect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {len : Nat} {src : BitVec 5}
     {am : AddrMode} :
-    Effect.Local (movapsM128XmmEffect p len src am) := by
+    Effect.Local (σ := τ) (movapsM128XmmEffect p len src am) := by
   effect_local [movapsM128XmmEffect, storeEffect]
 
 attribute [x86_compose] movapsM128XmmSegEffect

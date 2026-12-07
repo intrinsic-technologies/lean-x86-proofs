@@ -11,6 +11,11 @@ selected bit before the write, ZF unchanged, OF, SF, AF and PF undefined).
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- Result and flags of `btc x, y`: `x` with the selected bit complemented, and BT's flags. -/
 def btcSpec {n : Nat} (u : Nat → Bool) (f : StatusFlags) (x y : BitVec n) :
     BitVec n × StatusFlags :=

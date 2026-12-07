@@ -61,7 +61,7 @@ theorem fp87Log2Ten_run {σ : Type} (s : X86.State σ) :
       (.ok (x87Const 1 (fcwRC s.FP87_Control)), s) := by
   unfold FP87.Log2_Ten FP87.Get_Rounding_Mode
   spec_run_until [X86.FP87_Control.RC => fp87ControlRC_run _]
-  simp only [Int.reduceToNat, fcwRC]
+  simp only [bitSlice_get_bitVec, Int.reduceToNat, fcwRC]
   rcases bv2_cases (s.FP87_Control.extractLsb' 10 2) with h | h | h | h <;> simp only [h] <;> rfl
 
 theorem fp87Log2e_run {σ : Type} (s : X86.State σ) :
@@ -69,7 +69,7 @@ theorem fp87Log2e_run {σ : Type} (s : X86.State σ) :
       (.ok (x87Const 2 (fcwRC s.FP87_Control)), s) := by
   unfold FP87.Log2_e FP87.Get_Rounding_Mode
   spec_run_until [X86.FP87_Control.RC => fp87ControlRC_run _]
-  simp only [Int.reduceToNat, fcwRC]
+  simp only [bitSlice_get_bitVec, Int.reduceToNat, fcwRC]
   rcases bv2_cases (s.FP87_Control.extractLsb' 10 2) with h | h | h | h <;> simp only [h] <;> rfl
 
 theorem fp87Pi_run {σ : Type} (s : X86.State σ) :
@@ -77,7 +77,7 @@ theorem fp87Pi_run {σ : Type} (s : X86.State σ) :
       (.ok (x87Const 3 (fcwRC s.FP87_Control)), s) := by
   unfold FP87.Pi FP87.Get_Rounding_Mode
   spec_run_until [X86.FP87_Control.RC => fp87ControlRC_run _]
-  simp only [Int.reduceToNat, fcwRC]
+  simp only [bitSlice_get_bitVec, Int.reduceToNat, fcwRC]
   rcases bv2_cases (s.FP87_Control.extractLsb' 10 2) with h | h | h | h <;> simp only [h] <;> rfl
 
 theorem fp87Log10Two_run {σ : Type} (s : X86.State σ) :
@@ -85,7 +85,7 @@ theorem fp87Log10Two_run {σ : Type} (s : X86.State σ) :
       (.ok (x87Const 4 (fcwRC s.FP87_Control)), s) := by
   unfold FP87.Log10_Two FP87.Get_Rounding_Mode
   spec_run_until [X86.FP87_Control.RC => fp87ControlRC_run _]
-  simp only [Int.reduceToNat, fcwRC]
+  simp only [bitSlice_get_bitVec, Int.reduceToNat, fcwRC]
   rcases bv2_cases (s.FP87_Control.extractLsb' 10 2) with h | h | h | h <;> simp only [h] <;> rfl
 
 theorem fp87NaturalLogTwo_run {σ : Type} (s : X86.State σ) :
@@ -93,7 +93,7 @@ theorem fp87NaturalLogTwo_run {σ : Type} (s : X86.State σ) :
       (.ok (x87Const 5 (fcwRC s.FP87_Control)), s) := by
   unfold FP87.Natural_Log_Two FP87.Get_Rounding_Mode
   spec_run_until [X86.FP87_Control.RC => fp87ControlRC_run _]
-  simp only [Int.reduceToNat, fcwRC]
+  simp only [bitSlice_get_bitVec, Int.reduceToNat, fcwRC]
   rcases bv2_cases (s.FP87_Control.extractLsb' 10 2) with h | h | h | h <;> simp only [h] <;> rfl
 
 theorem fldConstant_operation {σ : Type} (s : X86.State σ) (v : BitVec 80)

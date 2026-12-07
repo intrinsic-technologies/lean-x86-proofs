@@ -25,7 +25,7 @@ theorem sldt_r_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instructio
     rw [← hcontext]
     unfold X86.Instructions.SLDT_GPRv
     simp only [writeResult, Operand.write_reg64]
-    spec_run [Current_Mode => currentMode_run _ hcr0 hlma, MonadState.get => get_run _]
+    spec_run [Current_Mode => currentMode_run _ hcr0.toProtectedModePaging hlma, MonadState.get => get_run _]
     simp only [hb, Bool.false_eq_true, ↓reduceIte]
     rw [specM_bind_run _ _ (cr4UMIP_run s), specM_bind_run _ _ (get_run s)]
     simp only [hu, HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
@@ -37,7 +37,7 @@ theorem sldt_r_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instructio
     rw [← hcontext]
     unfold X86.Instructions.SLDT_GPRv
     simp only [writeResult, Operand.write_reg32]
-    spec_run [Current_Mode => currentMode_run _ hcr0 hlma, MonadState.get => get_run _]
+    spec_run [Current_Mode => currentMode_run _ hcr0.toProtectedModePaging hlma, MonadState.get => get_run _]
     simp only [hb, Bool.false_eq_true, ↓reduceIte]
     rw [specM_bind_run _ _ (cr4UMIP_run s), specM_bind_run _ _ (get_run s)]
     simp only [hu, HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
@@ -49,7 +49,7 @@ theorem sldt_r_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instructio
     rw [← hcontext]
     unfold X86.Instructions.SLDT_GPRv
     simp only [writeResult, Operand.write_reg16]
-    spec_run [Current_Mode => currentMode_run _ hcr0 hlma, MonadState.get => get_run _]
+    spec_run [Current_Mode => currentMode_run _ hcr0.toProtectedModePaging hlma, MonadState.get => get_run _]
     simp only [hb, Bool.false_eq_true, ↓reduceIte]
     rw [specM_bind_run _ _ (cr4UMIP_run s), specM_bind_run _ _ (get_run s)]
     simp only [hu, HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and, Bool.false_eq_true, ↓reduceIte]

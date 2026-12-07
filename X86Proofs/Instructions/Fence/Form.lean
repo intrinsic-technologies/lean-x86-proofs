@@ -16,11 +16,12 @@ namespace X86Proofs
 open X86 X86.Helpers X86.Machine
 
 /-- `s` with `Next_IP := ip` and the fence event `msg` on lean-x86's trace of memory events. -/
-def fenceState (s : RamState) (ip : BitVec 64) (msg : String) : RamState :=
+def fenceState {σ : Type} (s : X86.State σ) (ip : BitVec 64) (msg : String) : X86.State σ :=
   { withNextIP s ip with traceEventsRev := ("isa.memory", msg) :: s.traceEventsRev }
 
 /-- Layer 2 for `LFENCE`: without LOCK, `66` and REP it records a load fence and sets `Next_IP`. -/
-theorem lfence_form (s : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
+theorem lfence_form {σ : Type} [Bindings] (s : X86.State σ) (ip : BitVec 64)
+    (ctx : Instruction_Context)
     (hlock : ctx.lock_prefix_present = false) (hosz : ctx.osz_prefix_present = false)
     (hrep : ctx.rep_prefix = 0) :
     (X86.Instructions.LFENCE ip ctx).run s = (.ok (), fenceState s ip "lfence") := by
@@ -28,7 +29,8 @@ theorem lfence_form (s : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
   rfl
 
 /-- Layer 2 for `MFENCE`: without LOCK, `66` and REP it records a fence and sets `Next_IP`. -/
-theorem mfence_form (s : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
+theorem mfence_form {σ : Type} [Bindings] (s : X86.State σ) (ip : BitVec 64)
+    (ctx : Instruction_Context)
     (hlock : ctx.lock_prefix_present = false) (hosz : ctx.osz_prefix_present = false)
     (hrep : ctx.rep_prefix = 0) :
     (X86.Instructions.MFENCE ip ctx).run s = (.ok (), fenceState s ip "mfence") := by
@@ -37,7 +39,8 @@ theorem mfence_form (s : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
 
 /-- Layer 2 for `SFENCE`: without LOCK, `66` and REP it records a store fence and sets
 `Next_IP`. -/
-theorem sfence_form (s : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
+theorem sfence_form {σ : Type} [Bindings] (s : X86.State σ) (ip : BitVec 64)
+    (ctx : Instruction_Context)
     (hlock : ctx.lock_prefix_present = false) (hosz : ctx.osz_prefix_present = false)
     (hrep : ctx.rep_prefix = 0) :
     (X86.Instructions.SFENCE ip ctx).run s = (.ok (), fenceState s ip "sfence") := by

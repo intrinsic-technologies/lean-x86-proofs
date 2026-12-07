@@ -22,8 +22,8 @@ so `e₂` cannot be evaluated "at the state after `e₁`". It is evaluated at a 
 instead: `(e₁ s).after s b` is `s` with `e₁`'s writes applied (`applyWrites`, DF among them) and
 its flags set, the undefined ones to `b`. Any real state after `e₁` agrees with it on everything
 an instruction effect reads (`Obs`: the general-purpose registers, the bytes of memory, the vector
-registers, the non-status bits of RFLAGS, MXCSR, the x87 state but its condition codes, and the
-code segment), so `e₂` gives the same RIP and writes there,
+registers, the non-status bits of RFLAGS, MXCSR, the x87 state but its condition codes, the code
+segment and the bases of FS and GS), so `e₂` gives the same RIP and writes there,
 provided `e₂` reads only those (`Effect.Local`; every instruction effect of the library does, see its `_local`
 lemma at the end of the instruction's `Triple.lean`, proved with `effect_local`).
 
@@ -91,6 +91,8 @@ precondition does not state; it is left as a goal about the start state.
 
 The carry-over lemmas also serve by hand (`SegLoadPre.of_holds`, `X87Pre.of_holds`, …), and
 `x86_of_holds h ho` proves a new one (`Carry.run` with the lemma's own hypotheses).
+`X86ProofsExamples/{StackFrame,AddCarry,SseXor,ScalarAdd,RepMovsbXor,StackProtector}.lean`
+chain without side goals.
 -/
 
 namespace X86Proofs
@@ -144,7 +146,8 @@ theorem StatusFlagsOutcome.allows_iff (fe : StatusFlagsOutcome) (f : StatusFlags
 
 /-- What effect `e` from `s` leaves in flag `i`: `some v` if it is `v`, `none` if undefined. A flag
 `e` leaves alone is its value in `s`. -/
-@[x86_compose] def Effect.flag (e : Effect) (s : RamState) (i : StatusFlag) : Option Bool :=
+@[x86_compose] def Effect.flag {σ : Type} (e : Effect) (s : X86.State σ) (i : StatusFlag) :
+    Option Bool :=
   match e.flags with
   | none => some ((StatusFlags.ofRFLAGS s.RFLAGS).get i)
   | some fe => fe.get i
@@ -170,7 +173,8 @@ theorem Effect.flags_not_mem {e : Effect} (h : e.flags = none) : Component.flags
   · simp [h] at hs
   · cases h
 
-theorem Effect.Holds.flag {e : Effect} {s s' : RamState} (h : e.Holds s s') (i : StatusFlag) :
+theorem Effect.Holds.flag {σ : Type} [PhysicalMemory σ] [MemoryLayout σ] {e : Effect}
+    {s s' : X86.State σ} (h : e.Holds s s') (i : StatusFlag) :
     FlagAllows (e.flag s i) ((StatusFlags.ofRFLAGS s'.RFLAGS).get i) := by
   unfold Effect.flag
   cases hf : e.flags with
@@ -184,7 +188,7 @@ theorem Effect.Holds.flag {e : Effect} {s s' : RamState} (h : e.Holds s s') (i :
 
 /-! ### Writes -/
 
-theorem Write.allHold_iff {s' : RamState} :
+theorem Write.allHold_iff {σ : Type} [PhysicalMemory σ] {s' : X86.State σ} :
     ∀ {ws : List Write}, Write.AllHold s' ws ↔ ∀ w ∈ ws, w.dst.read s' = w.val
   | [] => by simp [Write.AllHold]
   | [w] => by simp [Write.AllHold]
@@ -246,20 +250,6 @@ theorem Write.mk_eq_mk {n : Nat} {a b : Operand n} {v w : BitVec n} :
   · intro h; cases h; exact ⟨rfl, rfl⟩
   · rintro ⟨rfl, rfl⟩; rfl
 
-/-- `t` with write `w` applied. -/
-def Write.apply (t : RamState) (w : Write) : RamState := w.dst.write t w.val
-
-/-- `t` with the writes applied in order. -/
-def applyWrites (t : RamState) (ws : List Write) : RamState := ws.foldl Write.apply t
-
-@[x86_compose] theorem applyWrites_nil (t : RamState) : applyWrites t [] = t := id rfl
-
-@[x86_compose] theorem applyWrites_cons (t : RamState) (w : Write) (ws : List Write) :
-    applyWrites t (w :: ws) = applyWrites (w.apply t) ws := id rfl
-
-@[x86_compose] theorem Write.apply_mk {n : Nat} (t : RamState) (op : Operand n) (v : BitVec n) :
-    Write.apply t ⟨op, v⟩ = op.write t v := id rfl
-
 /-- A write changes no bit of RFLAGS besides DF (only `Operand.df` writes RFLAGS at all). -/
 theorem Operand.write_RFLAGS {n : Nat} (t : RamState) (op : Operand n) (v : BitVec n) :
     clearDirectionFlag (clearStatusFlags (op.write t v).RFLAGS) =
@@ -299,6 +289,23 @@ theorem applyWrites_obs {α : Type} (o : RamState → α) (v : α) :
 
 /-- No write changes the code segment register. -/
 theorem applyWrites_CS (t : RamState) (ws : List Write) : (applyWrites t ws).CS = t.CS := by
+  induction ws generalizing t with
+  | nil => rfl
+  | cons w ws ih =>
+    rw [applyWrites_cons, ih]
+    rcases w with @⟨n, dst, v⟩
+    cases dst <;> rfl
+
+/-- Writes keep FS and GS (no operand is a segment register). -/
+theorem applyWrites_FS (t : RamState) (ws : List Write) : (applyWrites t ws).FS = t.FS := by
+  induction ws generalizing t with
+  | nil => rfl
+  | cons w ws ih =>
+    rw [applyWrites_cons, ih]
+    rcases w with @⟨n, dst, v⟩
+    cases dst <;> rfl
+
+theorem applyWrites_GS (t : RamState) (ws : List Write) : (applyWrites t ws).GS = t.GS := by
   induction ws generalizing t with
   | nil => rfl
   | cons w ws ih =>
@@ -424,10 +431,11 @@ theorem Write.cc_applyWrites_holds {i : Nat} (ws : List Write) (hs : ∃ w ∈ w
 every byte of memory (as `memByte` reads it), the vector registers, the bits of RFLAGS other
 than the six status flags (DF among them), MXCSR, the x87 state (the physical registers, the
 status word without its condition codes, the tag and control words and the last-instruction
-pointers) and the code segment register (whose selector the x87 instructions record). Not the x87
+pointers), the code segment register (whose selector the x87 instructions record) and the bases of
+FS and GS (an operand with a segment override is at the base plus its address). Not the x87
 condition codes C0–C3: most x87 instructions leave them undefined, so, like the status flags,
 they are not part of what composition tracks (`Operand.Visible`). -/
-structure Obs (t t' : RamState) : Prop where
+structure Obs {σ : Type} [PhysicalMemory σ] (t t' : X86.State σ) : Prop where
   gpr : t.GPR = t'.GPR
   mem : ∀ x, memByte t.external x = memByte t'.external x
   zmm : t.ZMM = t'.ZMM
@@ -439,26 +447,33 @@ structure Obs (t t' : RamState) : Prop where
   fcw : t.FP87_Control = t'.FP87_Control
   fpuPtr : fpuPtrOf t = fpuPtrOf t'
   cs : t.CS = t'.CS
+  fsBase : segBase t.FS = segBase t'.FS
+  gsBase : segBase t.GS = segBase t'.GS
 
-theorem Obs.refl (t : RamState) : Obs t t :=
-  ⟨rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+section ObsGeneric
 
-theorem Obs.symm {t t' : RamState} (h : Obs t t') : Obs t' t :=
+variable {σ : Type} [PhysicalMemory σ]
+
+theorem Obs.refl (t : X86.State σ) : Obs t t :=
+  ⟨rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem Obs.symm {t t' : X86.State σ} (h : Obs t t') : Obs t' t :=
   ⟨h.gpr.symm, fun x => (h.mem x).symm, h.zmm.symm, h.rflags.symm, h.mxcsr.symm, h.fpr.symm,
-    h.fsw.symm, h.ftw.symm, h.fcw.symm, h.fpuPtr.symm, h.cs.symm⟩
+    h.fsw.symm, h.ftw.symm, h.fcw.symm, h.fpuPtr.symm, h.cs.symm, h.fsBase.symm, h.gsBase.symm⟩
 
-theorem Obs.trans {t t' t'' : RamState} (h : Obs t t') (h' : Obs t' t'') : Obs t t'' :=
+theorem Obs.trans {t t' t'' : X86.State σ} (h : Obs t t') (h' : Obs t' t'') : Obs t t'' :=
   ⟨h.gpr.trans h'.gpr, fun x => (h.mem x).trans (h'.mem x), h.zmm.trans h'.zmm,
     h.rflags.trans h'.rflags, h.mxcsr.trans h'.mxcsr, h.fpr.trans h'.fpr, h.fsw.trans h'.fsw,
-    h.ftw.trans h'.ftw, h.fcw.trans h'.fcw, h.fpuPtr.trans h'.fpuPtr, h.cs.trans h'.cs⟩
+    h.ftw.trans h'.ftw, h.fcw.trans h'.fcw, h.fpuPtr.trans h'.fpuPtr, h.cs.trans h'.cs,
+    h.fsBase.trans h'.fsBase, h.gsBase.trans h'.gsBase⟩
 
 /-- Observationally equal states have the same direction flag. -/
-theorem Obs.dfBit {t t' : RamState} (h : Obs t t') : dfBit t.RFLAGS = dfBit t'.RFLAGS := by
+theorem Obs.dfBit {t t' : X86.State σ} (h : Obs t t') : dfBit t.RFLAGS = dfBit t'.RFLAGS := by
   have := congrArg X86Proofs.dfBit h.rflags
   simpa only [dfBit_clearStatusFlags] using this
 
 /-- Observationally equal states read the same operands (all but the x87 condition codes). -/
-theorem Obs.read {t t' : RamState} (h : Obs t t') {n : Nat} (op : Operand n) (hv : op.Visible) :
+theorem Obs.read {t t' : X86.State σ} (h : Obs t t') {n : Nat} (op : Operand n) (hv : op.Visible) :
     op.read t = op.read t' := by
   cases op with
   | reg r => simp [Operand.read, h.gpr]
@@ -477,7 +492,7 @@ theorem Obs.read {t t' : RamState} (h : Obs t t') {n : Nat} (op : Operand n) (hv
 
 section ObsRead
 
-variable {t t' : RamState} (h : Obs t t') {n : Nat}
+variable {t t' : X86.State σ} (h : Obs t t') {n : Nat}
 include h
 
 /-! `Obs.read` for each kind of operand an effect reads, without the visibility side condition
@@ -517,16 +532,26 @@ theorem Obs.read_byteReg (r : BitVec 3) : (Operand.byteReg r).read t = (Operand.
 
 end ObsRead
 
+/-- Observationally equal states have the same base in the segment register a prefix selects (an
+operand with a segment override is at that base plus its address). -/
+theorem Obs.segBase_read {t t' : X86.State σ} (h : Obs t t') (r : SegReg) :
+    segBase (r.read t) = segBase (r.read t') := by
+  cases r
+  · exact h.fsBase
+  · exact h.gsBase
+
 /-- Observationally equal states give the same operand addresses. -/
-theorem AddrMode.addr_obs {t t' : RamState} (h : Obs t t') (am : AddrMode) (nxt : BitVec 64) :
+theorem AddrMode.addr_obs {t t' : X86.State σ} (h : Obs t t') (am : AddrMode) (nxt : BitVec 64) :
     am.addr t nxt = am.addr t' nxt := by
   unfold AddrMode.addr
   split <;> simp [reg64, h.gpr]
 
 /-- Observationally equal states give the same operand addresses at address size 32. -/
-theorem AddrMode.addr32_obs {t t' : RamState} (h : Obs t t') (am : AddrMode) (nxt : BitVec 64) :
+theorem AddrMode.addr32_obs {t t' : X86.State σ} (h : Obs t t') (am : AddrMode) (nxt : BitVec 64) :
     am.addr32 t nxt = am.addr32 t' nxt := by
   simp only [AddrMode.addr32, AddrMode.addr_obs h]
+
+end ObsGeneric
 
 private theorem memByte_insert (m : Ram) (a x : BitVec 64) (b : UInt8) :
     memByte (m.insert a b) x = if a = x then b else memByte m x := by
@@ -711,7 +736,7 @@ theorem Effect.Holds.obs {ε : Effect} {t u u' : RamState} (h : ε.Holds u u') (
     (hf : ∀ w ∈ ε.writes, w.Full) : Obs (applyWrites t ε.writes) u' := by
   have hw := Write.allHold_iff.mp h.writes
   have hrest := h.agrees.rest
-  refine ⟨?_, fun x => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, fun x => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- registers
     apply vector32_ext
     intro r
@@ -1072,6 +1097,9 @@ theorem Effect.Holds.obs {ε : Effect} {t u u' : RamState} (h : ε.Holds u u') (
   · -- the code segment: no write changes it
     have hcs : u'.CS = u.CS := congrArg (fun t => t.CS) hrest
     rw [applyWrites_CS, ho.cs, hcs]
+  · -- the bases of FS and GS: no write changes them
+    rw [applyWrites_FS, ho.fsBase, h.agrees.fsBase]
+  · rw [applyWrites_GS, ho.gsBase, h.agrees.gsBase]
 
 /-! ### The canonical state after an effect -/
 
@@ -1124,7 +1152,7 @@ in; SSE effects read the field). -/
 theorem Effect.after_obs (e : Effect) (s : RamState) (b : Bool) :
     Obs (e.after s b) (applyWrites s e.writes) :=
   ⟨rfl, fun _ => rfl, rfl, by simp only [Effect.after, clearStatusFlags_store], rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl⟩
+    rfl, rfl, rfl, rfl, rfl⟩
 
 /-- A real state after `e` agrees with the canonical one. -/
 theorem Effect.Holds.obsAfter {e : Effect} {s s' : RamState} (h : e.Holds s s')
@@ -1144,13 +1172,17 @@ theorem Effect.after_obs_of {e e' : Effect} {t t' : RamState} (h : Obs t t')
 the same writes and the same choice of touching the flags, and each output flag agrees whenever
 the old value of that same flag does. All writes have supported sizes (`Write.Full`).
 -/
-structure Effect.Local (e : RamState → Effect) : Prop where
+structure Effect.Local {σ : Type} [PhysicalMemory σ] (e : X86.State σ → Effect) : Prop where
   rip : ∀ t t', Obs t t' → (e t).rip = (e t').rip
   writes : ∀ t t', Obs t t' → (e t).writes = (e t').writes
   flagsSome : ∀ t t', Obs t t' → (e t).flags.isSome = (e t').flags.isSome
   flag : ∀ t t', Obs t t' → ∀ i, (StatusFlags.ofRFLAGS t.RFLAGS).get i = (StatusFlags.ofRFLAGS t'.RFLAGS).get i →
     (e t).flag t i = (e t').flag t' i
   full : ∀ t, ∀ w ∈ (e t).writes, w.Full
+
+section LocalGeneric
+
+variable {σ : Type} [PhysicalMemory σ]
 
 theorem Effect.components_eq {e e' : Effect} (hw : e.writes = e'.writes)
     (hf : e.flags.isSome = e'.flags.isSome) : e.components = e'.components := by
@@ -1159,7 +1191,7 @@ theorem Effect.components_eq {e e' : Effect} (hw : e.writes = e'.writes)
   cases h : e.flags <;> cases h' : e'.flags <;> simp_all
 
 /-- A local effect avoids code at a state if it does at an observationally equal one. -/
-theorem Effect.Local.avoids {e : RamState → Effect} (hl : Effect.Local e) {t t' : RamState}
+theorem Effect.Local.avoids {e : X86.State σ → Effect} (hl : Effect.Local e) {t t' : X86.State σ}
     (ho : Obs t t') {code : CodeMap} (h : (e t).Avoids code) : (e t').Avoids code := by
   unfold Effect.Avoids at *
   rw [← Effect.components_eq (hl.writes t t' ho) (hl.flagsSome t t' ho)]
@@ -1167,7 +1199,7 @@ theorem Effect.Local.avoids {e : RamState → Effect} (hl : Effect.Local e) {t t
 
 /-- A family of effects `e a`, each local, taken at a parameter `f s` read from the state (e.g. a
 shift count in CL) that is the same at observationally equal states, is local. -/
-theorem Effect.Local.of_param {α : Type} {e : α → RamState → Effect} {f : RamState → α}
+theorem Effect.Local.of_param {α : Type} {e : α → X86.State σ → Effect} {f : X86.State σ → α}
     (hf : ∀ t t', Obs t t' → f t = f t') (hl : ∀ a, Effect.Local (e a)) :
     Effect.Local (fun s => e (f s) s) := by
   refine ⟨fun t t' h => ?_, fun t t' h => ?_, fun t t' h => ?_, fun t t' h i hi => ?_,
@@ -1184,12 +1216,14 @@ theorem Effect.Local.of_param {α : Type} {e : α → RamState → Effect} {f : 
 
 /-- An effect that leaves the flags and is the same at observationally equal states is local if its
 writes are full (a `rep` string instruction's whole loop). -/
-theorem Effect.Local.of_congr {e : RamState → Effect}
+theorem Effect.Local.of_congr {e : X86.State σ → Effect}
     (h : ∀ t t', Obs t t' → e t = e t') (hflags : ∀ t, (e t).flags = none)
     (hfull : ∀ t, ∀ w ∈ (e t).writes, w.Full) : Effect.Local e :=
   ⟨fun t t' ho => by rw [h t t' ho], fun t t' ho => by rw [h t t' ho],
     fun t t' ho => by rw [h t t' ho], fun t t' ho i hi => by simp only [Effect.flag, hflags, hi],
     hfull⟩
+
+end LocalGeneric
 
 /-! ### Composition -/
 
@@ -1608,9 +1642,9 @@ theorem SegReg.Ready.of_holds {r : SegReg} {base : BitVec 64} (h : e.Holds s s')
     (hr : r.Ready base s) : r.Ready base s' := by
   have hseg : r.read s' = r.read s := by
     cases r
-    · have := congrArg (fun t : RamState => t.FS) h.agrees.rest
+    · have := congrArg (fun t : X86.State Unit => t.FS) h.agrees.rest
       exact this
-    · have := congrArg (fun t : RamState => t.GS) h.agrees.rest
+    · have := congrArg (fun t : X86.State Unit => t.GS) h.agrees.rest
       exact this
   exact ⟨hseg ▸ hr.seg, hseg ▸ hr.base⟩
 
@@ -3081,21 +3115,21 @@ macro_rules
       fun t => ?_⟩
     · simp [$ls,*, h.read_reg, h.read_mem, h.read_xmm, h.read_regHigh, h.read_mxcsr, h.read_df,
       h.read_fpr, h.read_mmx, h.read_fsw, h.read_ftw, h.read_fcw, h.read_fpuPtr, h.read_gpr8,
-      h.read_byteReg, h.gpr, h.mxcsr, h.dfBit, h.rflags, h.cs, AddrMode.addr_obs h,
-      AddrMode.addr32_obs h]
+      h.read_byteReg, h.gpr, h.mxcsr, h.dfBit, h.rflags, h.cs, h.segBase_read,
+      AddrMode.addr_obs h, AddrMode.addr32_obs h]
     · simp [$ls,*, h.read_reg, h.read_mem, h.read_xmm, h.read_regHigh, h.read_mxcsr, h.read_df,
       h.read_fpr, h.read_mmx, h.read_fsw, h.read_ftw, h.read_fcw, h.read_fpuPtr, h.read_gpr8,
-      h.read_byteReg, h.gpr, h.mxcsr, h.dfBit, h.rflags, h.cs, AddrMode.addr_obs h,
-      AddrMode.addr32_obs h]
+      h.read_byteReg, h.gpr, h.mxcsr, h.dfBit, h.rflags, h.cs, h.segBase_read,
+      AddrMode.addr_obs h, AddrMode.addr32_obs h]
     · simp [$ls,*, h.read_reg, h.read_mem, h.read_xmm, h.read_regHigh, h.read_mxcsr, h.read_df,
       h.read_fpr, h.read_mmx, h.read_fsw, h.read_ftw, h.read_fcw, h.read_fpuPtr, h.read_gpr8,
-      h.read_byteReg, h.gpr, h.mxcsr, h.dfBit, h.rflags, h.cs, AddrMode.addr_obs h,
-      AddrMode.addr32_obs h]
+      h.read_byteReg, h.gpr, h.mxcsr, h.dfBit, h.rflags, h.cs, h.segBase_read,
+      AddrMode.addr_obs h, AddrMode.addr32_obs h]
     · cases i <;> simp_all [$ls,*, Effect.flag, StatusFlagsOutcome.get, StatusFlags.get, StatusFlagsOutcome.ofStatusFlags,
         h.read_reg, h.read_mem, h.read_xmm, h.read_regHigh, h.read_mxcsr, h.read_df,
       h.read_fpr, h.read_mmx, h.read_fsw, h.read_ftw, h.read_fcw, h.read_fpuPtr, h.read_gpr8,
-      h.read_byteReg, h.gpr, h.mxcsr, h.dfBit, h.rflags, h.cs, AddrMode.addr_obs h,
-          AddrMode.addr32_obs h] <;>
+      h.read_byteReg, h.gpr, h.mxcsr, h.dfBit, h.rflags, h.cs, h.segBase_read,
+          AddrMode.addr_obs h, AddrMode.addr32_obs h] <;>
         split <;> simp_all
     · simp [$ls,*, Write.Full, Operand.Full]))
 

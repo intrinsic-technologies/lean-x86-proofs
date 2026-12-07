@@ -29,8 +29,8 @@ def maxsFlags (e : Nat) (mx : BitVec 32) (a : BitVec 128) (b : BitVec e) : BitVe
 def maxsOk (e : Nat) (mx : BitVec 32) (a : BitVec 128) (b : BitVec e) : Prop :=
   FpMinMaxOk e true mx (a.extractLsb' 0 e) b
 
-theorem maxs_operation [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
-    (s : X86.Machine.RamState) (a : BitVec 128) (b : BitVec e) (hm : MxcsrPre s)
+theorem maxs_operation {σ : Type} [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
+    (s : X86.State σ) (a : BitVec 128) (b : BitVec e) (hm : MxcsrPre s)
     (hok : maxsOk e s.MXCSR a b) :
     (X86.Instructions.Operations.MAXSf e 128 a b).run s =
       (.ok (maxsSpec e s.MXCSR a b),

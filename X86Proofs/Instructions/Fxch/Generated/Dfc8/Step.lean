@@ -39,7 +39,7 @@ theorem fxch_dfc8_step [Bindings] (s : RamState) (h : ReadyToStep s)
   have hdecode := decodeLegacy0_run_of_fxch_dfc8 s h _ pre.length modrm hmod hreg hcode
     hlow' (getElem?_pre_op _ _ _ _) (getElem?_pre_modrm _ _ _ _) (by omega) _ hrex2
   let t := afterFetches (beforeFetch s) (pre.length + 3)
-  have hmode : In64BitMode t := in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   rw [fxch_dfc8_form t _ _ _ _ _ _ hlock hcr0 hes hm
     (reportsCPUFeature_of_sameControls (s := s) (t := t)
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ hfdp) hmode h0 hsrc] at hdecode

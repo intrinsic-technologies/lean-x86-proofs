@@ -6,11 +6,13 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem decodeLegacy1_run_of_54_66_register [Bindings] (s : RamState) (h : ReadyToStep s)
+theorem decodeLegacy1_run_of_54_66_register {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+    (s : X86.State σ) (h : ReadyToStep s)
     (hfeat : Prelude.ReportsCPUFeature Bindings.processor s CPUID_SSE2_Encoding true)
     (bytes : List UInt8) (j : Nat) (modrm : UInt8)
     (hmod : modrmMod modrm = 3)
-    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32)
+    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ)
     (hop : bytes[j]? = some 0x54) (hm : bytes[j + 1]? = some modrm) (hj : j + 1 < 15)
     (ctx : Instruction_Context) (hrex2 : ctx.rex2_prefix_present = false)
     (hosz : ctx.osz_prefix_present = true) :

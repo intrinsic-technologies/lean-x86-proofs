@@ -28,14 +28,14 @@ theorem sldt_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     cases ctx
     simp_all
   rw [← hcontext]
-  have hwrite := logicalMemWrite_run_seg _ (ht.withNextIP next) seg addr lin hseg 16 (by decide)
+  have hwrite := logicalMemWrite_run_seg (σ := Ram) _ (ht.withNextIP next) seg addr lin hseg 16 (by decide)
     (sldtSpec 16 t.LDTR.selector) hw.low hw.mem
   unfold X86.Instructions.SLDT_MEMw
   refine (specM_bind_run _ _ hea).trans ?_
   spec_bind_rfl
   dsimp only
   simp only [hrip]
-  spec_run [Current_Mode => currentMode_run _ hcr0 hlma, MonadState.get => get_run _]
+  spec_run [Current_Mode => currentMode_run _ hcr0.toProtectedModePaging hlma, MonadState.get => get_run _]
   simp only [hb, Bool.false_eq_true, ↓reduceIte]
   rw [specM_bind_run _ _ (cr4UMIP_run t), specM_bind_run _ _ (get_run t)]
   simp only [hu, HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and, Bool.false_eq_true, ↓reduceIte]

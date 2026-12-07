@@ -31,7 +31,7 @@ theorem fnclex_effect_step [Bindings] (p : BitVec 64) :
     hcode.bytesAt hlow
   have hag := AgreesExcept.afterStep_x87Ctl s 2 (BitVec.add s.RIP (BitVec.ofNat 64 2))
     4 (fun t => fnclexStatus t.FP87_Status t.oracle)
-  refine ⟨_, hstep, h.of_agreesExcept hag h.memory.tables,
+  refine ⟨_, hstep, h.of_agreesExcept hag h.ram.memory.tables,
     ⟨afterStep_x87Ctl_rip h _ _ _ _, ?_, trivial, hag⟩⟩
   simp only [fnclexEffect, Write.AllHold, Operand.read_fsw, Operand.read_fcc,
     fswRest_and_3800]

@@ -24,7 +24,7 @@ theorem mov_m16_sreg_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 6
     cases ctx
     simp_all
   rw [← hcontext]
-  have hwrite := logicalMemWrite_run_seg _ (ht.withNextIP next) seg addr lin hseg 16 (by decide)
+  have hwrite := logicalMemWrite_run_seg (σ := Ram) _ (ht.withNextIP next) seg addr lin hseg 16 (by decide)
     (movsregSpec 16 (segSelector t reg)) hw.low hw.mem
   unfold X86.Instructions.MOV_MEMw_SEG
   simp only [Bool.false_eq_true, ↓reduceIte]

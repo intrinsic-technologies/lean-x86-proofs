@@ -4,7 +4,12 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem push_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem push_m_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (rm : BitVec 3) (hmode64 : ctx.is_mode64 = true)
     (hosz : ctx.osz_prefix_present = false) (haddr : ctx.address_size = asz)
@@ -13,16 +18,16 @@ theorem push_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s = (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (h : DataReady t) (hss : t.SS = userStackSegment) (hread : MemReadable t lin 8)
-    (hw : MemWritable t (pushAddr t) 8) :
+    (h : DataModel.DataReady t) (hss : t.SS.is_stack = some true) (hread : DataReadable t lin 8)
+    (hw : DataWritable t (pushAddr t) 8) :
     (X86.Instructions.PUSH_MEMv ip ctx mod rm).run s =
       (.ok (), pushState (withNextIP (dataAccess t "load") next)
         ((Operand.mem lin : Operand 64).read t)) := by
   have hread' := logicalMemRead_run_seg t h seg addr lin hseg 64 (by decide) .Memory_Read
     (.inl rfl) hread.low hread.mem
-  have hpush := push_operation (withNextIP (dataAccess t "load") next)
-    (h.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl
-      h.tables) hss ((Operand.mem lin : Operand 64).read t) (hw.of_external_eq rfl)
+  have hpush := push_operation_data (withNextIP (dataAccess t "load") next)
+    (DataModel.dataReady_of_fixedPart h rfl rfl) hss ((Operand.mem lin : Operand 64).read t)
+    (hw.of_external_eq rfl)
   have hw1 : ∀ w : BitVec 1, w = 0 ∨ w = 1 := by decide
   have hcontext : ({ ctx with
       is_mode64 := true, osz_prefix_present := false, address_size := asz,

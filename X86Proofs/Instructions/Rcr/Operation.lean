@@ -22,6 +22,11 @@ an effect stating it reads each old flag only for that flag.
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- Result and flags of rotating `x` right through the carry `cf` by the masked count `c`. `old` are
 the flags before, `of` is the unspecified OF bit for `c ≥ 2`. -/
 def rcrSpec {n : Nat} (old : StatusFlags) (of cf : Bool) (c : Nat) (x : BitVec n) :
@@ -72,16 +77,17 @@ theorem rcr_operation {σ : Type} (s : X86.State σ) (n : Nat)
   all_goals
     unfold X86.Instructions.Operations.RCR
     first
-      | (iterate 7 spec_bind_rfl
+      | (iterate 3 spec_bind_rfl
          refine (specM_bind_run _ _
            (specM_forIn_run _ _ (fun _ acc => rcrStep acc) _ _ ?_)).trans ?_)
-      | (iterate 6 spec_bind_rfl
+      | (iterate 2 spec_bind_rfl
          refine (specM_bind_run _ _
            (specM_forIn_run _ _ (fun _ acc => rcrStep acc) _ _ ?_)).trans ?_)
     · intro _ _ _
       rfl
-    simp only [Int.cast_ofNat_Int, Int.reduceToNat, Int.reduceSub, Int.reduceAdd,
-      unsigned_extractLsb', Nat.reducePow]
+    simp only [Int.cast_ofNat_Int, Int.reduceBEq, Bool.false_eq_true, ↓reduceIte,
+      sliceInclusive_eq, bitSlice_get_bitVec, concatBits_eq, Int.reduceToNat, Int.reduceSub,
+      Int.reduceAdd, unsigned_extractLsb', Nat.reducePow]
     first | rw [hc32 (by decide)] | rw [hc64 rfl]
     rw [rcr_fold _ _ (by omega), ofNat_concat_eq_cons, cf_ofRFLAGS]
     first
@@ -98,8 +104,7 @@ theorem rcr_operation {σ : Type} (s : X86.State σ) (n : Nat)
         rw [setFlags_eq_of_store]
         · rfl
         · rflags_ext
-      · iterate 7 spec_bind_rfl
-        spec_bind_with rflagsCF_run _
+      · spec_bind_with rflagsCF_run _
         repeat spec_bind_rfl
         simp only [Nat.one_ne_zero, ↓reduceIte, or_true, oracleSkip_zero]
         rw [setFlags_eq_of_store]

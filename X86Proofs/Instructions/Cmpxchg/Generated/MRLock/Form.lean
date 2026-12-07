@@ -6,7 +6,12 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem cmpxchg_lock_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem cmpxchg_lock_m_r_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (n : Nat) (hn : n = 64 ∨ n = 32) (hsize : ctx.operand_size = n)
     (haddr : ctx.address_size = asz)
@@ -15,9 +20,10 @@ theorem cmpxchg_lock_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitV
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + n / 8 ≤ 2^32)
-    (hmem : ∀ i, i < n / 8 → (t.external[lin + BitVec.ofNat 64 i]?).isSome)
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + n / 8 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write t.external lin (n / 8))
+    (hmem : DataModel.Accessible .Memory_Write t.external lin (n / 8))
     (hlk : LockReady t lin (n / 8)) :
     (X86.Instructions.CMPXCHG_LOCK_MEMv_GPRv ip ctx mod reg rm).run s =
       let src : Operand n := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
@@ -35,17 +41,17 @@ theorem cmpxchg_lock_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitV
       cases ctx
       simp_all
     rw [← hcontext]
-    have hread := logicalMemRead_run_seg_lock t ht seg addr lin hseg 64 (by decide) hlow
-      hmem hlk
-    have hwrite (f : StatusFlags) (v : BitVec 64) := logicalMemWrite_run_seg_lock
+    have hread := logicalMemRead_run_seg_lock_data t ht seg addr lin hseg 64 (by decide) hlow
+      hrmw hlk
+    have hwrite (f : StatusFlags) (v : BitVec 64) := logicalMemWrite_run_seg_lock_data
       (writeFlagsOutputs (dataAccess t "load") f 0 next)
-      ((ht.dataAccess "load").of_sameControls
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+      (DataModel.dataReady_of_fixedPart ht (fixedPart_writeFlagsOutputs_load t _ _ _) rfl)
       seg addr lin hseg 64 (by decide) v hlow hmem
     have hwrite' (g : Vector (BitVec 64) 32) (f : StatusFlags) (v : BitVec 64) :=
-      logicalMemWrite_run_seg_lock (setFlags { dataAccess t "load" with Next_IP := next, GPR := g } f)
-      ((ht.dataAccess "load").of_sameControls
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+      logicalMemWrite_run_seg_lock_data (setFlags { dataAccess t "load" with Next_IP := next, GPR := g } f)
+      (DataModel.dataReady_of_fixedPart ht (by
+        simp only [fixedPart, setFlags, dataAccess, beforeFetch, resetStepFields,
+          clearStatusFlags_store]) rfl)
       seg addr lin hseg 64 (by decide) v hlow hmem
     unfold X86.Instructions.CMPXCHG_LOCK_MEMv_GPRv
     by_cases hc : (Operand.reg 0 : Operand 64).read t = (Operand.mem lin : Operand 64).read t
@@ -53,8 +59,6 @@ theorem cmpxchg_lock_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitV
       simp only [Operand.read_reg64] at hc
       simp only [writeRmwOutputs, writeFlagsOutputs, Operand.read_reg64, oracleSkip_zero]
       refine (specM_bind_run _ _ hea).trans ?_
-      spec_bind_rfl
-      spec_bind_rfl
       spec_bind_with (readGPR64_run _ _ hmode)
       refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
       spec_run [
@@ -68,8 +72,6 @@ theorem cmpxchg_lock_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitV
       simp only [writeRmwRegOutputs, writeRmwOutputs, writeFlagsOutputs, Operand.read_reg64,
         oracleSkip_zero]
       refine (specM_bind_run _ _ hea).trans ?_
-      spec_bind_rfl
-      spec_bind_rfl
       spec_bind_with (readGPR64_run _ _ hmode)
       refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
       spec_run [
@@ -82,17 +84,17 @@ theorem cmpxchg_lock_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitV
       cases ctx
       simp_all
     rw [← hcontext]
-    have hread := logicalMemRead_run_seg_lock t ht seg addr lin hseg 32 (by decide) hlow
-      hmem hlk
-    have hwrite (f : StatusFlags) (v : BitVec 32) := logicalMemWrite_run_seg_lock
+    have hread := logicalMemRead_run_seg_lock_data t ht seg addr lin hseg 32 (by decide) hlow
+      hrmw hlk
+    have hwrite (f : StatusFlags) (v : BitVec 32) := logicalMemWrite_run_seg_lock_data
       (writeFlagsOutputs (dataAccess t "load") f 0 next)
-      ((ht.dataAccess "load").of_sameControls
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+      (DataModel.dataReady_of_fixedPart ht (fixedPart_writeFlagsOutputs_load t _ _ _) rfl)
       seg addr lin hseg 32 (by decide) v hlow hmem
     have hwrite' (g : Vector (BitVec 64) 32) (f : StatusFlags) (v : BitVec 32) :=
-      logicalMemWrite_run_seg_lock (setFlags { dataAccess t "load" with Next_IP := next, GPR := g } f)
-      ((ht.dataAccess "load").of_sameControls
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+      logicalMemWrite_run_seg_lock_data (setFlags { dataAccess t "load" with Next_IP := next, GPR := g } f)
+      (DataModel.dataReady_of_fixedPart ht (by
+        simp only [fixedPart, setFlags, dataAccess, beforeFetch, resetStepFields,
+          clearStatusFlags_store]) rfl)
       seg addr lin hseg 32 (by decide) v hlow hmem
     unfold X86.Instructions.CMPXCHG_LOCK_MEMv_GPRv
     by_cases hc : (Operand.reg 0 : Operand 32).read t = (Operand.mem lin : Operand 32).read t
@@ -100,8 +102,6 @@ theorem cmpxchg_lock_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitV
       simp only [Operand.read_reg32] at hc
       simp only [writeRmwOutputs, writeFlagsOutputs, Operand.read_reg32, oracleSkip_zero]
       refine (specM_bind_run _ _ hea).trans ?_
-      spec_bind_rfl
-      spec_bind_rfl
       spec_bind_with (readGPR32_run _ _ hmode)
       refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
       spec_run [
@@ -115,8 +115,6 @@ theorem cmpxchg_lock_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitV
       simp only [writeRmwRegOutputs, writeRmwOutputs, writeFlagsOutputs, Operand.read_reg32,
         Operand.write_reg32, oracleSkip_zero]
       refine (specM_bind_run _ _ hea).trans ?_
-      spec_bind_rfl
-      spec_bind_rfl
       spec_bind_with (readGPR32_run _ _ hmode)
       refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
       spec_run [
@@ -126,7 +124,8 @@ theorem cmpxchg_lock_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitV
             (by rfl) (by exact hc),
         Logical_Mem_Write => hwrite' _ _ _]
 
-theorem cmpxchg_lock_m16_r16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem cmpxchg_lock_m16_r16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (hsize : ctx.operand_size = 16)
     (haddr : ctx.address_size = asz)
@@ -135,9 +134,10 @@ theorem cmpxchg_lock_m16_r16_form [Bindings] {asz : Int} (s t : RamState) (ip : 
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + 2 ≤ 2^32)
-    (hmem : ∀ i, i < 2 → (t.external[lin + BitVec.ofNat 64 i]?).isSome)
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + 2 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write t.external lin (2))
+    (hmem : DataModel.Accessible .Memory_Write t.external lin (2))
     (hlk : LockReady t lin (2)) :
     (X86.Instructions.CMPXCHG_LOCK_MEMv_GPRv ip ctx mod reg rm).run s =
       let src : Operand 16 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
@@ -154,17 +154,17 @@ theorem cmpxchg_lock_m16_r16_form [Bindings] {asz : Int} (s t : RamState) (ip : 
     cases ctx
     simp_all
   rw [← hcontext]
-  have hread := logicalMemRead_run_seg_lock t ht seg addr lin hseg 16 (by decide) hlow
-    hmem hlk
-  have hwrite (f : StatusFlags) (v : BitVec 16) := logicalMemWrite_run_seg_lock
+  have hread := logicalMemRead_run_seg_lock_data t ht seg addr lin hseg 16 (by decide) hlow
+    hrmw hlk
+  have hwrite (f : StatusFlags) (v : BitVec 16) := logicalMemWrite_run_seg_lock_data
     (writeFlagsOutputs (dataAccess t "load") f 0 next)
-    ((ht.dataAccess "load").of_sameControls
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+    (DataModel.dataReady_of_fixedPart ht (fixedPart_writeFlagsOutputs_load t _ _ _) rfl)
     seg addr lin hseg 16 (by decide) v hlow hmem
   have hwrite' (g : Vector (BitVec 64) 32) (f : StatusFlags) (v : BitVec 16) :=
-    logicalMemWrite_run_seg_lock (setFlags { dataAccess t "load" with Next_IP := next, GPR := g } f)
-    ((ht.dataAccess "load").of_sameControls
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+    logicalMemWrite_run_seg_lock_data (setFlags { dataAccess t "load" with Next_IP := next, GPR := g } f)
+    (DataModel.dataReady_of_fixedPart ht (by
+      simp only [fixedPart, setFlags, dataAccess, beforeFetch, resetStepFields,
+        clearStatusFlags_store]) rfl)
     seg addr lin hseg 16 (by decide) v hlow hmem
   unfold X86.Instructions.CMPXCHG_LOCK_MEMv_GPRv
   by_cases hc : (Operand.reg 0 : Operand 16).read t = (Operand.mem lin : Operand 16).read t
@@ -172,8 +172,6 @@ theorem cmpxchg_lock_m16_r16_form [Bindings] {asz : Int} (s t : RamState) (ip : 
     simp only [Operand.read_reg16] at hc
     simp only [writeRmwOutputs, writeFlagsOutputs, Operand.read_reg16, oracleSkip_zero]
     refine (specM_bind_run _ _ hea).trans ?_
-    spec_bind_rfl
-    spec_bind_rfl
     spec_bind_with (readGPR16_run _ _ hmode)
     refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
     spec_run [
@@ -187,8 +185,6 @@ theorem cmpxchg_lock_m16_r16_form [Bindings] {asz : Int} (s t : RamState) (ip : 
     simp only [writeRmwRegOutputs, writeRmwOutputs, writeFlagsOutputs, Operand.read_reg16,
       Operand.write_reg16, oracleSkip_zero]
     refine (specM_bind_run _ _ hea).trans ?_
-    spec_bind_rfl
-    spec_bind_rfl
     spec_bind_with (readGPR16_run _ _ hmode)
     refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
     spec_run [

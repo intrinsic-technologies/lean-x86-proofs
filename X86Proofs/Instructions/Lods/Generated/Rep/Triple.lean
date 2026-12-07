@@ -155,7 +155,7 @@ theorem rep_lodsq_steps [inst : Bindings] (hstride : Prelude.UnitStringStride in
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -368,7 +368,7 @@ theorem rep_lodsq_seg_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 4 s) :=
       (AgreesExcept.repZero 4 s).of_clearRep hrep (repZeroAfter_repeat 4 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -563,7 +563,7 @@ theorem rep_lodsd_steps [inst : Bindings] (hstride : Prelude.UnitStringStride in
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 2 s) :=
       (AgreesExcept.repZero 2 s).of_clearRep hrep (repZeroAfter_repeat 2 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -772,7 +772,7 @@ theorem rep_lodsd_seg_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -963,7 +963,7 @@ theorem rep_lodsw_steps [inst : Bindings] (hstride : Prelude.UnitStringStride in
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -1172,7 +1172,7 @@ theorem rep_lodsw_seg_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 4 s) :=
       (AgreesExcept.repZero 4 s).of_clearRep hrep (repZeroAfter_repeat 4 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -1358,7 +1358,7 @@ theorem rep_lodsb_steps [inst : Bindings] (hstride : Prelude.UnitStringStride in
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 2 s) :=
       (AgreesExcept.repZero 2 s).of_clearRep hrep (repZeroAfter_repeat 2 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -1563,7 +1563,7 @@ theorem rep_lodsb_seg_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -1753,7 +1753,7 @@ theorem rep_lodsq_a32_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 4 s) :=
       (AgreesExcept.repZero 4 s).of_clearRep hrep (repZeroAfter_repeat 4 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -1948,7 +1948,7 @@ theorem rep_lodsd_a32_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -2140,7 +2140,7 @@ theorem rep_lodsw_a32_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 4 s) :=
       (AgreesExcept.repZero 4 s).of_clearRep hrep (repZeroAfter_repeat 4 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -2327,7 +2327,7 @@ theorem rep_lodsb_a32_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl

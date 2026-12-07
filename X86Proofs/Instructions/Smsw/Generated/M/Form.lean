@@ -25,7 +25,7 @@ theorem smsw_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     cases ctx
     simp_all
   rw [← hcontext]
-  have hwrite := logicalMemWrite_run_seg _ (ht.withNextIP next) seg addr lin hseg 16 (by decide)
+  have hwrite := logicalMemWrite_run_seg (σ := Ram) _ (ht.withNextIP next) seg addr lin hseg 16 (by decide)
     (smswSpec 16 t.CR0) hw.low hw.mem
   unfold X86.Instructions.SMSW_MEMw
   refine (specM_bind_run _ _ hea).trans ?_
@@ -33,7 +33,7 @@ theorem smsw_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
   dsimp only
   simp only [hrip]
   spec_run [MonadState.get => get_run _]
-  simp only [Int.reduceToNat, hu, HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and,
+  simp only [bitSlice_get_bitVec, Int.reduceToNat, hu, HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and,
     Bool.false_eq_true, ↓reduceIte]
   spec_run [X86.Instructions.Operations.SMSW => smsw_operation _ 16 (by decide) (by exact hsys.vmx),
     Logical_Mem_Write => hwrite]

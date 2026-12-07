@@ -12,6 +12,8 @@ import X86Proofs.Core.Operand
 import X86Proofs.Core.ReadOnly
 import X86Proofs.Core.Shift
 import X86Proofs.Core.Bits
+import X86Proofs.Core.BvKernel.Circuit
+import X86Proofs.Core.BvKernel.Tactic
 import X86Proofs.Core.Lanes
 import X86Proofs.Core.Float
 import X86Proofs.Core.Fpu
@@ -22,6 +24,7 @@ import X86Proofs.Core.X87Mem
 import X86Proofs.Step.ReadyToStepCore
 import X86Proofs.Step.Debug
 import X86Proofs.Step.Wrapper
+import X86Proofs.Step.Exception
 import X86Proofs.Step.Paging
 import X86Proofs.Step.LogicalToLinear
 import X86Proofs.Step.Fetch
@@ -136,6 +139,8 @@ import X86Proofs.Step.Selector
 import X86Proofs.Step.Umip
 import X86Proofs.Step.Decode.Legacy1Opcode00
 import X86Proofs.Step.Decode.Legacy1Opcode01
+import X86Proofs.Step.Decode.Legacy1Opcode05
+import X86Proofs.Step.Decode.Legacy0OpcodeF4
 import X86Proofs.Step.Decode.Legacy1Opcode40
 import X86Proofs.Step.Decode.Legacy1Opcode50
 import X86Proofs.Step.Decode.Legacy1Opcode6E
@@ -270,6 +275,7 @@ import X86Proofs.Program.Agrees
 import X86Proofs.Program.Triple
 import X86Proofs.Program.Effect
 import X86Proofs.Program.Execution
+import X86Proofs.Program.CallingConvention
 import X86Proofs.Program.ReadWrite.Registers
 import X86Proofs.Program.ReadWrite.WriteResult
 import X86Proofs.Program.ReadWrite.Load
@@ -277,6 +283,8 @@ import X86Proofs.Program.ReadWrite.LoadFlags
 import X86Proofs.Program.ReadWrite.WritePair
 import X86Proofs.Program.ReadWrite.Store
 import X86Proofs.Program.ReadWrite.Bytes
+import X86Proofs.Program.ReadWrite.LE
+import X86Proofs.Program.ReadWrite.BE
 import X86Proofs.Program.ReadWrite.WriteFrame
 import X86Proofs.Program.ReadWrite.Rmw
 import X86Proofs.Program.ReadWrite.BitString
@@ -285,6 +293,7 @@ import X86Proofs.Program.ReadWrite.Rflags
 import X86Proofs.Program.ReadWrite.Enter
 import X86Proofs.Program.ReadWrite.PopMem
 import X86Proofs.Program.ReadWrite.Sse
+import X86Proofs.Program.ReadWrite.Aligned
 import X86Proofs.Program.ReadWrite.MaskStore
 import X86Proofs.Program.ReadWrite.Float
 import X86Proofs.Program.ReadWrite.Mmx
@@ -293,6 +302,7 @@ import X86Proofs.Program.ReadWrite.X87Mem
 import X86Proofs.Program.ReadWrite.String
 import X86Proofs.Program.ReadWrite.RepString
 import X86Proofs.Program.Entry
+import X86Proofs.Program.ImageSections
 import X86Proofs.Program.ComposeAttr
 import X86Proofs.Program.Compose
 -- Per instruction
@@ -425,6 +435,9 @@ import X86Proofs.Instructions.Movs.RepForm
 import X86Proofs.Instructions.Movs.RepStep
 import X86Proofs.Instructions.Movs.RepTriple
 import X86Proofs.Instructions.Movs.Execution
+import X86Proofs.Instructions.Stos.Effect
+import X86Proofs.Instructions.Movs.Effect
+import X86Proofs.Instructions.Movs.RepIter
 import X86Proofs.Instructions.Movs.Generated.Str.Decode
 import X86Proofs.Instructions.Movs.Generated.Str.Form
 import X86Proofs.Instructions.Movs.Generated.Str.Step
@@ -556,6 +569,7 @@ import X86Proofs.Instructions.MovLoad.Form
 import X86Proofs.Instructions.MovLoad.Step
 import X86Proofs.Instructions.MovLoad.Encode
 import X86Proofs.Instructions.MovLoad.Triple
+import X86Proofs.Instructions.MovSeg.Triple
 import X86Proofs.Instructions.MovStore.Decode
 import X86Proofs.Instructions.MovStore.Form
 import X86Proofs.Instructions.MovStore.Step
@@ -1655,7 +1669,7 @@ import X86Proofs.Instructions.Test.Generated.MImm32R1.Decode
 import X86Proofs.Instructions.Test.Generated.MImm32R1.Step
 import X86Proofs.Instructions.Test.Generated.MImm32R1.Encode
 import X86Proofs.Instructions.Test.Generated.MImm32R1.Triple
--- Address-only memory forms: lea, multi-byte NOP
+-- Address-only memory forms (stage 2d): lea, multi-byte NOP
 import X86Proofs.Instructions.Lea.Form
 import X86Proofs.Instructions.Lea.Decode
 import X86Proofs.Instructions.Lea.Step
@@ -1821,25 +1835,25 @@ import X86Proofs.Instructions.Nop.Generated.M1E.Form
 import X86Proofs.Instructions.Nop.Generated.M1E.Step
 import X86Proofs.Instructions.Nop.Generated.M1E.Encode
 import X86Proofs.Instructions.Nop.Generated.M1E.Triple
--- Relative branches: jcc rel8/rel32, jmp rel8/rel32
+-- Relative branches (stage 3a): jcc rel8/rel32, jmp rel8/rel32
 import X86Proofs.Instructions.Branch.Cond
 import X86Proofs.Instructions.Branch.Form
 import X86Proofs.Instructions.Branch.Decode
 import X86Proofs.Instructions.Branch.Step
 import X86Proofs.Instructions.Branch.Triple
--- Stack: shared push/pop layer, push r64
+-- Stack (stage 3.0): shared push/pop layer, push r64
 import X86Proofs.Instructions.Push.Decode
 import X86Proofs.Instructions.Push.Form
 import X86Proofs.Instructions.Push.Step
 import X86Proofs.Instructions.Push.Encode
 import X86Proofs.Instructions.Push.Triple
--- POP r64
+-- POP r64 (stage 3c)
 import X86Proofs.Instructions.Pop.Decode
 import X86Proofs.Instructions.Pop.Form
 import X86Proofs.Instructions.Pop.Step
 import X86Proofs.Instructions.Pop.Encode
 import X86Proofs.Instructions.Pop.Triple
--- Calls and returns: call rel32, call r64, call [mem], ret
+-- Calls and returns (stage 3b): call rel32, call r64, call [mem], ret
 import X86Proofs.Instructions.Call.Form
 import X86Proofs.Instructions.Call.Decode
 import X86Proofs.Instructions.Call.Step
@@ -1850,13 +1864,13 @@ import X86Proofs.Instructions.Xorps.Form
 import X86Proofs.Instructions.Xorps.Step
 import X86Proofs.Instructions.Xorps.Encode
 import X86Proofs.Instructions.Xorps.Triple
--- SSE store: movaps m128, xmm (0F 29)
+-- SSE store (stage 4c): movaps m128, xmm (0F 29)
 import X86Proofs.Instructions.MovapsStore.Decode
 import X86Proofs.Instructions.MovapsStore.Form
 import X86Proofs.Instructions.MovapsStore.Step
 import X86Proofs.Instructions.MovapsStore.Encode
 import X86Proofs.Instructions.MovapsStore.Triple
--- SSE loads: movups xmm, m128 (0F 10), xorps xmm, m128 (0F 57)
+-- SSE loads (stage 4a): movups xmm, m128 (0F 10), xorps xmm, m128 (0F 57)
 import X86Proofs.Instructions.Movups.Decode
 import X86Proofs.Instructions.Movups.Form
 import X86Proofs.Instructions.Movups.Step
@@ -5938,6 +5952,127 @@ import X86Proofs.Instructions.Cpuid.Triple
 import X86Proofs.Step.Decode.Legacy1OpcodeA2
 import X86Proofs.Instructions.Endbr64.Decode
 import X86Proofs.Instructions.Endbr64.Form
+import X86Proofs.Instructions.Endbr64.Model
 import X86Proofs.Instructions.Endbr64.Step
 import X86Proofs.Instructions.Endbr64.Triple
 import X86Proofs.Step.Decode.Legacy1Opcode1E
+-- Simulations between levels, and theorems whose proof completes their statement
+import X86Proofs.Core.Simulation
+import X86Proofs.Core.Lockstep
+import X86Proofs.Core.Diverge
+import X86Proofs.Core.TheoremWithHoles
+-- Control-flow graphs: the CFG IR, its simulations, the machine as a level, and block evaluation
+import X86Proofs.CFG.IR
+import X86Proofs.CFG.Lemma.IR
+import X86Proofs.CFG.Simulation
+import X86Proofs.CFG.Instruction
+import X86Proofs.CFG.Machine
+import X86Proofs.CFG.EvalAttr
+import X86Proofs.CFG.Eval
+import X86Proofs.CFG.UirTactics
+-- The lifted IR: x86 code as CFG blocks over the machine's registers, proved against the machine in
+-- lockstep, and its step equations
+import X86Proofs.Lift.Reg
+import X86Proofs.Lift.IR
+import X86Proofs.Lift.Lemma.Reg
+import X86Proofs.Lift.Lemma.Effect
+import X86Proofs.Lift.Lemma.Runs
+import X86Proofs.Lift.Lemma.Read
+import X86Proofs.Lift.Lockstep
+import X86Proofs.Lift.Lemma.Lockstep
+import X86Proofs.Lift.Footprint
+import X86Proofs.Lift.Seg
+import X86Proofs.Lift.Sse
+import X86Proofs.Lift.Float
+import X86Proofs.Lift.Sections
+import X86Proofs.Lift.BareMachine
+import X86Proofs.Lift.Literal
+import X86Proofs.Lift.InstrOn
+import X86Proofs.Lift.Generated.Footprints
+import X86Proofs.Lift.Lemma.Eval
+import X86Proofs.Lift.Eval
+import X86Proofs.Lift.Lemma.Rep
+import X86Proofs.Lift.Rep
+import X86Proofs.Lift.Div
+import X86Proofs.Lift.Generated.Values
+-- The VM: lifted functions by name, images, threads and their steps, executions, the bare-machine
+-- VM, function contracts and their composition (through the kernel, functions that never return);
+-- its instructions in lockstep with a machine, and the bare machine's simulation of it; function
+-- frames, and contracts with a frame on the bare machine; the general-purpose registers' widths
+-- through an execution; the image's read-only bytes (its code and read-only data) in the store
+import X86Proofs.VM.Func
+import X86Proofs.VM.Table
+import X86Proofs.VM.Image
+import X86Proofs.VM.Thread
+import X86Proofs.VM.Bare
+import X86Proofs.VM.Exec
+import X86Proofs.VM.Contract
+import X86Proofs.VM.Compose
+import X86Proofs.VM.Reach
+import X86Proofs.VM.Instrs
+import X86Proofs.VM.Preserve
+import X86Proofs.VM.SysCall
+import X86Proofs.VM.Blocks
+import X86Proofs.VM.Placed
+import X86Proofs.VM.Pcrel
+import X86Proofs.VM.Simulation
+import X86Proofs.VM.RegistryExt
+import X86Proofs.VM.Registry
+import X86Proofs.VM.Env
+import X86Proofs.VM.EnvAt
+import X86Proofs.VM.EnvAttr
+import X86Proofs.VM.Frame
+import X86Proofs.VM.Called
+import X86Proofs.VM.Combinators
+import X86Proofs.VM.ReadSets
+import X86Proofs.VM.Ranked
+import X86Proofs.VM.SysVRoutine
+import X86Proofs.VM.GprWidths
+import X86Proofs.VM.CallSite
+import X86Proofs.VM.Present
+import X86Proofs.VM.Diverge
+import X86Proofs.VM.ReadOnlyData
+-- Refinement per function on the VM: layouts of a function, its contract from them, `x86_refine`
+import X86Proofs.VM.Refine.Layout
+import X86Proofs.VM.Refine.Exec
+import X86Proofs.VM.Refine.Until
+import X86Proofs.VM.Refine.Frame
+import X86Proofs.VM.Refine.Inv
+import X86Proofs.VM.Refine.Ranked
+import X86Proofs.VM.Refine.Block
+import X86Proofs.VM.Refine.Tactic
+import X86Proofs.VM.Refine.XBlock
+import X86Proofs.VM.Refine.XCall
+import X86Proofs.VM.Refine.CallChain
+import X86Proofs.VM.Refine.XRanked
+import X86Proofs.VM.Refine.Handoff
+-- Refinement's shared parts: atoms of a location, memory facts, the normal form of `x86_refine`
+import X86Proofs.Refine.LayoutAttr
+import X86Proofs.Refine.StoreAttr
+import X86Proofs.Refine.ArithAttr
+import X86Proofs.Refine.Store
+import X86Proofs.Refine.ReadOnly
+import X86Proofs.Refine.Lemma.Store
+import X86Proofs.Refine.Field
+import X86Proofs.Refine.Atom
+import X86Proofs.Refine.Lemma.Atom
+import X86Proofs.Refine.Lemma.Region
+import X86Proofs.Refine.Lemma.Frames
+import X86Proofs.Refine.Lemma.CopyFill
+import X86Proofs.Refine.Lemma.Masks
+import X86Proofs.Refine.Lemma.Output
+import X86Proofs.Refine.Lemma.Norm
+import X86Proofs.Refine.Lemma.Words
+import X86Proofs.Refine.Lemma.Placed
+import X86Proofs.Refine.Tactic
+import X86Proofs.Refine.Words
+import X86Proofs.Refine.Regions
+import X86Proofs.Refine.FieldCarry
+import X86Proofs.Step.DataAccess
+import X86Proofs.Step.Canonical
+import X86Proofs.Step.StackModel
+import X86Proofs.Step.DecodeAt
+import X86Proofs.Step.FixedPart
+import X86Proofs.Step.FixedPartFacts
+import X86Proofs.Step.MemoryModel
+import X86Proofs.Step.StringModel

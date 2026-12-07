@@ -34,7 +34,7 @@ theorem fnstsw_ax_effect_step [Bindings] (p : BitVec 64) (cc : BitVec 4) :
   have hag := AgreesExcept.afterStep_x87Stsw s 2 (BitVec.add s.RIP (BitVec.ofNat 64 2))
     4 (fun t => fswCCOracle t.FP87_Status t.oracle) (fun t => t.FP87_Status)
         (fswRest_fswCCOracle _ _)
-  refine ⟨_, hstep, h.of_agreesExcept hag h.memory.tables,
+  refine ⟨_, hstep, h.of_agreesExcept hag h.ram.memory.tables,
     ⟨afterStep_x87Stsw_rip h _ _ _ _ _, ?_, trivial, hag⟩⟩
   subst hcc
   simp only [fnstswAxEffect, Write.AllHold, Operand.read_afterStep,

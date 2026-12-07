@@ -36,8 +36,8 @@ def minpFlags (e : Nat) (mx : BitVec 32) (a b : BitVec 128) : BitVec 6 :=
 def minpOk (e : Nat) (mx : BitVec 32) (a b : BitVec 128) : Prop :=
   ∀ i < 128 / e, FpMinMaxOk e false mx (lane e a i) (lane e b i)
 
-theorem minp_operation [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
-    (s : X86.Machine.RamState) (a b : BitVec 128) (hm : MxcsrPre s) (hok : minpOk e s.MXCSR a b) :
+theorem minp_operation {σ : Type} [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
+    (s : X86.State σ) (a b : BitVec 128) (hm : MxcsrPre s) (hok : minpOk e s.MXCSR a b) :
     (X86.Instructions.Operations.MINPf e 128 a b).run s =
       (.ok (minpSpec e s.MXCSR a b),
         { s with MXCSR := mxOr s.MXCSR (minpFlags e s.MXCSR a b) }) := by

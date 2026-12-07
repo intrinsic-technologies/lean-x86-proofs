@@ -2,13 +2,16 @@ import X86Proofs.Instructions.Cmpsd.Generated.XMI.Step
 import X86Proofs.Instructions.Cmpsd.Generated.XMI.Encode
 import X86Proofs.Program.Effect
 import X86Proofs.Program.Compose
+import X86Proofs.Core.FloatTotal
 
 namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
 
+variable {σ : Type} [PhysicalMemory σ]
+
 def cmpsdXmmM64Imm8Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (imm : BitVec 8)
-    (s : RamState) : Effect :=
+    (s : X86.State σ) : Effect :=
   let a := (Operand.xmm dst : Operand 128).read s
   let b := (Operand.mem (am.addr s (p + BitVec.ofNat 64 len)) : Operand 64).read s
   { rip := p + BitVec.ofNat 64 len
@@ -16,13 +19,17 @@ def cmpsdXmmM64Imm8Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : Add
       ⟨(Operand.mxcsr : Operand 32), mxOr s.MXCSR (cmpfsFlags 64 s.MXCSR a b imm)⟩] }
 
 def cmpsdXmmM64Imm8Ok (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (imm : BitVec 8)
-    (s : RamState) : Prop :=
+    (s : X86.State σ) : Prop :=
   cmpfsOk 64 s.MXCSR ((Operand.xmm dst : Operand 128).read s)
     ((Operand.mem (am.addr s (p + BitVec.ofNat 64 len)) : Operand 64).read s) imm
 
 @[simp] theorem cmpsdXmmM64Imm8Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5)
-    (am : AddrMode) (imm : BitVec 8) (s : RamState) :
+    (am : AddrMode) (imm : BitVec 8) (s : X86.State σ) :
     (cmpsdXmmM64Imm8Effect p len dst am imm s).components = [.xmm dst, .mxcsr, .rip] := rfl
+theorem cmpsdXmmM64Imm8Ok_total {p : BitVec 64} {len : Nat} {dst : BitVec 5} {am : AddrMode} {imm : BitVec 8} (s : X86.State σ) :
+    cmpsdXmmM64Imm8Ok p len dst am imm s := by
+  unfold cmpsdXmmM64Imm8Ok
+  apply cmpfsOk_total <;> decide
 
 def cmpsdXmmM64Imm8SegEffect (p : BitVec 64) (len : Nat) (base : BitVec 64) (dst : BitVec 5)
     (am : AddrMode) (imm : BitVec 8) (s : RamState) : Effect :=
@@ -82,6 +89,50 @@ theorem cmpsd_xmm_m64_imm8_effect_step [Bindings]
     rfl rfl rfl
     rfl rfl rfl
     reg am hv (AddrContext.repne _ am hx hb).toSeg imm
+    hcode.bytesAt hlow hpre.read.readable hm hok
+  dsimp only at hstep
+  have hdst : gprNumber (scanContext s.DS (PrefixSegments.ofState s) [0xF2]).rex_r4
+      (scanContext s.DS (PrefixSegments.ofState s) [0xF2]).rex_r3 reg = (gprNumber 0 0 reg) := rfl
+  rw [hdst] at hstep
+  refine ⟨_, hstep, ReadyToStep.afterStep_load_xmm_mxcsr h _ _ _ _ _,
+    ⟨afterStep_load_xmm_mxcsr_rip h _ _ _ _ _, ?_, trivial,
+      AgreesExcept.afterStep_load_xmm_mxcsr s _ _ _ _ _⟩⟩
+  refine ⟨?_, ?_⟩
+  · show Operand.read _ _ = _
+    rw [Operand.read_afterStep_load_xmm_mxcsr]
+    simp only [afterFetches_MXCSR, beforeFetch_MXCSR]
+    rfl
+  · show Operand.read _ _ = _
+    rw [Operand.read_afterStep_load_mxcsr]
+    simp only [afterFetches_MXCSR, beforeFetch_MXCSR]
+    rfl
+
+theorem cmpsd_xmm_m64_imm8_effect_step_data [Bindings]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+    [X86.Helpers.Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0)
+    (imm : BitVec 8) :
+    StepEffect (σ := σ)
+      (FpPre (DataSse2LoadPre p
+        (fun s => am.addr s (p + BitVec.ofNat 64 (5 + am.tail.length))) 8)
+        (cmpsdXmmM64Imm8Ok p (5 + am.tail.length) (gprNumber 0 0 reg) am imm))
+      (codeRange p (0xF2 :: 0x0F :: 0xC2 :: am.modrm reg :: (am.tail ++ immBytes 8 imm)))
+      (cmpsdXmmM64Imm8Effect p (5 + am.tail.length)
+        (gprNumber 0 0 reg) am imm) := by
+  intro s h hcode ⟨hpre, hm, hok⟩
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons, List.length_append, immBytes_length] at this
+    omega
+  have hstep := cmpsd_xmm_m64_imm8_step s h hpre.sse hpre.sse2 [0xF2]
+    (by simpa using scanPrefix_f2) (by simp)
+    rfl rfl rfl
+    rfl rfl rfl
+    reg am hv (AddrContext.repne _ am hx hb).toSeg imm
     hcode.bytesAt hlow hpre.read hm hok
   dsimp only at hstep
   have hdst : gprNumber (scanContext s.DS (PrefixSegments.ofState s) [0xF2]).rex_r4
@@ -99,6 +150,38 @@ theorem cmpsd_xmm_m64_imm8_effect_step [Bindings]
     rw [Operand.read_afterStep_load_mxcsr]
     simp only [afterFetches_MXCSR, beforeFetch_MXCSR]
     rfl
+
+theorem cmpsd_xmm_m64_imm8_effect_exact_data [Bindings]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+    [X86.Helpers.Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0)
+    (imm : BitVec 8) :
+    StepExact (σ := σ)
+      (FpPre (DataSse2LoadPre p
+        (fun s => am.addr s (p + BitVec.ofNat 64 (5 + am.tail.length))) 8)
+        (cmpsdXmmM64Imm8Ok p (5 + am.tail.length) (gprNumber 0 0 reg) am imm))
+      (codeRange p (0xF2 :: 0x0F :: 0xC2 :: am.modrm reg :: (am.tail ++ immBytes 8 imm)))
+      (cmpsdXmmM64Imm8Effect p (5 + am.tail.length)
+        (gprNumber 0 0 reg) am imm) := by
+  intro s h hcode ⟨hpre, hm, hok⟩
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons, List.length_append, immBytes_length] at this
+    omega
+  have hstep := cmpsd_xmm_m64_imm8_step s h hpre.sse hpre.sse2 [0xF2]
+    (by simpa using scanPrefix_f2) (by simp)
+    rfl rfl rfl
+    rfl rfl rfl
+    reg am hv (AddrContext.repne _ am hx hb).toSeg imm
+    hcode.bytesAt hlow hpre.read hm hok
+  intro t ht
+  rw [hstep] at ht
+  cases ht
+  rfl
 
 theorem cmpsd_xmm_m64_imm8_triple_of_bytes [Bindings]
     (p : BitVec 64) (reg : BitVec 3) (am : AddrMode)
@@ -141,6 +224,53 @@ theorem cmpsd_xmm_m64_imm8_rex_effect_step [Bindings]
     (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; rfl)
     (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; rfl)
     reg am hv (by rw [hc]; exact (AddrContext.repneRex _ _ am hx hb).toSeg) imm
+    hcode.bytesAt hlow (by rw [hc]; exact hpre.read.readable) hm
+    (by rw [hc]; exact hok)
+  simp only [hc] at hstep
+  have hdst : gprNumber (repneRexContext s.DS rex.toBitVec).rex_r4
+      (repneRexContext s.DS rex.toBitVec).rex_r3 reg = (gprNumber 0 (rexR rex.toBitVec) reg) := rfl
+  rw [hdst] at hstep
+  refine ⟨_, hstep, ReadyToStep.afterStep_load_xmm_mxcsr h _ _ _ _ _,
+    ⟨afterStep_load_xmm_mxcsr_rip h _ _ _ _ _, ?_, trivial,
+      AgreesExcept.afterStep_load_xmm_mxcsr s _ _ _ _ _⟩⟩
+  refine ⟨?_, ?_⟩
+  · show Operand.read _ _ = _
+    rw [Operand.read_afterStep_load_xmm_mxcsr]
+    simp only [afterFetches_MXCSR, beforeFetch_MXCSR]
+    rfl
+  · show Operand.read _ _ = _
+    rw [Operand.read_afterStep_load_mxcsr]
+    simp only [afterFetches_MXCSR, beforeFetch_MXCSR]
+    rfl
+
+theorem cmpsd_xmm_m64_imm8_rex_effect_step_data [Bindings]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+    [X86.Helpers.Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8)
+    (hr : RexPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB)
+    (imm : BitVec 8) :
+    StepEffect (σ := σ)
+      (FpPre (DataSse2LoadPre p
+        (fun s => am.addr s (p + BitVec.ofNat 64 (6 + am.tail.length))) 8)
+        (cmpsdXmmM64Imm8Ok p (6 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg) am imm))
+      (codeRange p (0xF2 :: rex :: 0x0F :: 0xC2 :: am.modrm reg :: (am.tail ++ immBytes 8 imm)))
+      (cmpsdXmmM64Imm8Effect p (6 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am imm) := by
+  intro s h hcode ⟨hpre, hm, hok⟩
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + (6 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons, List.length_append, immBytes_length] at this
+    omega
+  have hc := scanContext_f2_rex s.DS (PrefixSegments.ofState s) hr
+  have hstep := cmpsd_xmm_m64_imm8_step s h hpre.sse hpre.sse2 [0xF2, rex]
+    (by simp [scanPrefix_f2, hr.scanPrefix]) (by simp)
+    (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; rfl)
+    (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; rfl)
+    reg am hv (by rw [hc]; exact (AddrContext.repneRex _ _ am hx hb).toSeg) imm
     hcode.bytesAt hlow (by rw [hc]; exact hpre.read) hm
     (by rw [hc]; exact hok)
   simp only [hc] at hstep
@@ -159,6 +289,41 @@ theorem cmpsd_xmm_m64_imm8_rex_effect_step [Bindings]
     rw [Operand.read_afterStep_load_mxcsr]
     simp only [afterFetches_MXCSR, beforeFetch_MXCSR]
     rfl
+
+theorem cmpsd_xmm_m64_imm8_rex_effect_exact_data [Bindings]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+    [X86.Helpers.Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8)
+    (hr : RexPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB)
+    (imm : BitVec 8) :
+    StepExact (σ := σ)
+      (FpPre (DataSse2LoadPre p
+        (fun s => am.addr s (p + BitVec.ofNat 64 (6 + am.tail.length))) 8)
+        (cmpsdXmmM64Imm8Ok p (6 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg) am imm))
+      (codeRange p (0xF2 :: rex :: 0x0F :: 0xC2 :: am.modrm reg :: (am.tail ++ immBytes 8 imm)))
+      (cmpsdXmmM64Imm8Effect p (6 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am imm) := by
+  intro s h hcode ⟨hpre, hm, hok⟩
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + (6 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons, List.length_append, immBytes_length] at this
+    omega
+  have hc := scanContext_f2_rex s.DS (PrefixSegments.ofState s) hr
+  have hstep := cmpsd_xmm_m64_imm8_step s h hpre.sse hpre.sse2 [0xF2, rex]
+    (by simp [scanPrefix_f2, hr.scanPrefix]) (by simp)
+    (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; rfl)
+    (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; rfl)
+    reg am hv (by rw [hc]; exact (AddrContext.repneRex _ _ am hx hb).toSeg) imm
+    hcode.bytesAt hlow (by rw [hc]; exact hpre.read) hm
+    (by rw [hc]; exact hok)
+  intro t ht
+  rw [hstep] at ht
+  cases ht
+  rfl
 
 theorem cmpsd_xmm_m64_imm8_rex_triple_of_bytes [Bindings]
     (p : BitVec 64) (rex : UInt8)
@@ -205,7 +370,7 @@ theorem cmpsd_xmm_m64_imm8_seg_effect_step [Bindings]
     (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     reg am hv (by rw [hsc]; exact (AddrContext.repne _ am hx hb).withSeg hseg) imm
-    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hpre.read) hm
+    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hpre.read.readable) hm
     (by rw [hsc, segAddr_withSeg]; exact hok)
   simp only [hsc, segAddr_withSeg] at hstep
   have hdst : gprNumber (withSeg (scanContext s.DS (PrefixSegments.ofState s) [0xF2]) (r.select (PrefixSegments.ofState s))).rex_r4
@@ -270,7 +435,7 @@ theorem cmpsd_xmm_m64_imm8_rex_seg_effect_step [Bindings]
     (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     reg am hv (by rw [hsc]; exact (AddrContext.repneRex _ _ am hx hb).withSeg hseg) imm
-    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hpre.read) hm
+    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hpre.read.readable) hm
     (by rw [hsc, segAddr_withSeg]; exact hok)
   simp only [hsc, segAddr_withSeg] at hstep
   have hdst : gprNumber (withSeg (repneRexContext s.DS rex.toBitVec) (r.select (PrefixSegments.ofState s))).rex_r4
@@ -333,7 +498,7 @@ theorem cmpsd_xmm_m64_imm8_a32_effect_step [Bindings]
     (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     reg am hv (by rw [hsc]; exact (AddrContext.repne _ am hx hb).toSeg.withAsz) imm
-    hcode.bytesAt hlow (by rw [hsc]; exact hpre.read) hm
+    hcode.bytesAt hlow (by rw [hsc]; exact hpre.read.readable) hm
     (by rw [hsc]; exact hok)
   simp only [hsc] at hstep
   have hdst : gprNumber (withAsz (scanContext s.DS (PrefixSegments.ofState s) [0xF2])).rex_r4
@@ -395,7 +560,7 @@ theorem cmpsd_xmm_m64_imm8_rex_a32_effect_step [Bindings]
     (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     reg am hv (by rw [hsc]; exact (AddrContext.repneRex _ _ am hx hb).toSeg.withAsz) imm
-    hcode.bytesAt hlow (by rw [hsc]; exact hpre.read) hm
+    hcode.bytesAt hlow (by rw [hsc]; exact hpre.read.readable) hm
     (by rw [hsc]; exact hok)
   simp only [hsc] at hstep
   have hdst : gprNumber (withAsz (repneRexContext s.DS rex.toBitVec)).rex_r4
@@ -510,7 +675,7 @@ attribute [x86_compose] cmpsdXmmM64Imm8Effect
 
 @[x86_local] theorem cmpsdXmmM64Imm8Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {am : AddrMode} {imm : BitVec 8} :
-    Effect.Local (cmpsdXmmM64Imm8Effect p len dst am imm) := by
+    Effect.Local (σ := σ) (cmpsdXmmM64Imm8Effect p len dst am imm) := by
   effect_local [cmpsdXmmM64Imm8Effect]
 
 attribute [x86_compose] cmpsdXmmM64Imm8SegEffect

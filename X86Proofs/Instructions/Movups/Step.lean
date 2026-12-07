@@ -11,9 +11,9 @@ import X86Proofs.Instructions.Movups.Form
 is the instruction length and the operand's address is `am.addrAt s len = am.addr s
 (RIP + len)` (relative to the instruction's end for a RIP-relative operand):
 
-- `movups_xmm_m128_step`: `0F 10 modrm tail` (e.g. `0F 10 01`, `0F 10 49 10`), registers
+- `movups_xmm_m128_step`: `0F 10 modrm tail` (keccak's `0F 10 01`, `0F 10 49 10`, …), registers
   0–7 and an address needing no REX bit, `len = 3 + am.tail.length`.
-- `movups_xmm_m128_rex_step`: `rex 0F 10 modrm tail` (e.g. `41 0F 10 04 0F`), any of the
+- `movups_xmm_m128_rex_step`: `rex 0F 10 modrm tail` (keccak's `41 0F 10 04 0F`, …), any of the
   16 registers and any address, `len = 4 + am.tail.length`.
 
 The result is `afterStep s len fun t => writeResult (dataAccess t "load") dst v (RIP + len)` with
@@ -62,15 +62,15 @@ theorem decode_sse_load_common [Bindings] (s : RamState) (h : ReadyToStep s)
     DataReady t ∧ In64BitMode t ∧ Prelude.SupportedSSE Bindings.processor t := by
   intro t
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP bytes := hcode
-  have hea := effectiveAddress_run (beforeFetch s) (k + 3) h.fetchReady h.cpu.ds h.cpu.ss am hv
+  have hea := effectiveAddress_run (beforeFetch s) (k + 3) h.fetchReady h.ram.cpu.ds h.ram.cpu.ss am hv
     ctx hctx hc hlow (k + 2) htail (by omega) (by have := am.tail_length_le; omega)
   rw [show k + 3 + am.tail.length = len + 1 by omega, show k + 2 + am.tail.length = len by omega]
     at hea
   have hst : SameControls s t := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have haddr : am.addr (beforeFetch s) (BitVec.add s.RIP (BitVec.ofNat 64 len)) =
       am.addrAt s len := AddrMode.addr_of_gpr rfl _
-  refine ⟨hea, ?_, h.dataReady.of_sameControls hst rfl rfl rfl rfl rfl h.memory.tables,
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma, SupportedSSE.of_sameControls hst hsse⟩
+  refine ⟨hea, ?_, h.dataReady.of_sameControls hst rfl rfl rfl rfl rfl h.ram.memory.tables,
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma, SupportedSSE.of_sameControls hst hsse⟩
   rw [← haddr]
   exact handleRIPRelativeAddress_addrMode_run am (beforeFetch s) _
 
@@ -93,15 +93,15 @@ theorem decode_sse_load_common_seg [Bindings] (s : RamState) (h : ReadyToStep s)
     DataReady t ∧ In64BitMode t ∧ Prelude.SupportedSSE Bindings.processor t := by
   intro t
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP bytes := hcode
-  have hea := effectiveAddress_run_seg (beforeFetch s) (k + 3) h.fetchReady h.cpu.ds h.cpu.ss am
+  have hea := effectiveAddress_run_seg (beforeFetch s) (k + 3) h.fetchReady h.ram.cpu.ds h.ram.cpu.ss am
     hv ctx hctx hc hlow (k + 2) htail (by omega) (by have := am.tail_length_le; omega)
   rw [show k + 3 + am.tail.length = len + 1 by omega, show k + 2 + am.tail.length = len by omega]
     at hea
   have hst : SameControls s t := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have haddr : am.addr (beforeFetch s) (BitVec.add s.RIP (BitVec.ofNat 64 len)) =
       am.addrAt s len := AddrMode.addr_of_gpr rfl _
-  refine ⟨hea, ?_, h.dataReady.of_sameControls hst rfl rfl rfl rfl rfl h.memory.tables,
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma, SupportedSSE.of_sameControls hst hsse⟩
+  refine ⟨hea, ?_, h.dataReady.of_sameControls hst rfl rfl rfl rfl rfl h.ram.memory.tables,
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma, SupportedSSE.of_sameControls hst hsse⟩
   rw [← haddr]
   exact handleRIPRelativeAddress_addrMode_run am (beforeFetch s) _
 
@@ -193,7 +193,7 @@ theorem movups_xmm_m128_step [Bindings] (s : RamState) (h : ReadyToStep s)
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_none_legacy1 s _ h 0x10 _ ⟨by decide, by decide⟩ hcode hlow' hdecode
-    (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+    (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
 
 /--
 Layer 3 for `movups xmm, m128` after a REX prefix (`rex 0F 10 /r`, `mod ≠ 3`), any of the 16
@@ -221,7 +221,7 @@ theorem movups_xmm_m128_rex_step [Bindings] (s : RamState) (h : ReadyToStep s)
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_rex_legacy1 s _ h rex 0x10 _ hrex ⟨by decide, by decide⟩ hcode hlow' hdecode
-    (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+    (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
 
 /--
 Layer 3 for `movups xmm, m128` behind an FS/GS segment-override prefix (`64 0F 10 /r` or
@@ -258,7 +258,7 @@ theorem movups_xmm_m128_seg_step [Bindings] (s : RamState) (h : ReadyToStep s)
   · exact h.ready.repeatClear
   have hstep := step_scan_legacy1 s _ h [r.prefixByte] 0x10 _ (scanPrefix_seg_cons r (by simp))
     ⟨by decide, by decide⟩ (by simp) hcode hlow' hdecode
-    (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+    (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
   simp only [hsc, segAddr_withSeg] at hstep
   exact hstep
 
@@ -301,7 +301,7 @@ theorem movups_xmm_m128_rex_seg_step [Bindings] (s : RamState) (h : ReadyToStep 
   · exact h.ready.repeatClear
   have hstep := step_scan_legacy1 s _ h [r.prefixByte, rex] 0x10 _
     (scanPrefix_seg_cons r (by simpa using hrex.scanPrefix)) ⟨by decide, by decide⟩ (by simp) hcode
-    hlow' hdecode (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+    hlow' hdecode (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
   simp only [hsc, segAddr_withSeg] at hstep
   exact hstep
 

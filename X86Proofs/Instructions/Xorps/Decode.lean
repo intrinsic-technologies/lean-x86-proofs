@@ -30,13 +30,16 @@ last. From the state after the prefix scan (`k + 1` fetches), `Decode_Legacy_1` 
 and fetches the ModRM byte (two more fetches) and calls `XORPS_XMMxud_XMMxud` with RIP + `k + 2`
 (the end of the instruction), the context and the ModRM fields.
 -/
-theorem decodeLegacy1_run_of_57_register [Bindings] (s : RamState) (h : ReadyToStep s)
+theorem decodeLegacy1_run_of_57_register {σ : Type} [PhysicalMemory σ] [Bindings]
+    [translation : Translate_Linear_To_Physical.Semantics σ]
+    [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+    (s : X86.State σ) (h : ReadyToStep s)
     (hsse : Prelude.SupportedSSE Bindings.processor s)
     (ctx : Instruction_Context) (hrex2 : ctx.rex2_prefix_present = false)
     (hosz : ctx.osz_prefix_present = false) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (bytes : List UInt8) (k : Nat) (hk : k + 1 < 15)
     (h57 : bytes[k]? = some 0x57) (hm : bytes[k + 1]? = some modrm)
-    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32) :
+    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ) :
     (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 k)) ctx).run
         (afterFetches (beforeFetch s) (k + 1)) =
       some ((X86.Instructions.XORPS_XMMxud_XMMxud (BitVec.add s.RIP (BitVec.ofNat 64 (k + 2))) ctx
@@ -64,7 +67,7 @@ theorem decodeLegacy1_run_of_57_register [Bindings] (s : RamState) (h : ReadyToS
       BitVec.add s.RIP (BitVec.ofNat 64 (k + 1)) from add_ofNat_add s.RIP k 1]
     exact this
   have hmode (j : Nat) : In64BitMode (afterFetches (beforeFetch s) j) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hst : SameControls s (afterFetches (beforeFetch s) (k + 3)) :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   rw [decodeLegacy1_run_of_opcode57 _ _ _ _ hrex2 (hmode _) f1,

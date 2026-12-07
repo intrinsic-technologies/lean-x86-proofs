@@ -53,7 +53,7 @@ def cvtpi2pdFlags (mx : BitVec 32) (_a : BitVec 128) (b : BitVec 64) : BitVec 6 
 def cvtpi2pdOk (mx : BitVec 32) (_a : BitVec 128) (b : BitVec 64) : Prop :=
   ∀ i < 2, FpFromIntOk 32 64 mx (lane 32 b i)
 
-theorem cvtdq2ps_operation [X86.Machine.Bindings] (s : X86.Machine.RamState) (a b : BitVec 128)
+theorem cvtdq2ps_operation {σ : Type} [X86.Machine.Bindings] (s : X86.State σ) (a b : BitVec 128)
     (ctx : Instruction_Context) (mod : BitVec 2) (hb : ctx.evex_b = 0) (hm : MxcsrPre s)
     (hok : cvtdq2psOk s.MXCSR a b) :
     (X86.Instructions.Operations.CVTi2Pf 32 128 32 128 b ctx mod).run s =
@@ -67,7 +67,7 @@ theorem cvtdq2ps_operation [X86.Machine.Bindings] (s : X86.Machine.RamState) (a 
   refine (specM_bind_run _ _ (liftM_run_of_ok (decodeRoundingMode_eq _) _)).trans ?_
   fp_cvt_loop 4 32 128 32 (fun i hi => fpFromInt_run 32 32 (.inl rfl) (.inl rfl) _ _ (hok i hi)) hm
 
-theorem cvtpi2pd_operation [X86.Machine.Bindings] (s : X86.Machine.RamState) (a : BitVec 128)
+theorem cvtpi2pd_operation {σ : Type} [X86.Machine.Bindings] (s : X86.State σ) (a : BitVec 128)
     (b : BitVec 64) (ctx : Instruction_Context) (mod : BitVec 2) (hb : ctx.evex_b = 0)
     (hm : MxcsrPre s) (hok : cvtpi2pdOk s.MXCSR a b) :
     (X86.Instructions.Operations.CVTi2Pf 32 64 64 128 b ctx mod).run s =

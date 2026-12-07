@@ -20,6 +20,7 @@ theorem movd_mm_r32_form [Bindings] (s : RamState) (ip : BitVec 64)
   unfold X86.Instructions.MOVD_MMXq_GPR32_0
   simp only [hrep, hlock, hw, hosz]
   simp only [writeResult, mmxEnter, Operand.write_mmx, Operand.read_reg32]
+  try simp only [bitSlice_get_bits_self]
   spec_run [
     Read_GPR => readGPR32_run _ _ hmode,
     X86.CR0.EM => cr0EM_run_of_cr0 hcr0,

@@ -12,6 +12,11 @@ oracle supplies.
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- Flags of `test x, y`: those of `x AND y`; `af` is the unspecified auxiliary-carry bit. -/
 def testSpec {n : Nat} (af : Bool) (x y : BitVec n) : StatusFlags := (andSpec af x y).2
 

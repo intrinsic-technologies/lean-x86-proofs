@@ -4,7 +4,7 @@ import X86Proofs.Program.Compose
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
 
 def movMoffs64RaxEffect (p : BitVec 64) (len : Nat) (moffs : BitVec 64) : RamState → Effect :=
   storeEffect p len (fun _ => moffs) fun s => (Operand.reg 0 : Operand 64).read s

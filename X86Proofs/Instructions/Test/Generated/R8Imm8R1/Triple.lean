@@ -5,19 +5,34 @@ import X86Proofs.Instructions.Test.Generated.R8Imm8.Triple
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem test_r1_r8_imm8_effect_step [Bindings] (p : BitVec 64) (rex modrm : UInt8)
+variable {τ : Type} [PhysicalMemory τ] {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem test_r1_r8_imm8_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8)
     (imm : BitVec 8) (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
     (hreg : modrmReg modrm = 1) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (rex :: 0xF6 :: modrm :: immBytes 8 imm))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (rex :: 0xF6 :: modrm :: immBytes 8 imm))
       (testR8Imm8Effect p (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) imm) := by
   rintro s h hcode rfl
   refine ⟨_, test_r1_r8_imm8_step s h rex modrm imm hrex hmod hreg hcode.bytesAt
-    (by simpa using hcode.low (by simp) (by simp)), test_r1_r8_imm8_ready h rex modrm imm,
+    (by simpa using hcode.below (by simp) (by simp)), test_r1_r8_imm8_ready h rex modrm imm,
     ⟨afterStep_writeFlagsOutputs_rip h 4 _ 1 _, trivial, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeFlagsOutputs s 4 _ 1 _⟩⟩
   · exact ⟨rfl, rfl, trivial, rfl, rfl, rfl⟩
+
+theorem test_r1_r8_imm8_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8)
+    (imm : BitVec 8) (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
+    (hreg : modrmReg modrm = 1) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (rex :: 0xF6 :: modrm :: immBytes 8 imm))
+      (testR8Imm8Effect p (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) imm) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain rfl := hpre
+      exact ⟨_, test_r1_r8_imm8_step s h rex modrm imm hrex hmod hreg hcode.bytesAt
+        (by simpa using hcode.below (by simp) (by simp)), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem test_r1_r8_imm8_triple_of_bytes [Bindings] (p : BitVec 64) (rex modrm : UInt8)
     (imm : BitVec 8) (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
@@ -34,17 +49,28 @@ theorem test_r1_r8_imm8_triple [Bindings] (p : BitVec 64) (dst : BitVec 4) (imm 
   rw [hbytes, ← hdst]
   exact test_r1_r8_imm8_triple_of_bytes p rex modrm imm hrex hmod hreg
 
-theorem test_r1_r8_imm8_low_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
+theorem test_r1_r8_imm8_low_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (imm : BitVec 8) (hmod : modrmMod modrm = 3)
     (hreg : modrmReg modrm = 1) (hrm8 : (modrmRm modrm).toNat < 4) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (0xF6 :: modrm :: immBytes 8 imm))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (0xF6 :: modrm :: immBytes 8 imm))
       (testR8Imm8LowEffect p (gprNumber 0 0 (modrmRm modrm)) imm) := by
   rintro s h hcode rfl
   refine ⟨_, test_r1_r8_imm8_low_step s h modrm imm hmod hreg hrm8 hcode.bytesAt
-    (by simpa using hcode.low (by simp) (by simp)), test_r1_r8_imm8_low_ready h modrm imm,
+    (by simpa using hcode.below (by simp) (by simp)), test_r1_r8_imm8_low_ready h modrm imm,
     ⟨afterStep_writeFlagsOutputs_rip h 3 _ 1 _, trivial, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeFlagsOutputs s 3 _ 1 _⟩⟩
   · exact ⟨rfl, rfl, trivial, rfl, rfl, rfl⟩
+
+theorem test_r1_r8_imm8_low_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (imm : BitVec 8) (hmod : modrmMod modrm = 3)
+    (hreg : modrmReg modrm = 1) (hrm8 : (modrmRm modrm).toNat < 4) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (0xF6 :: modrm :: immBytes 8 imm))
+      (testR8Imm8LowEffect p (gprNumber 0 0 (modrmRm modrm)) imm) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain rfl := hpre
+      exact ⟨_, test_r1_r8_imm8_low_step s h modrm imm hmod hreg hrm8 hcode.bytesAt
+        (by simpa using hcode.below (by simp) (by simp)), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem test_r1_r8_imm8_low_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
     (imm : BitVec 8) (hmod : modrmMod modrm = 3)
@@ -61,19 +87,30 @@ theorem test_r1_r8_imm8_low_triple [Bindings] (p : BitVec 64) (dst : BitVec 2) (
   rw [hbytes, ← hdst]
   exact test_r1_r8_imm8_low_triple_of_bytes p modrm imm hmod hreg hrm8
 
-theorem test_r1_r8_imm8_norex_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
+theorem test_r1_r8_imm8_norex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (imm : BitVec 8) (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 1) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (0xF6 :: modrm :: immBytes 8 imm))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (0xF6 :: modrm :: immBytes 8 imm))
       (testR8Imm8NoRexEffect p 3 (modrmRm modrm) imm) := by
   rintro s h hcode rfl
   have hs := test_r1_r8_imm8_norex_step s h modrm imm hmod hreg hcode.bytesAt
-    (by simpa using hcode.low (by simp) (by simp))
+    (by simpa using hcode.below (by simp) (by simp))
   have hr := test_r1_r8_imm8_norex_ready h modrm imm
   refine ⟨_, hs, hr,
     ⟨afterStep_writeFlagsOutputs_rip h 3 _ 1 _, trivial, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeFlagsOutputs s 3 _ 1 _⟩⟩
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
     exact ⟨rfl, rfl, trivial, rfl, rfl, rfl⟩
+
+theorem test_r1_r8_imm8_norex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (imm : BitVec 8) (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 1) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (0xF6 :: modrm :: immBytes 8 imm))
+      (testR8Imm8NoRexEffect p 3 (modrmRm modrm) imm) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain rfl := hpre
+      have hs := test_r1_r8_imm8_norex_step s h modrm imm hmod hreg hcode.bytesAt
+        (by simpa using hcode.below (by simp) (by simp))
+      exact ⟨_, hs, rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem test_r1_r8_imm8_norex_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
     (imm : BitVec 8) (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 1) :

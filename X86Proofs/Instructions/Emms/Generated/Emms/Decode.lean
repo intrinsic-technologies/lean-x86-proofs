@@ -23,7 +23,7 @@ theorem decodeLegacy1_run_of_77_mmx [Bindings] (s : RamState) (h : ReadyToStep s
     decodeLegacy1_run_at s h bytes j 0x77 hcode hlow hop hj ctx _
       (fun a u hf hmode => decodeLegacy1_run_of_opcode77 a u _ ctx hrex2 hmode hf),
     decodeLegacy1Opcode77_run_of_mmx (afterFetches (beforeFetch s) (j + 2)) _ ctx hosz
-      (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+      (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
       (h.features.of_sameControls hst) (reportsCPUFeature_of_sameControls hst hmmx)]
 
 end X86Proofs

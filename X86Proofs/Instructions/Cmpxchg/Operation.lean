@@ -38,8 +38,8 @@ theorem cmpxchg_operation {σ : Type} (s : X86.State σ) (n : Nat)
     unfold X86.Instructions.Operations.CMPXCHG
     simp only [isParityEven8_run]
     spec_run [RAX => rax_run s]
-    simp only [Int.reduceToNat, Int.toNat_natCast]
-    simp (disch := decide) only [extractLsb'_zero_eq_setWidth]
+    simp (disch := decide) only [bitSlice_get_bitVec, Int.reduceToNat, Int.toNat_natCast,
+      extractLsb'_zero_eq_setWidth]
     generalize s.GPR[gprIndex 0].setWidth _ = acc
     by_cases h : acc = d
     · subst h
@@ -49,10 +49,9 @@ theorem cmpxchg_operation {σ : Type} (s : X86.State σ) (n : Nat)
     · have hc : ¬ acc - d = BitVec.ofNat _ 0 :=
         fun h' => h (by simpa [BitVec.sub_eq_iff_eq_add] using h')
       simp only [h, cmpxchgSpec, ↓reduceIte]
-      simp only [Int.cast_ofNat_Int, unsigned_eq, BitVec.ofNat_eq_ofNat, Int.toNat_one,
+      simp only [bitSlice_get_int, Int.cast_ofNat_Int, unsigned_eq, BitVec.ofNat_eq_ofNat, Int.toNat_one,
         BitVec.toNat_ofNat, Nat.pow_one, Nat.zero_mod, Int.add_zero, Int.pow_zero, Int.ediv_one,
         ofInt_sub_toNat, Int.reduceToNat, beq_iff_eq, hc, ↓reduceIte]
-      spec_bind_rfl
       spec_bind_with (writeRAX_run_of_nat s _ (by decide) _)
       repeat spec_bind_rfl
       simp [x86_runtime, ofInt4_sub_toNat, toNat_sub_eq_iff, toNat_sub_mod16_eq_iff,
@@ -60,7 +59,8 @@ theorem cmpxchg_operation {σ : Type} (s : X86.State σ) (n : Nat)
         StatusFlags.store, cmpSpec, subSpec]
       congr 2
       rw [ite_zero_one, ite_zero_one, ite_zero_one, ite_one_zero, ite_one_zero]
-      simp only [← Nat.not_le, decide_not, Bool.decide_eq_true]
+      simp (disch := decide) only [← Nat.not_le, decide_not, Bool.decide_eq_true,
+        extractLsb'_zero_eq_setWidth]
 
 theorem cmpxchg_operation_eq {σ : Type} (s : X86.State σ) (n : Nat)
     (hn : n = 8 ∨ n = 16 ∨ n = 32 ∨ n = 64) (acc d src : BitVec n) (mem : Bool)

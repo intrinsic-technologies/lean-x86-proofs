@@ -5,8 +5,8 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem selectLegacy1OpcodeA8_run_of_push (context : Instruction_Context) (a b c d e f : Bool) :
-    Select_Legacy_1_Opcode_A8 context true a b c d e f 0 = .ok 1 := by
+theorem selectLegacy1OpcodeA8_run_of_push (context : Instruction_Context) :
+    Select_Legacy_1_Opcode_A8 context true 0 = .ok 1 := by
   simp [Select_Legacy_1_Opcode_A8]
   rfl
 
@@ -15,9 +15,7 @@ theorem decodeLegacy1OpcodeA8_run_of_push [Bindings] (s : RamState) (ip : BitVec
     (Decode_Legacy_1_Opcode_A8 ip context).run s =
       (X86.Instructions.PUSH_GS (BitVec.add ip 1#64) context).run s := by
   unfold Decode_Legacy_1_Opcode_A8
-  refine (decoderSelect_run_noModRM s (fun mode a b c d e f z =>
-    Select_Legacy_1_Opcode_A8 context mode a b c d e f z) _ 1 hmode hf
-    (selectLegacy1OpcodeA8_run_of_push context)).trans ?_
+  decoder_select s hmode hf [] (selectLegacy1OpcodeA8_run_of_push context)
   simp only [Int.reduceBEq, ↓reduceIte]
   refine (specM_bind_run (liftM (Std.Bits.Add_int (n := 64) ip 1)) _ (s := s) rfl).trans ?_
   exact specM_bind_pure_unit_run _ s
@@ -37,7 +35,7 @@ theorem decodeLegacy1_run_of_A8_push [Bindings] (s : RamState) (h : ReadyToStep 
     decodeLegacy1_run_at s h bytes j 0xA8 hcode hlow hop hj ctx _
       (fun a u hf hmode => decodeLegacy1_run_of_opcodeA8 a u _ ctx hrex2 hmode hf),
     decodeLegacy1OpcodeA8_run_of_push (afterFetches (beforeFetch s) (j + 2)) _ ctx
-      (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+      (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
       (h.features.of_sameControls hst)]
 
 end X86Proofs

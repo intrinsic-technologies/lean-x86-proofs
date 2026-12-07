@@ -19,20 +19,22 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
+
 /-- With `mod ≠ 3`, no `66` prefix, `rex_w = 0`, in 64-bit mode with SSE2: form 1,
 `MOVNTI_MEMd_GPR32_1`. -/
 theorem selectLegacy1OpcodeC3_run_of_w0_memory (context : Instruction_Context)
     (hosz : context.osz_prefix_present = false) (hw : context.rex_w = 0)
-    (a b c e f : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
-    Select_Legacy_1_Opcode_C3 context true a b c true e f modrm = .ok 1 := by
-  simp [Select_Legacy_1_Opcode_C3, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hosz, hw, HAnd.hAnd, AndOp.and, strictAnd,
+    (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
+    Select_Legacy_1_Opcode_C3 context true true modrm = .ok 1 := by
+  simp [Select_Legacy_1_Opcode_C3, x86_runtime, pure,
+    Except.pure, hmod, hosz, hw, HAnd.hAnd, AndOp.and, strictAnd,
     HOr.hOr, OrOp.or, strictOr]
 
 /-- The opcode-C3 decoder with no `66` prefix, `rex_w = 0` and a memory ModRM (`mod ≠ 3`), with
 SSE2 reported, runs `MOVNTI_MEMd_GPR32_1` from the state after the ModRM fetch, at `ip + 2`, with
 the ModRM fields. -/
-theorem decodeLegacy1OpcodeC3_run_of_w0_memory [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1OpcodeC3_run_of_w0_memory [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (hosz : context.osz_prefix_present = false)
     (hw : context.rex_w = 0) (modrm : BitVec 8)
     (hmod : modrm.extractLsb' 6 2 ≠ 3#2) (hmode : In64BitMode t) (hf : DecoderFeatures t)
@@ -43,22 +45,22 @@ theorem decodeLegacy1OpcodeC3_run_of_w0_memory [Bindings] (s t : RamState) (ip :
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_C3
   decode_modrm_form_sse2 s t ip hfetch hmode hf hsse2
-    (fun a b c e f => selectLegacy1OpcodeC3_run_of_w0_memory context hosz hw a b c e f modrm hmod)
+    (selectLegacy1OpcodeC3_run_of_w0_memory context hosz hw modrm hmod)
 
 /-- With `mod ≠ 3`, no `66` prefix, `rex_w = 1`, in 64-bit mode with SSE2: form 2,
 `MOVNTI_MEMq_GPR64`. -/
 theorem selectLegacy1OpcodeC3_run_of_w1_memory (context : Instruction_Context)
     (hosz : context.osz_prefix_present = false) (hw : context.rex_w = 1)
-    (a b c e f : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
-    Select_Legacy_1_Opcode_C3 context true a b c true e f modrm = .ok 2 := by
-  simp [Select_Legacy_1_Opcode_C3, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hosz, hw, HAnd.hAnd, AndOp.and, strictAnd,
+    (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
+    Select_Legacy_1_Opcode_C3 context true true modrm = .ok 2 := by
+  simp [Select_Legacy_1_Opcode_C3, x86_runtime, pure,
+    Except.pure, hmod, hosz, hw, HAnd.hAnd, AndOp.and, strictAnd,
     HOr.hOr, OrOp.or, strictOr]
 
 /-- The opcode-C3 decoder with no `66` prefix, `rex_w = 1` and a memory ModRM (`mod ≠ 3`), with
 SSE2 reported, runs `MOVNTI_MEMq_GPR64` from the state after the ModRM fetch, at `ip + 2`, with
 the ModRM fields. -/
-theorem decodeLegacy1OpcodeC3_run_of_w1_memory [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1OpcodeC3_run_of_w1_memory [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (hosz : context.osz_prefix_present = false)
     (hw : context.rex_w = 1) (modrm : BitVec 8)
     (hmod : modrm.extractLsb' 6 2 ≠ 3#2) (hmode : In64BitMode t) (hf : DecoderFeatures t)
@@ -69,6 +71,6 @@ theorem decodeLegacy1OpcodeC3_run_of_w1_memory [Bindings] (s t : RamState) (ip :
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_C3
   decode_modrm_form_sse2 s t ip hfetch hmode hf hsse2
-    (fun a b c e f => selectLegacy1OpcodeC3_run_of_w1_memory context hosz hw a b c e f modrm hmod)
+    (selectLegacy1OpcodeC3_run_of_w1_memory context hosz hw modrm hmod)
 
 end X86Proofs

@@ -33,7 +33,7 @@ def cvtss2sdFlags (mx : BitVec 32) (_a : BitVec 128) (b : BitVec 32) : BitVec 6 
 def cvtss2sdOk (mx : BitVec 32) (_a : BitVec 128) (b : BitVec 32) : Prop :=
   FpConvertOk 32 64 .Rounding_Mode_RNE true mx b
 
-theorem cvtss2sd_operation [X86.Machine.Bindings] (s : X86.Machine.RamState) (a : BitVec 128)
+theorem cvtss2sd_operation {σ : Type} [X86.Machine.Bindings] (s : X86.State σ) (a : BitVec 128)
     (b : BitVec 32) (hm : MxcsrPre s) (hok : cvtss2sdOk s.MXCSR a b) :
     (X86.Instructions.Operations.CVTSf2Sg 32 128 64 32 a b).run s =
       (.ok (cvtss2sdSpec s.MXCSR a b),

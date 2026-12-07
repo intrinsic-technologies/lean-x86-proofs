@@ -7,7 +7,12 @@ namespace X86Proofs
 
 open X86 X86.Helpers X86.Machine X86.UserProcess
 
-theorem imul_r_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem imul_r_m_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (n : Nat) (hn : n = 64 ∨ n = 32) (hsize : ctx.operand_size = n)
     (haddr : ctx.address_size = asz) (hlock : ctx.lock_prefix_present = false)
@@ -15,9 +20,9 @@ theorem imul_r_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s = (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + n / 8 ≤ 2^32)
-    (hmem : ∀ i, i < n / 8 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + n / 8 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin (n / 8)) :
     (X86.Instructions.IMUL_GPRv_MEMv ip ctx mod reg rm).run s =
       let dst : Operand n := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       let v := dataAccess t "load"
@@ -57,13 +62,12 @@ theorem imul_r_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     refine (specM_bind_run _ _ hread).trans ?_
     spec_bind_rfl
     refine (specM_bind_run _ _ (imul_operation _ 32 (by decide) _ _)).trans ?_
-    spec_bind_rfl
-    spec_bind_rfl
     rw [writeGPR32_run _ _ _ ?hm]
     · rfl
     · exact hmode.of_cs_lma_eq rfl rfl
 
-theorem imul_r16_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem imul_r16_m16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (hsize : ctx.operand_size = 16)
     (haddr : ctx.address_size = asz) (hlock : ctx.lock_prefix_present = false)
@@ -71,9 +75,9 @@ theorem imul_r16_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 6
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s = (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + 2 ≤ 2^32)
-    (hmem : ∀ i, i < 2 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + 2 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin (2)) :
     (X86.Instructions.IMUL_GPRv_MEMv ip ctx mod reg rm).run s =
       let dst : Operand 16 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       let v := dataAccess t "load"

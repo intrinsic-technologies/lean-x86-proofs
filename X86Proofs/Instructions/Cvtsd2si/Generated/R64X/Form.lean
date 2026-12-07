@@ -21,13 +21,13 @@ theorem cvtsd2si_r64_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
     (X86.Instructions.CVTSD2SI_GPR64q_XMMsd ip ctx 3 reg rm).run s =
       let dst : Operand 64 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       let src : Operand 128 := .xmm (gprNumber ctx.rex_b4 ctx.rex_b3 rm)
-      some (.ok (), writeResult
+      (.ok (), writeResult
         ((Operand.mxcsr : Operand 32).write s (mxOr s.MXCSR (cvts2siFlags 64 64 s.MXCSR (src.read s))))
         dst (cvts2siSpec 64 64 s.MXCSR (src.read s)) ip) := by
   unfold X86.Instructions.CVTSD2SI_GPR64q_XMMsd
   simp only [hlock, hw, calculateRM_run_of_mod3 rm ctx hevex, writeResult,
     Operand.write_reg64]
-  pspec_run [
+  spec_run [
     Read_XMM => readXMM128_run _ _ hmode,
     X86.CR4.OSFXSR => cr4OSFXSR_run hsse,
     X86.CR0.EM => cr0EM_run hsse,

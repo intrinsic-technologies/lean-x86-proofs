@@ -8,7 +8,11 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem cmpss_xmm_m32_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
+theorem cmpss_xmm_m32_imm8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t u : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (haddr : ctx.address_size = asz)
     (hlock : ctx.lock_prefix_present = false)
@@ -20,10 +24,10 @@ theorem cmpss_xmm_m32_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : 
     (hfetch : (Mem_Fetch next 8).run t = (.ok imm, u))
     (hrip : Handle_RIP_Relative_Address asz isRip off (BitVec.add next 1#64) = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (hu : DataReady u) (hmt : In64BitMode t) (hmode : In64BitMode u)
+    (hu : DataModel.DataReady u) (hmt : In64BitMode t) (hmode : In64BitMode u)
     (hsse : Prelude.SupportedSSE Bindings.processor u)
-    (hlow : lin.toNat + 4 ≤ 2^32)
-    (hmem : ∀ i, i < 4 → (u.external[lin + BitVec.ofNat 64 i]?).isSome)
+    (hlow : lin.toNat + 4 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read u.external lin 4)
     (hm : MxcsrPre u)
     (hok : cmpfsOk 32 u.MXCSR ((Operand.xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 128).read t)
       ((Operand.mem lin : Operand 32).read u) imm) :
@@ -44,7 +48,7 @@ theorem cmpss_xmm_m32_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : 
   spec_bind_rfl
   refine (specM_bind_run _ _ (s := u) (value := addr) (by
     show (liftM (Handle_RIP_Relative_Address asz isRip off (BitVec.add next 1#64)) :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = _
+      X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = _
     rw [hrip]; rfl)).trans ?_
   spec_run [
     X86.CR4.OSFXSR => cr4OSFXSR_run hsse,
@@ -59,7 +63,7 @@ theorem cmpss_xmm_m32_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : 
     hmode.of_cs_lma_eq rfl rfl
   refine (writeXMM128_run _ _ _ hm').trans ?_
   simp only [writeResult, Operand.write_xmm, Operand.write_mxcsr, Operand.read_xmm,
-    concatBits_xmm_reg]
+    concatBits_gprNumber]
   rfl
 
 end X86Proofs

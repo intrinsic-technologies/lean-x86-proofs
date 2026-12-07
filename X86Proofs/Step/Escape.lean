@@ -12,79 +12,49 @@ that dispatch for one second byte, the analogue of `decodeLegacy0_run_of_opcodeX
 for one-byte opcodes.
 
 The dispatch is a `match` on the byte, so a lemma names the byte; the proof is the same for every
-byte (`decode_legacy1_dispatch`; `decode_legacy1_dispatch_partial` for the decoders that may
-diverge, whose dispatch arm is not a `liftTotal`). Five of the invalid-opcode checks also test the
-`66` and REP prefixes (`decodeLegacy1_modeGuard_run`). Lemmas are given for the second bytes the
-library uses: `00` (sldt, str), `01` (smsw), `10`, `11` (movups/pd, movss), `12`, `13` (movlps/pd,
-movhlps), `16`, `17` (movhps/pd, movlhps), `14`, `15` (unpcklps/pd, unpckhps/pd), `18`–`1D` (the
-reserved hint NOPs), `1E` (endbr64, a reserved NOP), `1F` (nop), `28`, `29` (movaps/pd), `6F`, `7F`
-(movdqa, movdqu), `D6` (movq), `50` (movmskps/pd), `54`–`57` (andps, andnps, orps, xorps and their
-`pd` forms), `51`, `58`, `59`, `5C`–`5F` (the floating-point sqrt, add, mul, sub, min, div, max in
-their `ps`, `pd`, `ss`, `sd` forms), `2E`, `2F` (ucomiss/sd, comiss/sd), `C2` (cmpps/pd/ss/sd),
-`5A`, `5B`, `E6` (the float conversions cvtps2pd, cvtpd2ps, cvtss2sd, cvtsd2ss, cvtdq2ps, cvtdq2pd,
-cvtps2dq, cvttps2dq, cvtpd2dq, cvttpd2dq; `5B` and `E6` may diverge: `PartialSpecM`), `2A`
-(cvtsi2ss, cvtsi2sd), `2C`, `2D` (cvttss2si, cvttsd2si, cvtss2si, cvtsd2si; these may diverge),
-`52`, `53` (rsqrtps/ss, rcpps/ss), `AE` (ldmxcsr, stmxcsr), `2B` (movntps/pd), `E7` (movntdq), `C3`
-(movnti), `F7` (maskmovdqu, maskmovq), `77` (emms), the SSE2 packed-integer opcodes `60`–`6D`,
-`74`–`76`, `D1`–`D5`, `D8`–`E5`, `E8`–`EF`, `F1`–`F6`, `F8`–`FE` (`sse_bin`), `D7` (pmovmskb), `6E`,
-`7E` (movd/movq with a general-purpose register or memory; movq `F3 0F 7E`), `71`–`73` (shifts by an
-immediate), `70` (pshufd, pshufhw), `C4` (pinsrw), `C5` (pextrw), `C6` (shufps/pd) (these four may
-diverge: `PartialSpecM`), `82`–`87` and `80`–`8F` together (`decodeLegacy1_run_of_jccOpcode32`; Jcc
-rel32), `40`–`4F` together (`decodeLegacy1_run_of_cmovOpcode`; CMOVcc), `90`–`9F` together
-(`decodeLegacy1_run_of_setccOpcode`; SETcc), `C8`–`CF` together (`decodeLegacy1_run_of_bswapOpcode`;
-BSWAP), `A0`, `A8` (push fs, push gs), `A2` (cpuid), `A3`, `AB`, `B3`, `BA`, `BB` (bit test), `A4`,
-`A5`, `AC`, `AD` (shld, shrd), `AF` (imul), `B0`, `B1` (cmpxchg), `B6`, `B7` (movzx), `BE`, `BF`
-(movsx), `BC`, `BD` (bit scan), `C0`, `C1` (xadd), `C7` (cmpxchg8b). This is the one place that
-looks inside `Decode_Legacy_1` (architecture rule 5).
+byte (`decode_legacy1_dispatch`). The decoder reads 64-bit mode once, before its invalid-opcode
+checks (five of which also test the `66` and REP prefixes). Lemmas are given for the second bytes
+the library uses: `00` (sldt, str), `01` (smsw), `10`, `11` (movups/pd, movss), `12`, `13`
+(movlps/pd, movhlps), `16`, `17` (movhps/pd, movlhps), `14`, `15` (unpcklps/pd, unpckhps/pd),
+`18`–`1D` (the reserved hint NOPs), `1E` (endbr64, a reserved NOP), `1F` (nop), `28`, `29`
+(movaps/pd), `6F`, `7F` (movdqa, movdqu), `D6` (movq), `50` (movmskps/pd), `54`–`57` (andps, andnps,
+orps, xorps and their `pd` forms), `51`, `58`, `59`, `5C`–`5F` (the floating-point sqrt, add, mul,
+sub, min, div, max in their `ps`, `pd`, `ss`, `sd` forms), `2E`, `2F` (ucomiss/sd, comiss/sd), `C2`
+(cmpps/pd/ss/sd), `5A`, `5B`, `E6` (the float conversions cvtps2pd, cvtpd2ps, cvtss2sd, cvtsd2ss,
+cvtdq2ps, cvtdq2pd, cvtps2dq, cvttps2dq, cvtpd2dq, cvttpd2dq), `2A` (cvtsi2ss, cvtsi2sd), `2C`, `2D`
+(cvttss2si, cvttsd2si, cvtss2si, cvtsd2si), `52`, `53` (rsqrtps/ss, rcpps/ss), `AE` (ldmxcsr,
+stmxcsr), `2B` (movntps/pd), `E7` (movntdq), `C3` (movnti), `F7` (maskmovdqu, maskmovq), `77`
+(emms), the SSE2 packed-integer opcodes `60`–`6D`, `74`–`76`, `D1`–`D5`, `D8`–`E5`, `E8`–`EF`,
+`F1`–`F6`, `F8`–`FE` (`sse_bin`), `D7` (pmovmskb), `6E`, `7E` (movd/movq with a general-purpose
+register or memory; movq `F3 0F 7E`), `71`–`73` (shifts by an immediate), `70` (pshufd, pshufhw),
+`C4` (pinsrw), `C5` (pextrw), `C6` (shufps/pd) (these four may diverge: `PartialSpecM`), `82`–`87`
+and `80`–`8F` together (`decodeLegacy1_run_of_jccOpcode32`; Jcc rel32), `40`–`4F` together
+(`decodeLegacy1_run_of_cmovOpcode`; CMOVcc), `90`–`9F` together (`decodeLegacy1_run_of_setccOpcode`;
+SETcc), `C8`–`CF` together (`decodeLegacy1_run_of_bswapOpcode`; BSWAP), `A0`, `A8` (push fs, push
+gs), `A2` (cpuid), `A3`, `AB`, `B3`, `BA`, `BB` (bit test), `A4`, `A5`, `AC`, `AD` (shld, shrd),
+`AF` (imul), `B0`, `B1` (cmpxchg), `B6`, `B7` (movzx), `BE`, `BF` (movsx), `BC`, `BD` (bit scan),
+`C0`, `C1` (xadd), `C7` (cmpxchg8b), `05` (syscall). This is the one place that looks inside
+`Decode_Legacy_1` (architecture rule 5).
 -/
 
 namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-/--
-One of `Decode_Legacy_1`'s invalid-opcode checks that also tests the `66` and REP prefixes
-(`opcode == n and not osz and rep == 0`), once the opcode is known not to be `n`: in 64-bit
-mode it passes whatever the prefixes.
--/
-theorem decodeLegacy1_modeGuard_run [Bindings] (s : RamState) (a b : Bool)
-    (next : Unit → X86.Runtime.PartialSpecM X86.Exception RamState Unit) (hmode : In64BitMode s) :
-    (do
-      let mode ← X86.Runtime.liftTotal In_64Bit_Mode
-      if strictAnd (strictAnd (strictAnd mode false) a) b then
-        let result : Unit ← liftM Report_Invalid_Opcode
-        next result
-      else
-        next ()).run s = (next ()).run s := by
-  rw [partialSpecM_liftTotal_bind_run _ _ hmode]
-  rfl
+variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
 
-/-- Proof of a `decode_legacy1_XX` lemma: skip the REX2 branch, take the fetched opcode, pass the
-invalid-opcode checks, and reduce the dispatch `match`. -/
+/-- Proof of a `decode_legacy1_XX` lemma: skip the REX2 branch, take the fetched opcode and the mode
+read, pass the invalid-opcode checks, and reduce the dispatch `match`. -/
 local macro "decode_legacy1_dispatch" hrex2:term:max hfetch:term:max hmode:term:max : tactic => `(tactic| (
   unfold Decode_Legacy_1
   rw [ite_eq_right (fun h => Bool.false_ne_true (($hrex2).symm.trans h))]
   rw [partialSpecM_liftTotal_bind_run _ _ $hfetch]
-  repeat erw [decodeLegacy0_modeGuard_run _ _ $hmode]
-  repeat erw [decodeLegacy1_modeGuard_run _ _ _ _ $hmode]
-  rfl))
-
-/-- `decode_legacy1_dispatch` for a byte whose opcode decoder may diverge (`PartialSpecM`: `70`,
-`C4`, `C5`, `C6`): the dispatch arm is the decoder itself rather than its `liftTotal`, so the four
-prefix-testing checks are passed one by one and the last check's mode read is run explicitly. -/
-local macro "decode_legacy1_dispatch_partial" hrex2:term:max hfetch:term:max hmode:term:max :
-    tactic => `(tactic| (
-  unfold Decode_Legacy_1
-  rw [ite_eq_right (fun h => Bool.false_ne_true (($hrex2).symm.trans h))]
-  rw [partialSpecM_liftTotal_bind_run _ _ $hfetch]
-  repeat erw [decodeLegacy0_modeGuard_run _ _ $hmode]
-  iterate 4 erw [decodeLegacy1_modeGuard_run _ _ _ _ $hmode]
   rw [partialSpecM_liftTotal_bind_run _ _ $hmode]
   rfl))
 
 section
 
-variable [Bindings] (s u : RamState) (ip : BitVec 64) (context : Instruction_Context)
+variable [Bindings] (s u : X86.State σ) (ip : BitVec 64) (context : Instruction_Context)
   (hrex2 : context.rex2_prefix_present = false) (hmode : In64BitMode u)
 include hrex2 hmode
 
@@ -92,6 +62,11 @@ include hrex2 hmode
 decoder. -/
 theorem decodeLegacy1_run_of_opcode00 (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x00, u)) :
     (Decode_Legacy_1 ip context).run s = some ((Decode_Legacy_1_Opcode_00 ip context).run u) := by
+  decode_legacy1_dispatch hrex2 hfetch hmode
+
+/-- `Decode_Legacy_1` on second byte `05` (`SYSCALL`) dispatches to its opcode decoder. -/
+theorem decodeLegacy1_run_of_opcode05 (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x05, u)) :
+    (Decode_Legacy_1 ip context).run s = some ((Decode_Legacy_1_Opcode_05 ip context).run u) := by
   decode_legacy1_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_1` on second byte `01` (group 7: SMSW, SGDT, …) dispatches to its opcode
@@ -288,14 +263,14 @@ theorem decodeLegacy1_run_of_opcode5A (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x
 /-- `Decode_Legacy_1` on second byte `5B` (`cvtdq2ps`, `cvtps2dq`, `cvttps2dq`) dispatches to its
 opcode decoder, which may diverge (`PartialSpecM`). -/
 theorem decodeLegacy1_run_of_opcode5B (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x5B, u)) :
-    (Decode_Legacy_1 ip context).run s = (Decode_Legacy_1_Opcode_5B ip context).run u := by
-  decode_legacy1_dispatch_partial hrex2 hfetch hmode
+    (Decode_Legacy_1 ip context).run s = some ((Decode_Legacy_1_Opcode_5B ip context).run u) := by
+  decode_legacy1_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_1` on second byte `E6` (`cvtdq2pd`, `cvttpd2dq`, `cvtpd2dq`) dispatches to its
-opcode decoder, which may diverge (`PartialSpecM`). -/
+opcode decoder. -/
 theorem decodeLegacy1_run_of_opcodeE6 (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xE6, u)) :
-    (Decode_Legacy_1 ip context).run s = (Decode_Legacy_1_Opcode_E6 ip context).run u := by
-  decode_legacy1_dispatch_partial hrex2 hfetch hmode
+    (Decode_Legacy_1 ip context).run s = some ((Decode_Legacy_1_Opcode_E6 ip context).run u) := by
+  decode_legacy1_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_1` on second byte `2A` (`cvtsi2ss`, `cvtsi2sd`, …) dispatches to its opcode
 decoder. -/
@@ -304,16 +279,16 @@ theorem decodeLegacy1_run_of_opcode2A (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x
   decode_legacy1_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_1` on second byte `2C` (`cvttss2si`, `cvttsd2si`, …) dispatches to its opcode
-decoder, which may diverge (`PartialSpecM`). -/
+decoder. -/
 theorem decodeLegacy1_run_of_opcode2C (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x2C, u)) :
-    (Decode_Legacy_1 ip context).run s = (Decode_Legacy_1_Opcode_2C ip context).run u := by
-  decode_legacy1_dispatch_partial hrex2 hfetch hmode
+    (Decode_Legacy_1 ip context).run s = some ((Decode_Legacy_1_Opcode_2C ip context).run u) := by
+  decode_legacy1_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_1` on second byte `2D` (`cvtss2si`, `cvtsd2si`, …) dispatches to its opcode
-decoder, which may diverge (`PartialSpecM`). -/
+decoder. -/
 theorem decodeLegacy1_run_of_opcode2D (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x2D, u)) :
-    (Decode_Legacy_1 ip context).run s = (Decode_Legacy_1_Opcode_2D ip context).run u := by
-  decode_legacy1_dispatch_partial hrex2 hfetch hmode
+    (Decode_Legacy_1 ip context).run s = some ((Decode_Legacy_1_Opcode_2D ip context).run u) := by
+  decode_legacy1_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_1` on second byte `52` (`rsqrtps`, `rsqrtss`) dispatches to its opcode
 decoder. -/
@@ -422,7 +397,7 @@ theorem decodeLegacy1_run_of_opcode6F (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x
 decoder, which may diverge (`PartialSpecM`). -/
 theorem decodeLegacy1_run_of_opcode70 (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x70, u)) :
     (Decode_Legacy_1 ip context).run s = (Decode_Legacy_1_Opcode_70 ip context).run u := by
-  decode_legacy1_dispatch_partial hrex2 hfetch hmode
+  decode_legacy1_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_1` on second byte `71` (group 12: `psrlw`, `psraw`, `psllw` by an immediate)
 dispatches to its opcode decoder. -/
@@ -615,19 +590,19 @@ theorem decodeLegacy1_run_of_opcodeC1 (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x
 diverge (`PartialSpecM`). -/
 theorem decodeLegacy1_run_of_opcodeC4 (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xC4, u)) :
     (Decode_Legacy_1 ip context).run s = (Decode_Legacy_1_Opcode_C4 ip context).run u := by
-  decode_legacy1_dispatch_partial hrex2 hfetch hmode
+  decode_legacy1_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_1` on second byte `C5` (`pextrw`) dispatches to its opcode decoder, which may
 diverge (`PartialSpecM`). -/
 theorem decodeLegacy1_run_of_opcodeC5 (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xC5, u)) :
     (Decode_Legacy_1 ip context).run s = (Decode_Legacy_1_Opcode_C5 ip context).run u := by
-  decode_legacy1_dispatch_partial hrex2 hfetch hmode
+  decode_legacy1_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_1` on second byte `C6` (`shufps`, `shufpd`) dispatches to its opcode decoder,
 which may diverge (`PartialSpecM`). -/
 theorem decodeLegacy1_run_of_opcodeC6 (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xC6, u)) :
     (Decode_Legacy_1 ip context).run s = (Decode_Legacy_1_Opcode_C6 ip context).run u := by
-  decode_legacy1_dispatch_partial hrex2 hfetch hmode
+  decode_legacy1_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_1` on second byte `C7` (group 9: `cmpxchg8b m64`) dispatches to its opcode
 decoder. -/
@@ -975,11 +950,12 @@ theorem setccOpcode_ne (cc : BitVec 4) : setccOpcode cc ≠ 0x38 ∧ setccOpcode
   revert cc
   decide
 
-/-- A long multi-byte NOP, `66 66 66 66 2E 0F 1F …`: the scan reaches `Decode_Legacy_1` at RIP + 6
+/-- keccak's longest NOP, `66 66 66 66 2E 0F 1F …`: the scan reaches `Decode_Legacy_1` at RIP + 6
 after 7 fetches, with operand size 16; the `2E` prefix leaves the segment alone in 64-bit mode. -/
-example [Bindings] (s : RamState) (h : ReadyToStep s) (rest : List UInt8)
+example [Bindings] [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] (s : X86.State σ)
+    (h : ReadyToStep s) (rest : List UInt8)
     (hcode : BytesAt s s.RIP ([0x66, 0x66, 0x66, 0x66, 0x2E] ++ 0x0F :: 0x1F :: rest))
-    (hlow : s.RIP.toNat + ([0x66, 0x66, 0x66, 0x66, 0x2E] ++ 0x0F :: 0x1F :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + ([0x66, 0x66, 0x66, 0x66, 0x2E] ++ 0x0F :: 0x1F :: rest).length ≤ memoryLimit σ) :
     Fetch_And_Execute.run (beforeFetch s) =
       (completeDecoded false
         (Decode_Legacy_1 (BitVec.add s.RIP 6#64) (oszContext s.DS))).run

@@ -6,11 +6,16 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem decodeLegacy1_run_of_0F_18_r6_memory [Bindings] (s : RamState) (h : ReadyToStep s)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem decodeLegacy1_run_of_0F_18_r6_memory [Bindings] [MemoryModel σ] (s : X86.State σ)
+    (h : ReadyToStep s)
     (pre : List UInt8) (hpre : ∀ p ∈ pre, NopPrefix p) (hlen : pre.length + 3 ≤ 15) (modrm : UInt8)
     (hmod : modrmMod modrm ≠ 3) (hreg : modrmReg modrm = 6) (rest : List UInt8)
     (hcode : BytesAt s s.RIP (pre ++ 0x0F :: 0x18 :: modrm :: rest))
-    (hlow : s.RIP.toNat + (pre ++ 0x0F :: 0x18 :: modrm :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (pre ++ 0x0F :: 0x18 :: modrm :: rest).length ≤ memoryLimit σ) :
     (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 1)))
         (scanContext s.DS (PrefixSegments.ofState s) pre)).run (afterFetches (beforeFetch s) (pre.length + 2)) =
       some ((X86.Instructions.NOP_MEMv_0F18r6 (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 3)))
@@ -30,7 +35,7 @@ theorem decodeLegacy1_run_of_0F_18_r6_memory [Bindings] (s : RamState) (h : Read
   rw [show pre.length + 3 + 1 = pre.length + 4 by omega,
     show pre.length + 2 = pre.length + 1 + 1 by omega, ← add_ofNat_add] at f3
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) (pre.length + 4)) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features

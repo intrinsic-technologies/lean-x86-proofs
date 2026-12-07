@@ -9,6 +9,9 @@ import X86Proofs.Instructions.Nop.Triple
 effect `nopEffect p (nopMemLen pre am)` (RIP only), precondition RIP = `p` (the operand is never
 read).
 
+- `nop_m_effect_step`, `nop_m_effect_exact`: the step's effect and that it keeps memory, on any
+  memory model.
+
 - `nop_m_triple_of_bytes`: for any such prefix run (at most 7) and addressing shape without
   REX.B/X.
 - `nop_m_triple`: the same with the bytes and the length given as concrete values (checked by
@@ -19,23 +22,44 @@ Examples: multi-byte NOP encodings from 3 to 13 bytes.
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
 
 /-- The step behind `nop_m_triple_of_bytes`: from a ready state with the instruction in memory and
 the precondition, one `step` reaches a ready state with the effect `nopEffect`. -/
-theorem nop_m_effect_step [Bindings] (p : BitVec 64) (pre : List UInt8)
+theorem nop_m_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (pre : List UInt8)
     (hpre : ∀ q ∈ pre, NopPrefix q) (hlen : pre.length ≤ 7) (am : AddrMode) (hv : am.Valid)
     (hb : am.rexB = 0) (hx : am.rexX = 0) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (encodeNopM pre am))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (encodeNopM pre am))
       (fun _ => nopEffect p (nopMemLen pre am)) := by
   rintro s h hcode rfl
-  have hl := hcode.low (by simp [encodeNopM]; omega) (by
+  have hl := hcode.below (by simp [encodeNopM]; omega) (by
     have := am.tail_length_le
     simp [encodeNopM]; omega)
   simp only [encodeNopM, List.length_append, List.length_cons] at hl
   exact ⟨_, nop_m_step s h pre hpre hlen am hv hb hx hcode.bytesAt
       (by simp only [nopMemLen]; omega),
     ReadyToStep.afterStep_withNextIP h _ _, nopEffect_holds h _⟩
+
+/-- The step of the multi-byte NOP keeps memory, as its effect, which writes none, says: the
+operand is never read or written. -/
+theorem nop_m_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (pre : List UInt8)
+    (hpre : ∀ q ∈ pre, NopPrefix q) (hlen : pre.length ≤ 7) (am : AddrMode) (hv : am.Valid)
+    (hb : am.rexB = 0) (hx : am.rexX = 0) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (encodeNopM pre am))
+      (fun _ => nopEffect p (nopMemLen pre am)) :=
+  StepExact.of_keeps (fun s h hcode hpre' => by
+      obtain rfl := hpre'
+      have hl := hcode.below (by simp [encodeNopM]; omega) (by
+        have := am.tail_length_le
+        simp [encodeNopM]; omega)
+      simp only [encodeNopM, List.length_append, List.length_cons] at hl
+      exact ⟨_, nop_m_step s h pre hpre hlen am hv hb hx hcode.bytesAt
+        (by simp only [nopMemLen]; omega), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 /-- The triple for the multi-byte NOP `pre 0F 1F /0` (`mod ≠ 3`) at `p`: only RIP moves, to
 `p + nopMemLen pre am`. -/

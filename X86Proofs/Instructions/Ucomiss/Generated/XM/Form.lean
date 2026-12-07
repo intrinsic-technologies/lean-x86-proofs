@@ -8,7 +8,11 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem ucomiss_xmm_m32_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
+theorem ucomiss_xmm_m32_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (haddr : ctx.address_size = asz)
     (hrep : ctx.rep_prefix = 0)
@@ -20,9 +24,9 @@ theorem ucomiss_xmm_m32_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVe
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t) (hsse : Prelude.SupportedSSE Bindings.processor t)
-    (hlow : lin.toNat + 4 ≤ 2^32)
-    (hmem : ∀ i, i < 4 → (t.external[lin + BitVec.ofNat 64 i]?).isSome)
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t) (hsse : Prelude.SupportedSSE Bindings.processor t)
+    (hlow : lin.toNat + 4 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin 4)
     (hm : MxcsrPre t)
     (hok : ucomisOk 32 t.MXCSR ((Operand.xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 128).read t)
       ((Operand.mem lin : Operand 32).read t)) :
@@ -36,8 +40,6 @@ theorem ucomiss_xmm_m32_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVe
   unfold X86.Instructions.UCOMISS_XMMss_MEMss
   simp only [haddr, hrep, hlock, hosz]
   refine (specM_bind_run _ _ hea).trans ?_
-  spec_bind_rfl
-  spec_bind_rfl
   refine (specM_bind_run _ _ (readXMM128_run _ _ hmode)).trans ?_
   refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
   spec_run [

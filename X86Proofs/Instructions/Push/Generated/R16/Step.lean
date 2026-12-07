@@ -27,7 +27,7 @@ theorem push_r16_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List 
   have hlow' : s.RIP.toNat + (pre ++ [op]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_push_at s h _ hrex2 op hop _ pre.length (by omega)
     (by simp) hcode hlow'
   obtain ⟨hd, hss⟩ := call_start h (pre.length + 2)

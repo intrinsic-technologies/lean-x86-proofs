@@ -25,16 +25,22 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+section Model
+
+variable {σ : Type} [PhysicalMemory σ] [Bindings]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+
 /--
 Fetch side of a REX + legacy-opcode instruction. If `rex :: op :: rest` is stored at RIP and lies
-below 4 GiB, then `Fetch_And_Execute` scans the REX prefix and the opcode (two fetches) and hands over to the legacy
+below the memory model's limit, then `Fetch_And_Execute` scans the REX prefix and the opcode (two fetches) and hands over to the legacy
 decoder at RIP + 1 with the REX bits in the context.
 -/
-theorem fetchAndExecute_rex [Bindings]
-    (s : RamState) (h : ReadyToStep s) (rex op : UInt8) (rest : List UInt8)
+theorem fetchAndExecute_rex
+    (s : X86.State σ) (h : ReadyToStep s) (rex op : UInt8) (rest : List UInt8)
     (hrex : RexPrefix rex.toBitVec) (hop : LegacyOpcode op.toBitVec)
     (hcode : BytesAt s s.RIP (rex :: op :: rest))
-    (hlow : s.RIP.toNat + (rex :: op :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (rex :: op :: rest).length ≤ memoryLimit σ) :
     Fetch_And_Execute.run (beforeFetch s) =
       (completeDecoded (scanPreservesRepeat op.toBitVec (rexContext s.DS rex.toBitVec)) (Decode_Legacy_0 (BitVec.add s.RIP 1#64) (rexContext s.DS rex.toBitVec))).run
         (afterFetches (beforeFetch s) 2) := by
@@ -44,20 +50,20 @@ theorem fetchAndExecute_rex [Bindings]
 
 /--
 Step wrapper for a REX + legacy-opcode instruction. Under `ReadyToStep s`, with
-`rex :: op :: rest` at RIP and below 4 GiB: if the legacy decoder, run at RIP + 1 from the state after the
+`rex :: op :: rest` at RIP and below the memory model's limit: if the legacy decoder, run at RIP + 1 from the state after the
 prefix scan, returns normally with state `t` in 64-bit mode, then `step s` runs normally and its
 result is `finishStep (finishDecoded effectiveRepeat t)`. The decoder premise stays raw;
 the result includes the generated REP completion cleanup (`finishDecoded`).
 -/
-theorem step_rex_legacy0 [Bindings]
-    (s t : RamState) (h : ReadyToStep s) (rex op : UInt8) (rest : List UInt8)
+theorem step_rex_legacy0
+    (s t : X86.State σ) (h : ReadyToStep s) (rex op : UInt8) (rest : List UInt8)
     (hrex : RexPrefix rex.toBitVec) (hop : LegacyOpcode op.toBitVec)
     (hcode : BytesAt s s.RIP (rex :: op :: rest))
-    (hlow : s.RIP.toNat + (rex :: op :: rest).length ≤ 2^32)
+    (hlow : s.RIP.toNat + (rex :: op :: rest).length ≤ memoryLimit σ)
     (hdecode : (Decode_Legacy_0 (BitVec.add s.RIP 1#64) (rexContext s.DS rex.toBitVec)).run
         (afterFetches (beforeFetch s) 2) = some (.ok (), t))
     (hmode : In64BitMode t) :
-    X86.Machine.step s = some (.next (finishStep (finishDecoded (scanPreservesRepeat op.toBitVec (rexContext s.DS rex.toBitVec)) t))) := by
+    X86.Machine.step s translation events = some (.next (finishStep (finishDecoded (scanPreservesRepeat op.toBitVec (rexContext s.DS rex.toBitVec)) t))) := by
   apply step_of_fetchAndExecute s _ h.readyToStepCore _
     (hmode.of_cs_lma_eq (by cases (scanPreservesRepeat op.toBitVec (rexContext s.DS rex.toBitVec)) <;> rfl) (by cases (scanPreservesRepeat op.toBitVec (rexContext s.DS rex.toBitVec)) <;> rfl))
   rw [fetchAndExecute_rex s h rex op rest hrex hop hcode hlow]
@@ -69,10 +75,10 @@ theorem step_rex_legacy0 [Bindings]
 Fetch side of a one-byte legacy opcode with no prefix (e.g. `A4`, `movsb`): `Fetch_And_Execute`
 fetches the opcode and hands over to the legacy decoder at RIP with the default context.
 -/
-theorem fetchAndExecute_none [Bindings]
-    (s : RamState) (h : ReadyToStep s) (op : UInt8) (rest : List UInt8)
+theorem fetchAndExecute_none
+    (s : X86.State σ) (h : ReadyToStep s) (op : UInt8) (rest : List UInt8)
     (hop : LegacyOpcode op.toBitVec) (hcode : BytesAt s s.RIP (op :: rest))
-    (hlow : s.RIP.toNat + (op :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (op :: rest).length ≤ memoryLimit σ) :
     Fetch_And_Execute.run (beforeFetch s) =
       (completeDecoded (scanPreservesRepeat op.toBitVec (legacyContext s.DS)) (Decode_Legacy_0 s.RIP (legacyContext s.DS))).run (afterFetches (beforeFetch s) 1) := by
   have := fetchAndExecute_scan_legacy0 s h [] op rest (by simp) hop (by simp) hcode hlow
@@ -80,14 +86,14 @@ theorem fetchAndExecute_none [Bindings]
     from BitVec.add_zero _] at this
 
 /-- Step wrapper for a one-byte legacy opcode with no prefix (see `step_rex_legacy0`). -/
-theorem step_none_legacy0 [Bindings]
-    (s t : RamState) (h : ReadyToStep s) (op : UInt8) (rest : List UInt8)
+theorem step_none_legacy0
+    (s t : X86.State σ) (h : ReadyToStep s) (op : UInt8) (rest : List UInt8)
     (hop : LegacyOpcode op.toBitVec) (hcode : BytesAt s s.RIP (op :: rest))
-    (hlow : s.RIP.toNat + (op :: rest).length ≤ 2^32)
+    (hlow : s.RIP.toNat + (op :: rest).length ≤ memoryLimit σ)
     (hdecode : (Decode_Legacy_0 s.RIP (legacyContext s.DS)).run
         (afterFetches (beforeFetch s) 1) = some (.ok (), t))
     (hmode : In64BitMode t) :
-    X86.Machine.step s = some (.next (finishStep (finishDecoded (scanPreservesRepeat op.toBitVec (legacyContext s.DS)) t))) := by
+    X86.Machine.step s translation events = some (.next (finishStep (finishDecoded (scanPreservesRepeat op.toBitVec (legacyContext s.DS)) t))) := by
   apply step_of_fetchAndExecute s _ h.readyToStepCore _
     (hmode.of_cs_lma_eq (by cases (scanPreservesRepeat op.toBitVec (legacyContext s.DS)) <;> rfl) (by cases (scanPreservesRepeat op.toBitVec (legacyContext s.DS)) <;> rfl))
   rw [fetchAndExecute_none s h op rest hop hcode hlow]
@@ -97,10 +103,10 @@ theorem step_none_legacy0 [Bindings]
 Fetch side of `F3 op` (a REP prefix and a one-byte legacy opcode): two prefix-scan fetches, then
 the legacy decoder at RIP + 1 with `rep_prefix = 243`.
 -/
-theorem fetchAndExecute_f3 [Bindings]
-    (s : RamState) (h : ReadyToStep s) (op : UInt8) (rest : List UInt8)
+theorem fetchAndExecute_f3
+    (s : X86.State σ) (h : ReadyToStep s) (op : UInt8) (rest : List UInt8)
     (hop : LegacyOpcode op.toBitVec) (hcode : BytesAt s s.RIP (0xF3 :: op :: rest))
-    (hlow : s.RIP.toNat + (0xF3 :: op :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (0xF3 :: op :: rest).length ≤ memoryLimit σ) :
     Fetch_And_Execute.run (beforeFetch s) =
       (completeDecoded (scanPreservesRepeat op.toBitVec (repContext s.DS)) (Decode_Legacy_0 (BitVec.add s.RIP 1#64) (repContext s.DS))).run
         (afterFetches (beforeFetch s) 2) := by
@@ -108,18 +114,20 @@ theorem fetchAndExecute_f3 [Bindings]
     hcode hlow
 
 /-- Step wrapper for `F3 op` (see `step_rex_legacy0`). -/
-theorem step_f3_legacy0 [Bindings]
-    (s t : RamState) (h : ReadyToStep s) (op : UInt8) (rest : List UInt8)
+theorem step_f3_legacy0
+    (s t : X86.State σ) (h : ReadyToStep s) (op : UInt8) (rest : List UInt8)
     (hop : LegacyOpcode op.toBitVec) (hcode : BytesAt s s.RIP (0xF3 :: op :: rest))
-    (hlow : s.RIP.toNat + (0xF3 :: op :: rest).length ≤ 2^32)
+    (hlow : s.RIP.toNat + (0xF3 :: op :: rest).length ≤ memoryLimit σ)
     (hdecode : (Decode_Legacy_0 (BitVec.add s.RIP 1#64) (repContext s.DS)).run
         (afterFetches (beforeFetch s) 2) = some (.ok (), t))
     (hmode : In64BitMode t) :
-    X86.Machine.step s = some (.next (finishStep (finishDecoded (scanPreservesRepeat op.toBitVec (repContext s.DS)) t))) := by
+    X86.Machine.step s translation events = some (.next (finishStep (finishDecoded (scanPreservesRepeat op.toBitVec (repContext s.DS)) t))) := by
   apply step_of_fetchAndExecute s _ h.readyToStepCore _
     (hmode.of_cs_lma_eq (by cases (scanPreservesRepeat op.toBitVec (repContext s.DS)) <;> rfl) (by cases (scanPreservesRepeat op.toBitVec (repContext s.DS)) <;> rfl))
   rw [fetchAndExecute_f3 s h op rest hop hcode hlow]
   exact completeDecoded_run_ok _ _ hdecode
+
+end Model
 
 /--
 Fetch side of `F3 rex op` (a REP prefix, a REX prefix and a one-byte legacy opcode, e.g.

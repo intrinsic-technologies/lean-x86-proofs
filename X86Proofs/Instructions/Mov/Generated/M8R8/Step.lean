@@ -7,7 +7,12 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem mov_m8_r8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem mov_m8_r8_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State σ)
+    (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hlen : pre.length ≤ 8)
     (haddr : (scanContext s.DS (PrefixSegments.ofState s) pre).address_size = 64)
     (hrex2 : (scanContext s.DS (PrefixSegments.ofState s) pre).rex2_prefix_present = false)
@@ -18,23 +23,23 @@ theorem mov_m8_r8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List
       (gprNumber (scanContext s.DS (PrefixSegments.ofState s) pre).rex_r4 (scanContext s.DS (PrefixSegments.ofState s) pre).rex_r3
         reg).toNat < 4)
     (hcode : BytesAt s s.RIP (pre ++ 0x88 :: am.modrm reg :: am.tail))
-    (hlow : s.RIP.toNat + (pre.length + 2 + am.tail.length) ≤ 2^32)
-    (hw : MemWritable s (segAddr (scanContext s.DS (PrefixSegments.ofState s) pre) (am.addrAt s (pre.length + 2 + am.tail.length))) 1) :
+    (hlow : s.RIP.toNat + (pre.length + 2 + am.tail.length) ≤ memoryLimit σ)
+    (hw : DataWritable s (segAddr (scanContext s.DS (PrefixSegments.ofState s) pre) (am.addrAt s (pre.length + 2 + am.tail.length))) 1) :
     let ctx := scanContext s.DS (PrefixSegments.ofState s) pre
     let addr := segAddr ctx (am.addrAt s (pre.length + 2 + am.tail.length))
     let src : Operand 8 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
-    X86.Machine.step s = some (.next (afterStep s (pre.length + 2 + am.tail.length) fun t =>
+    X86.Machine.step s translation events = some (.next (afterStep s (pre.length + 2 + am.tail.length) fun t =>
       writeResult (dataAccess t "store") (.mem addr : Operand 8) (movSpec (src.read s))
         (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length))))) := by
   intro ctx addr src
   have hlen' : (pre ++ 0x88 :: am.modrm reg :: am.tail).length =
       pre.length + 2 + am.tail.length := by simp; omega
   have hlow' : s.RIP.toNat +
-      (pre ++ 0x88 :: am.modrm reg :: am.tail).length ≤ 2^32 := by
+      (pre ++ 0x88 :: am.modrm reg :: am.tail).length ≤ memoryLimit σ := by
     rw [hlen']; exact hlow
   have h5 := am.tail_length_le
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hrip := handleRIPRelativeAddress_addrMode_run am (beforeFetch s)
     (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length)))
   rw [AddrMode.addr_of_gpr rfl] at hrip
@@ -46,21 +51,22 @@ theorem mov_m8_r8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List
       (pre ++ 0x88 :: am.modrm reg :: (am.tail ++ [])) := by
     simpa using hcode
   have hlow2 : s.RIP.toNat +
-      (pre ++ 0x88 :: am.modrm reg :: (am.tail ++ [])).length ≤ 2^32 := by
+      (pre ++ 0x88 :: am.modrm reg :: (am.tail ++ [])).length ≤ memoryLimit σ := by
     simp only [List.length_append, List.length_cons, List.length_nil]; omega
-  have hea := memAlu_ea_seg s h pre 0x88 reg am hv [] _ hctx hcode2 hlow2 (by omega)
+  have hea := memAlu_ea_seg_data s h pre 0x88 reg am hv [] _ hctx hcode2 hlow2 (by omega)
   rw [show pre.length + 3 + am.tail.length = pre.length + 2 + am.tail.length + 1 by omega] at hea
   rw [mov_m8_r8_form _ _ _ _ _ _ _ hreg haddr hlock _ _ _ _ _ hea hrip
-    _ (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) (hmode _)
+    _ (SegAccess.eff_ready h hctx.seg am.isStack _) (memAlu_dataReady_data h _) (hmode _)
     (hw.of_external_eq rfl)] at hdecode
   simp only [Operand.read_afterFetches, Operand.read_beforeFetch] at hdecode
-  apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
+  apply eq_of_finishDecoded (fun t : X86.State σ => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_scan_legacy0 s _ h pre 0x88 _ hpre
     (legacyOpcode_of_check _ ⟨by decide, by decide⟩) (by omega) hcode hlow' hdecode
     ((hmode (pre.length + 2 + am.tail.length + 1)).of_cs_lma_eq rfl rfl)
 
-theorem mov_m8_r8_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
+theorem mov_m8_r8_a32_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State σ)
+    (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hlen : pre.length ≤ 8)
     (haddr : (scanContext s.DS (PrefixSegments.ofState s) pre).address_size = 32)
     (hrex2 : (scanContext s.DS (PrefixSegments.ofState s) pre).rex2_prefix_present = false)
@@ -71,23 +77,23 @@ theorem mov_m8_r8_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : 
       (gprNumber (scanContext s.DS (PrefixSegments.ofState s) pre).rex_r4 (scanContext s.DS (PrefixSegments.ofState s) pre).rex_r3
         reg).toNat < 4)
     (hcode : BytesAt s s.RIP (pre ++ 0x88 :: am.modrm reg :: am.tail))
-    (hlow : s.RIP.toNat + (pre.length + 2 + am.tail.length) ≤ 2^32)
-    (hw : MemWritable s (segAddr (scanContext s.DS (PrefixSegments.ofState s) pre) (am.addrAt32 s (pre.length + 2 + am.tail.length))) 1) :
+    (hlow : s.RIP.toNat + (pre.length + 2 + am.tail.length) ≤ memoryLimit σ)
+    (hw : DataWritable s (segAddr (scanContext s.DS (PrefixSegments.ofState s) pre) (am.addrAt32 s (pre.length + 2 + am.tail.length))) 1) :
     let ctx := scanContext s.DS (PrefixSegments.ofState s) pre
     let addr := segAddr ctx (am.addrAt32 s (pre.length + 2 + am.tail.length))
     let src : Operand 8 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
-    X86.Machine.step s = some (.next (afterStep s (pre.length + 2 + am.tail.length) fun t =>
+    X86.Machine.step s translation events = some (.next (afterStep s (pre.length + 2 + am.tail.length) fun t =>
       writeResult (dataAccess t "store") (.mem addr : Operand 8) (movSpec (src.read s))
         (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length))))) := by
   intro ctx addr src
   have hlen' : (pre ++ 0x88 :: am.modrm reg :: am.tail).length =
       pre.length + 2 + am.tail.length := by simp; omega
   have hlow' : s.RIP.toNat +
-      (pre ++ 0x88 :: am.modrm reg :: am.tail).length ≤ 2^32 := by
+      (pre ++ 0x88 :: am.modrm reg :: am.tail).length ≤ memoryLimit σ := by
     rw [hlen']; exact hlow
   have h5 := am.tail_length_le
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hrip := handleRIPRelativeAddress_addrMode32_run am (beforeFetch s)
     (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length)))
   rw [AddrMode.addr32_of_gpr rfl] at hrip
@@ -99,21 +105,22 @@ theorem mov_m8_r8_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : 
       (pre ++ 0x88 :: am.modrm reg :: (am.tail ++ [])) := by
     simpa using hcode
   have hlow2 : s.RIP.toNat +
-      (pre ++ 0x88 :: am.modrm reg :: (am.tail ++ [])).length ≤ 2^32 := by
+      (pre ++ 0x88 :: am.modrm reg :: (am.tail ++ [])).length ≤ memoryLimit σ := by
     simp only [List.length_append, List.length_cons, List.length_nil]; omega
-  have hea := memAlu_ea32_seg s h pre 0x88 reg am hv [] _ hctx hcode2 hlow2 (by omega)
+  have hea := memAlu_ea32_seg_data s h pre 0x88 reg am hv [] _ hctx hcode2 hlow2 (by omega)
   rw [show pre.length + 3 + am.tail.length = pre.length + 2 + am.tail.length + 1 by omega] at hea
   rw [mov_m8_r8_form _ _ _ _ _ _ _ hreg haddr hlock _ _ _ _ _ hea hrip
-    _ (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) (hmode _)
+    _ (SegAccess.eff_ready h hctx.seg am.isStack _) (memAlu_dataReady_data h _) (hmode _)
     (hw.of_external_eq rfl)] at hdecode
   simp only [Operand.read_afterFetches, Operand.read_beforeFetch] at hdecode
-  apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
+  apply eq_of_finishDecoded (fun t : X86.State σ => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_scan_legacy0 s _ h pre 0x88 _ hpre
     (legacyOpcode_of_check _ ⟨by decide, by decide⟩) (by omega) hcode hlow' hdecode
     ((hmode (pre.length + 2 + am.tail.length + 1)).of_cs_lma_eq rfl rfl)
 
-theorem mov_m8_r8_gpr8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
+theorem mov_m8_r8_gpr8_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State σ)
+    (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hlen : pre.length ≤ 8)
     (haddr : (scanContext s.DS (PrefixSegments.ofState s) pre).address_size = 64)
     (hrex2 : (scanContext s.DS (PrefixSegments.ofState s) pre).rex2_prefix_present = false)
@@ -121,23 +128,23 @@ theorem mov_m8_r8_gpr8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre :
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hctx : SegAddrContext (scanContext s.DS (PrefixSegments.ofState s) pre) am)
     (hcode : BytesAt s s.RIP (pre ++ 0x88 :: am.modrm reg :: am.tail))
-    (hlow : s.RIP.toNat + (pre.length + 2 + am.tail.length) ≤ 2^32)
-    (hw : MemWritable s (segAddr (scanContext s.DS (PrefixSegments.ofState s) pre) (am.addrAt s (pre.length + 2 + am.tail.length))) 1) :
+    (hlow : s.RIP.toNat + (pre.length + 2 + am.tail.length) ≤ memoryLimit σ)
+    (hw : DataWritable s (segAddr (scanContext s.DS (PrefixSegments.ofState s) pre) (am.addrAt s (pre.length + 2 + am.tail.length))) 1) :
     let ctx := scanContext s.DS (PrefixSegments.ofState s) pre
     let addr := segAddr ctx (am.addrAt s (pre.length + 2 + am.tail.length))
     let src : Operand 8 := .gpr8 (gprNumber ctx.rex_r4 ctx.rex_r3 reg) (byteRex ctx)
-    X86.Machine.step s = some (.next (afterStep s (pre.length + 2 + am.tail.length) fun t =>
+    X86.Machine.step s translation events = some (.next (afterStep s (pre.length + 2 + am.tail.length) fun t =>
       writeResult (dataAccess t "store") (.mem addr : Operand 8) (movSpec (src.read s))
         (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length))))) := by
   intro ctx addr src
   have hlen' : (pre ++ 0x88 :: am.modrm reg :: am.tail).length =
       pre.length + 2 + am.tail.length := by simp; omega
   have hlow' : s.RIP.toNat +
-      (pre ++ 0x88 :: am.modrm reg :: am.tail).length ≤ 2^32 := by
+      (pre ++ 0x88 :: am.modrm reg :: am.tail).length ≤ memoryLimit σ := by
     rw [hlen']; exact hlow
   have h5 := am.tail_length_le
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hrip := handleRIPRelativeAddress_addrMode_run am (beforeFetch s)
     (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length)))
   rw [AddrMode.addr_of_gpr rfl] at hrip
@@ -149,21 +156,22 @@ theorem mov_m8_r8_gpr8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre :
       (pre ++ 0x88 :: am.modrm reg :: (am.tail ++ [])) := by
     simpa using hcode
   have hlow2 : s.RIP.toNat +
-      (pre ++ 0x88 :: am.modrm reg :: (am.tail ++ [])).length ≤ 2^32 := by
+      (pre ++ 0x88 :: am.modrm reg :: (am.tail ++ [])).length ≤ memoryLimit σ := by
     simp only [List.length_append, List.length_cons, List.length_nil]; omega
-  have hea := memAlu_ea_seg s h pre 0x88 reg am hv [] _ hctx hcode2 hlow2 (by omega)
+  have hea := memAlu_ea_seg_data s h pre 0x88 reg am hv [] _ hctx hcode2 hlow2 (by omega)
   rw [show pre.length + 3 + am.tail.length = pre.length + 2 + am.tail.length + 1 by omega] at hea
   rw [mov_m8_r8_gpr8_form _ _ _ _ _ _ _ haddr hlock _ _ _ _ _ hea hrip
-    _ (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) (hmode _)
+    _ (SegAccess.eff_ready h hctx.seg am.isStack _) (memAlu_dataReady_data h _) (hmode _)
     (hw.of_external_eq rfl)] at hdecode
   simp only [Operand.read_afterFetches, Operand.read_beforeFetch] at hdecode
-  apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
+  apply eq_of_finishDecoded (fun t : X86.State σ => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_scan_legacy0 s _ h pre 0x88 _ hpre
     (legacyOpcode_of_check _ ⟨by decide, by decide⟩) (by omega) hcode hlow' hdecode
     ((hmode (pre.length + 2 + am.tail.length + 1)).of_cs_lma_eq rfl rfl)
 
-theorem mov_m8_r8_gpr8_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
+theorem mov_m8_r8_gpr8_a32_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State σ)
+    (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hlen : pre.length ≤ 8)
     (haddr : (scanContext s.DS (PrefixSegments.ofState s) pre).address_size = 32)
     (hrex2 : (scanContext s.DS (PrefixSegments.ofState s) pre).rex2_prefix_present = false)
@@ -171,23 +179,23 @@ theorem mov_m8_r8_gpr8_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (p
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hctx : SegAddrContext (scanContext s.DS (PrefixSegments.ofState s) pre) am)
     (hcode : BytesAt s s.RIP (pre ++ 0x88 :: am.modrm reg :: am.tail))
-    (hlow : s.RIP.toNat + (pre.length + 2 + am.tail.length) ≤ 2^32)
-    (hw : MemWritable s (segAddr (scanContext s.DS (PrefixSegments.ofState s) pre) (am.addrAt32 s (pre.length + 2 + am.tail.length))) 1) :
+    (hlow : s.RIP.toNat + (pre.length + 2 + am.tail.length) ≤ memoryLimit σ)
+    (hw : DataWritable s (segAddr (scanContext s.DS (PrefixSegments.ofState s) pre) (am.addrAt32 s (pre.length + 2 + am.tail.length))) 1) :
     let ctx := scanContext s.DS (PrefixSegments.ofState s) pre
     let addr := segAddr ctx (am.addrAt32 s (pre.length + 2 + am.tail.length))
     let src : Operand 8 := .gpr8 (gprNumber ctx.rex_r4 ctx.rex_r3 reg) (byteRex ctx)
-    X86.Machine.step s = some (.next (afterStep s (pre.length + 2 + am.tail.length) fun t =>
+    X86.Machine.step s translation events = some (.next (afterStep s (pre.length + 2 + am.tail.length) fun t =>
       writeResult (dataAccess t "store") (.mem addr : Operand 8) (movSpec (src.read s))
         (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length))))) := by
   intro ctx addr src
   have hlen' : (pre ++ 0x88 :: am.modrm reg :: am.tail).length =
       pre.length + 2 + am.tail.length := by simp; omega
   have hlow' : s.RIP.toNat +
-      (pre ++ 0x88 :: am.modrm reg :: am.tail).length ≤ 2^32 := by
+      (pre ++ 0x88 :: am.modrm reg :: am.tail).length ≤ memoryLimit σ := by
     rw [hlen']; exact hlow
   have h5 := am.tail_length_le
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hrip := handleRIPRelativeAddress_addrMode32_run am (beforeFetch s)
     (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length)))
   rw [AddrMode.addr32_of_gpr rfl] at hrip
@@ -199,15 +207,15 @@ theorem mov_m8_r8_gpr8_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (p
       (pre ++ 0x88 :: am.modrm reg :: (am.tail ++ [])) := by
     simpa using hcode
   have hlow2 : s.RIP.toNat +
-      (pre ++ 0x88 :: am.modrm reg :: (am.tail ++ [])).length ≤ 2^32 := by
+      (pre ++ 0x88 :: am.modrm reg :: (am.tail ++ [])).length ≤ memoryLimit σ := by
     simp only [List.length_append, List.length_cons, List.length_nil]; omega
-  have hea := memAlu_ea32_seg s h pre 0x88 reg am hv [] _ hctx hcode2 hlow2 (by omega)
+  have hea := memAlu_ea32_seg_data s h pre 0x88 reg am hv [] _ hctx hcode2 hlow2 (by omega)
   rw [show pre.length + 3 + am.tail.length = pre.length + 2 + am.tail.length + 1 by omega] at hea
   rw [mov_m8_r8_gpr8_form _ _ _ _ _ _ _ haddr hlock _ _ _ _ _ hea hrip
-    _ (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) (hmode _)
+    _ (SegAccess.eff_ready h hctx.seg am.isStack _) (memAlu_dataReady_data h _) (hmode _)
     (hw.of_external_eq rfl)] at hdecode
   simp only [Operand.read_afterFetches, Operand.read_beforeFetch] at hdecode
-  apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
+  apply eq_of_finishDecoded (fun t : X86.State σ => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_scan_legacy0 s _ h pre 0x88 _ hpre
     (legacyOpcode_of_check _ ⟨by decide, by decide⟩) (by omega) hcode hlow' hdecode

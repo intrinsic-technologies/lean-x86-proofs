@@ -8,7 +8,12 @@ namespace X86Proofs
 
 open X86 X86.Helpers X86.Machine X86.UserProcess
 
-theorem movsx_r64_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem movsx_r64_m16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (reg rm : BitVec 3)
     (hw : ctx.rex_w = 1)
@@ -18,9 +23,9 @@ theorem movsx_r64_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + 2 ≤ 2^32)
-    (hmem : ∀ i, i < 2 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + 2 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin 2) :
     (X86.Instructions.MOVSX_GPR64_MEMw_0 ip ctx mod reg rm).run s =
       let dst : Operand 64 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "load") dst
@@ -43,7 +48,8 @@ theorem movsx_r64_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 
     liftM => movsx_operation _ 16 64 (by decide) (by decide) (by decide) _,
     Write_GPR => writeGPR64_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
 
-theorem movsx_r32_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem movsx_r32_m16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (reg rm : BitVec 3)
     (hosz : ctx.osz_prefix_present = false) (hw : ctx.rex_w = 0)
@@ -53,9 +59,9 @@ theorem movsx_r32_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + 2 ≤ 2^32)
-    (hmem : ∀ i, i < 2 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + 2 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin 2) :
     (X86.Instructions.MOVSX_GPR32_MEMw_0 ip ctx mod reg rm).run s =
       let dst : Operand 32 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "load") dst
@@ -78,7 +84,8 @@ theorem movsx_r32_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 
     liftM => movsx_operation _ 16 32 (by decide) (by decide) (by decide) _,
     Write_GPR => writeGPR32_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
 
-theorem movsx_r16_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem movsx_r16_m16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (reg rm : BitVec 3)
     (hosz : ctx.osz_prefix_present = true) (hw : ctx.rex_w = 0)
@@ -88,9 +95,9 @@ theorem movsx_r16_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + 2 ≤ 2^32)
-    (hmem : ∀ i, i < 2 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + 2 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin 2) :
     (X86.Instructions.MOVSX_GPR16_MEMw ip ctx mod reg rm).run s =
       let dst : Operand 16 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "load") dst

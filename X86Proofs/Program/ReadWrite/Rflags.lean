@@ -15,8 +15,8 @@ namespace X86Proofs
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
 /-- After a form that ends in `writeResult` of DF, DF is the value written. -/
-theorem Operand.read_afterStep_writeResult_df (s : RamState) (length : Nat) (v : BitVec 1)
-    (nextIP : BitVec 64) :
+theorem Operand.read_afterStep_writeResult_df {σ : Type} [PhysicalMemory σ] (s : X86.State σ)
+    (length : Nat) (v : BitVec 1) (nextIP : BitVec 64) :
     (Operand.df : Operand 1).read
       (afterStep s length fun t => writeResult t (Operand.df : Operand 1) v nextIP) = v := by
   simp only [Operand.read_df, afterStep, finishStep, writeResult, Operand.write_df,
@@ -24,11 +24,11 @@ theorem Operand.read_afterStep_writeResult_df (s : RamState) (length : Nat) (v :
 
 /-- A step whose form ends in `writeResult` of DF changes only DF and RIP (besides the per-step
 bookkeeping). -/
-theorem AgreesExcept.afterStep_writeResult_df (s : RamState) (length : Nat) (v : BitVec 1)
-    (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_writeResult_df {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
+    (s : X86.State σ) (length : Nat) (v : BitVec 1) (nextIP : BitVec 64) :
     AgreesExcept [.df, .rip] s
       (afterStep s length fun t => writeResult t (Operand.df : Operand 1) v nextIP) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | reg r =>
       show _ = _
@@ -56,9 +56,10 @@ theorem AgreesExcept.afterStep_writeResult_df (s : RamState) (length : Nat) (v :
       beforeFetch, resetStepFields, clearDirectionFlag_clearStatusFlags_setSlice_df]
 
 /-- Preservation for a form that ends in `writeResult` of DF. -/
-theorem ReadyToStep.afterStep_writeResult_df [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) (v : BitVec 1) (nextIP : BitVec 64) :
+theorem ReadyToStep.afterStep_writeResult_df {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+    {s : X86.State σ} (h : ReadyToStep s) (length : Nat) (v : BitVec 1) (nextIP : BitVec 64) :
     ReadyToStep (afterStep s length fun t => writeResult t (Operand.df : Operand 1) v nextIP) :=
-  h.of_agreesExcept (AgreesExcept.afterStep_writeResult_df s length v nextIP) h.memory.tables
+  h.of_fixedPart (AgreesExcept.afterStep_writeResult_df s length v nextIP).rest rfl
 
 end X86Proofs

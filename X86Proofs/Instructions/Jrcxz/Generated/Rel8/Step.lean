@@ -24,7 +24,7 @@ theorem jrcxz_rel8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : Lis
   have hlow' : s.RIP.toNat + (pre ++ 0xE3 :: immBytes 8 disp).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_E3_jrcxz s h _ hrex2 haddr _ pre.length
     (by omega) (by simp) hcode hlow'
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP (pre ++ 0xE3 :: immBytes 8 disp) := hcode
@@ -64,7 +64,7 @@ theorem jecxz_rel8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : Lis
   have hlow' : s.RIP.toNat + (pre ++ 0xE3 :: immBytes 8 disp).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_E3_jecxz s h _ hrex2 haddr _ pre.length
     (by omega) (by simp) hcode hlow'
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP (pre ++ 0xE3 :: immBytes 8 disp) := hcode

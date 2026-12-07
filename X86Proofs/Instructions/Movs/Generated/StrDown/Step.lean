@@ -56,7 +56,7 @@ theorem ReadyToStep.afterStep_movs_down [Bindings] {s : RamState} (h : ReadyToSt
     ReadyToStep (afterStep s length fun t => movsDownSpec n { t with Next_IP := ip }) :=
   ReadyToStep.of_agreesExcept h (AgreesExcept.afterStep_movs_down s length n ip) (by
     rw [afterStep_movs_down_external]
-    exact IdentityPageTableMemory.memStore h.memory.tables _ _ hwr.low hwr.tables)
+    exact IdentityPageTableMemory.memStore h.ram.memory.tables _ _ hwr.low hwr.tables)
 
 theorem afterStep_movs_down_seg_rip [Bindings] {s : RamState} (h : ReadyToStep s) (length n : Nat)
     (ip : BitVec 64) {base : BitVec 64} :
@@ -105,7 +105,7 @@ theorem ReadyToStep.afterStep_movs_down_seg [Bindings] {s : RamState} (h : Ready
     ReadyToStep (afterStep s length fun t => movsDownSegSpec base n { t with Next_IP := ip }) :=
   ReadyToStep.of_agreesExcept h (AgreesExcept.afterStep_movs_down_seg s length n ip) (by
     rw [afterStep_movs_down_seg_external]
-    exact IdentityPageTableMemory.memStore h.memory.tables _ _ hwr.low hwr.tables)
+    exact IdentityPageTableMemory.memStore h.ram.memory.tables _ _ hwr.low hwr.tables)
 
 theorem movsq_down_step [Bindings]
     (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
@@ -126,10 +126,10 @@ theorem movsq_down_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xA5]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_A5_movsq s h _ hrex2 hw hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [movsq_down_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep hseg hm64 h.cpu.ds h.cpu.es hdf
+  rw [movsq_down_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep hseg hm64 h.ram.cpu.ds h.ram.cpu.es hdf
     (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -156,10 +156,10 @@ theorem movsq_down_seg_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xA5]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_A5_movsq s h _ hrex2 hw hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [movsq_down_seg_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep hseg hsr h.cpu.es hdf
+  rw [movsq_down_seg_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep hseg hsr h.ram.cpu.es hdf
     (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -186,10 +186,10 @@ theorem movsd_down_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xA5]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_A5_movsd s h _ hrex2 hosz hw hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [movsd_down_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hosz hw hrep hseg hm64 h.cpu.ds h.cpu.es hdf
+  rw [movsd_down_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hosz hw hrep hseg hm64 h.ram.cpu.ds h.ram.cpu.es hdf
     (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -217,10 +217,10 @@ theorem movsd_down_seg_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xA5]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_A5_movsd s h _ hrex2 hosz hw hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [movsd_down_seg_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hosz hw hrep hseg hsr h.cpu.es hdf
+  rw [movsd_down_seg_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hosz hw hrep hseg hsr h.ram.cpu.es hdf
     (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -247,10 +247,10 @@ theorem movsw_down_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xA5]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_A5_movsw s h _ hrex2 hosz hw hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [movsw_down_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep hseg hm64 h.cpu.ds h.cpu.es hdf
+  rw [movsw_down_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep hseg hm64 h.ram.cpu.ds h.ram.cpu.es hdf
     (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -278,10 +278,10 @@ theorem movsw_down_seg_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xA5]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_A5_movsw s h _ hrex2 hosz hw hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [movsw_down_seg_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep hseg hsr h.cpu.es hdf
+  rw [movsw_down_seg_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hw hrep hseg hsr h.ram.cpu.es hdf
     (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -306,10 +306,10 @@ theorem movsb_down_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xA4]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_A4_movsb s h _ hrex2 hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [movsb_down_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hrep hseg hm64 h.cpu.ds h.cpu.es hdf
+  rw [movsb_down_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hrep hseg hm64 h.ram.cpu.ds h.ram.cpu.es hdf
     (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -335,10 +335,10 @@ theorem movsb_down_seg_step [Bindings]
   have hlow' : s.RIP.toNat + (pre ++ [0xA4]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_A4_movsb s h _ hrex2 hrep _
     pre.length (by omega) (by simp) hcode hlow'
-  rw [movsb_down_seg_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hrep hseg hsr h.cpu.es hdf
+  rw [movsb_down_seg_form _ _ _ (memAlu_dataReady h _) (hmode _) haddr hrex2 hlock hrep hseg hsr h.ram.cpu.es hdf
     (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear

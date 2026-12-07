@@ -9,7 +9,7 @@ open X86 X86.Machine X86.UserProcess
 
 def cvtpd2dqXmmXmmEffect (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (s : RamState) :
     Effect :=
-  let a := (Operand.xmm dst : Operand 128).read s
+  let a := 0#128
   let b := (Operand.xmm src : Operand 128).read s
   { rip := p + BitVec.ofNat 64 len
     writes := [⟨(Operand.xmm dst : Operand 128), cvtpd2dqSpec s.MXCSR a b⟩,
@@ -60,10 +60,12 @@ theorem cvtpd2dq_xmm_xmm_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
     rw [Operand.read_afterStep_writeResult_xmm_mxcsr]
     simp only [Operand.read_afterFetches, Operand.read_beforeFetch, afterFetches_MXCSR,
       beforeFetch_MXCSR]
+    rfl
   · show Operand.read _ _ = _
     rw [Operand.read_afterStep_writeResult_mxcsr]
     simp only [Operand.read_afterFetches, Operand.read_beforeFetch, afterFetches_MXCSR,
       beforeFetch_MXCSR]
+    rfl
 
 theorem cvtpd2dq_xmm_xmm_triple_of_bytes [Bindings]
     (p : BitVec 64) (modrm : UInt8)
@@ -117,10 +119,12 @@ theorem cvtpd2dq_xmm_xmm_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8
     rw [Operand.read_afterStep_writeResult_xmm_mxcsr]
     simp only [Operand.read_afterFetches, Operand.read_beforeFetch, afterFetches_MXCSR,
       beforeFetch_MXCSR]
+    rfl
   · show Operand.read _ _ = _
     rw [Operand.read_afterStep_writeResult_mxcsr]
     simp only [Operand.read_afterFetches, Operand.read_beforeFetch, afterFetches_MXCSR,
       beforeFetch_MXCSR]
+    rfl
 
 theorem cvtpd2dq_xmm_xmm_rex_triple_of_bytes [Bindings]
     (p : BitVec 64) (rex : UInt8)

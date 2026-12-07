@@ -69,15 +69,6 @@ def enterState1 (t : RamState) (size : BitVec 16) : RamState :=
 
 @[simp] theorem pushMem_SS (t : RamState) (a v : BitVec 64) : (pushMem t a v).SS = t.SS := rfl
 
-/-- The frame pointer read: `RBP` as a full 64-bit slice after the operand-size assertion. -/
-theorem enterRbp_run (t : RamState) :
-    ((do X86.Runtime.assert (decide ((64 : Int) ≤ 64))
-         X86.Runtime.CheckedSlice.read (← RBP) 0 64) :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run t =
-      (.ok ((Operand.reg 5 : Operand 64).read t), t) := by
-  rw [assert_of_true (by decide), pure_bind, specM_bind_run _ _ (rbp_run t)]
-  exact checkedSliceRead_full_run t _
-
 /-- The frame size zero-extended to 64 bits. -/
 theorem zeroExtend16_run (u : RamState) (x : BitVec 16) :
     (Std.Bits.Zero_Extend (source_size := 16) x 64 :
@@ -112,24 +103,22 @@ theorem enter_operation0 [Bindings] (t : RamState) (h : DataReady t)
   have hw' : MemWritable t (stackPtr t - 8) 8 := hw
   have hd := h.pushMem hw ((Operand.reg 5 : Operand 64).read t)
   unfold X86.Instructions.Operations.ENTER
+  simp only [bitSlice_get_bits_self]
   spec_bind_rfl
   spec_bind_rfl
   spec_bind_rfl
   spec_bind_with (get_run t)
   spec_bind_with (rsp_run t)
   spec_bind_with (get_run t)
-  spec_bind_with (enterRbp_run t)
+  spec_bind_with (rbp_run t)
   spec_bind_with (pushStack_run t h hss (stackPtr t) _ hw')
-  spec_bind_with (checkedSliceRead_full_run _ _)
   spec_bind_with (zeroExtend_full_run _ _)
   simp only [show decide (X86.Runtime.Unsigned 0#8 % 32 > 0) = false by decide,
     Bool.false_eq_true, ↓reduceIte]
   spec_bind_with (zeroExtend16_run _ size)
   spec_bind_with (get_run _)
-  spec_bind_with (checkedSliceRead_full_run _ _)
   spec_bind_with (zeroExtend_full_run _ _)
   spec_bind_with (checkLogicalAddressIsWritable_run _ hd hss _ 64 (by decide) hcheck)
-  spec_bind_with (checkedSliceRead_full_run _ _)
   spec_bind_with (writeRBP64_run _ _)
   spec_bind_with (In64BitMode.writeRBP_oracle (in64BitMode_of_userCodeSegment hd.cs hd.efer.lma) _ _)
   exact writeRSP64_run _ _
@@ -151,15 +140,15 @@ theorem enter_operation1 [Bindings] (t : RamState) (h : DataReady t)
     (by rw [pushMem_SS, pushMem_SS]; exact hss) (pushAddr t - 8 - size.setWidth 64) 64
     (by decide) hcheck
   unfold X86.Instructions.Operations.ENTER
+  simp only [bitSlice_get_bits_self]
   spec_bind_rfl
   spec_bind_rfl
   spec_bind_rfl
   spec_bind_with (get_run t)
   spec_bind_with (rsp_run t)
   spec_bind_with (get_run t)
-  spec_bind_with (enterRbp_run t)
+  spec_bind_with (rbp_run t)
   spec_bind_with (pushStack_run t h hss (stackPtr t) _ hw')
-  spec_bind_with (checkedSliceRead_full_run _ _)
   spec_bind_with (zeroExtend_full_run _ _)
   simp only [show decide (X86.Runtime.Unsigned 1#8 % 32 > 0) = true by decide, ↓reduceIte,
     show X86.Runtime.intRange 1 (X86.Runtime.Unsigned 1#8 % 32 - 1) = [] by decide,
@@ -168,14 +157,11 @@ theorem enter_operation1 [Bindings] (t : RamState) (h : DataReady t)
   spec_bind_rfl
   spec_bind_with (get_run _)
   spec_bind_with (get_run _)
-  spec_bind_with (checkedSliceRead_full_run _ _)
   spec_bind_with (pushStack_run _ hd hss (stackPtr t - 8) _ hw2')
   spec_bind_with (zeroExtend16_run _ size)
   spec_bind_with (get_run _)
-  spec_bind_with (checkedSliceRead_full_run _ _)
   spec_bind_with (zeroExtend_full_run _ _)
   spec_bind_with hc
-  spec_bind_with (checkedSliceRead_full_run _ _)
   spec_bind_with (writeRBP64_run _ _)
   spec_bind_with (In64BitMode.writeRBP_oracle (in64BitMode_of_userCodeSegment hd2.cs hd2.efer.lma) _ _)
   exact writeRSP64_run _ _
@@ -265,7 +251,7 @@ theorem ReadyToStep.afterStep_enter0 [Bindings] {s : RamState} (h : ReadyToStep 
     ReadyToStep (afterStep s length fun t => enterState0 { t with Next_IP := nextIP } size) :=
   h.of_agreesExcept (AgreesExcept.afterStep_enter0 s length size nextIP) (by
     rw [afterStep_enter0_external]
-    exact IdentityPageTableMemory.memStore h.memory.tables _ _ hlow htables)
+    exact IdentityPageTableMemory.memStore h.ram.memory.tables _ _ hlow htables)
 
 /-! ### After an `ENTER size, 1` step -/
 
@@ -354,7 +340,7 @@ theorem ReadyToStep.afterStep_enter1 [Bindings] {s : RamState} (h : ReadyToStep 
   h.of_agreesExcept (AgreesExcept.afterStep_enter1 s length size nextIP) (by
     rw [afterStep_enter1_external]
     exact IdentityPageTableMemory.memStore
-      (IdentityPageTableMemory.memStore h.memory.tables _ _ hlow htables) _ _ hlow2 htables2)
+      (IdentityPageTableMemory.memStore h.ram.memory.tables _ _ hlow htables) _ _ hlow2 htables2)
 
 /-! ### Effects that avoid the code -/
 
@@ -495,15 +481,15 @@ theorem enter_operationN [Bindings] (t : RamState) (h : DataReady t)
   have hw0 : MemWritable t (pushAddr t) 8 := by simpa using hw 0 (by omega)
   have hd := h.pushMem hw0 ((Operand.reg 5 : Operand 64).read t)
   unfold X86.Instructions.Operations.ENTER
+  simp only [bitSlice_get_bits_self]
   spec_bind_rfl
   spec_bind_rfl
   spec_bind_rfl
   spec_bind_with (get_run t)
   spec_bind_with (rsp_run t)
   spec_bind_with (get_run t)
-  spec_bind_with (enterRbp_run t)
+  spec_bind_with (rbp_run t)
   spec_bind_with (pushStack_run t h hss (stackPtr t) _ (hw0 : MemWritable t (stackPtr t - 8) 8))
-  spec_bind_with (checkedSliceRead_full_run _ _)
   spec_bind_with (zeroExtend_full_run _ _)
   have hu : X86.Runtime.Unsigned (BitVec.ofNat 8 L) % 32 = (L : Int) := by
     rw [unsigned_eq]; simp; omega
@@ -530,16 +516,14 @@ theorem enter_operationN [Bindings] (t : RamState) (h : DataReady t)
       (pushAddr t) ((Operand.reg 5 : Operand 64).read t) i
     have hwu := MemWritable.enterCopies ((hw (i + 1) (by omega)).pushMem (pushAddr t)
       ((Operand.reg 5 : Operand 64).read t)) (pushAddr t) ((Operand.reg 5 : Operand 64).read t) i
-    spec_bind_with (checkedSliceRead_full_run _ _)
     spec_bind_rfl
     refine (specM_bind_run _ _
       (value := (Operand.reg 5 : Operand 64).read t - 8 * BitVec.ofNat 64 i - 8) rfl).trans ?_
     spec_bind_with (zeroExtend_full_run _ _)
     spec_bind_with (get_run _)
-    spec_bind_with (checkedSliceRead_full_run _ _)
     spec_bind_with (zeroExtend_full_run _ _)
     rw [hssu, sub8_succ]
-    spec_bind_with (logicalMemRead_run_seg _ hu _ _ _ (SegAccess.userStack _) 64 (by decide)
+    spec_bind_with (logicalMemRead_run_seg (σ := Ram) _ hu _ _ _ (SegAccess.userStack _) 64 (by decide)
       .Memory_Read (.inl rfl) hru.low hru.mem)
     spec_bind_with (get_run _)
     spec_bind_with (get_run _)
@@ -564,7 +548,6 @@ theorem enter_operationN [Bindings] (t : RamState) (h : DataReady t)
       exact MemWritable.enterCopies ((hw L (Nat.le_refl L)).pushMem _ _) _ _ _
     spec_bind_with (get_run _)
     spec_bind_with (get_run _)
-    spec_bind_with (checkedSliceRead_full_run _ _)
     spec_bind_with (pushStack_run _ hdL hssL _ _ hwL)
     rw [sub8_succ, Nat.sub_add_cancel (by omega : 1 ≤ L)]
     have hwL' : MemWritable
@@ -579,10 +562,8 @@ theorem enter_operationN [Bindings] (t : RamState) (h : DataReady t)
       (by decide) hcheck
     spec_bind_with (zeroExtend16_run _ size)
     spec_bind_with (get_run _)
-    spec_bind_with (checkedSliceRead_full_run _ _)
     spec_bind_with (zeroExtend_full_run _ _)
     spec_bind_with hc
-    spec_bind_with (checkedSliceRead_full_run _ _)
     spec_bind_with (writeRBP64_run _ _)
     spec_bind_with (In64BitMode.writeRBP_oracle (in64BitMode_of_userCodeSegment
       (hdL.pushMem hwL' _).cs (hdL.pushMem hwL' _).efer.lma) _ _)
@@ -850,7 +831,7 @@ theorem ReadyToStep.afterStep_enterN [Bindings] {s : RamState} (h : ReadyToStep 
   let T : RamState := { afterFetches (beforeFetch s) (length + 1) with Next_IP := nextIP }
   have h0 : IdentityPageTableMemory
       (pushMem T (pushAddr T) ((Operand.reg 5 : Operand 64).read T)).external :=
-    IdentityPageTableMemory.memStore (n := 64) h.memory.tables _ _ hw0.low hw0.tables
+    IdentityPageTableMemory.memStore (n := 64) h.ram.memory.tables _ _ hw0.low hw0.tables
   have h1 := IdentityPageTableMemory.enterCopies h0 (pushAddr T)
     ((Operand.reg 5 : Operand 64).read T)
     (L - 1) (fun j hj => ((hw (j + 1) (by omega)).of_external_eq (t := T) rfl).pushMem _ _)

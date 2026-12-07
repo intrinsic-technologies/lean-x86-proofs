@@ -15,6 +15,11 @@ write the bit base (`Bts/`, `Btr/`, `Btc/`).
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- The bit an offset `y` selects in an `n`-bit bit base: `y` modulo the operand size. -/
 def bitOffset {n : Nat} (y : BitVec n) : Nat := y.toNat % n
 

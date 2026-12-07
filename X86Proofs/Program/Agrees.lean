@@ -1,4 +1,5 @@
 import X86Proofs.Step.AfterStep
+import X86Proofs.Step.DataAccess
 import X86Proofs.Program.Code
 
 /-!
@@ -7,7 +8,7 @@ import X86Proofs.Program.Code
 `AgreesExcept cs s s'`: the state `s'` is `s` except possibly on the components listed in `cs`
 (general-purpose registers, the six status flags, the direction flag, RIP, byte ranges of memory,
 XMM registers, MXCSR, the x87 registers, status word, condition codes, tag and control words and
-last-instruction pointers) and on the per-step bookkeeping every step changes (the oracle,
+last-instruction pointers, the bases of FS and GS) and on the per-step bookkeeping every step changes (the oracle,
 `Next_IP`,
 lean-x86's trace of memory accesses, and the fields lean-x86 resets at the start of each step). In
 particular every byte of memory outside the listed ranges, the control registers, the segment
@@ -24,7 +25,8 @@ postcondition says about everything an instruction doesn't write.
   `AgreesExcept.fpr`, `AgreesExcept.fsw`, `AgreesExcept.fcc`, `AgreesExcept.fswAll`,
   `AgreesExcept.ftw`, `AgreesExcept.fcw`, `AgreesExcept.fpuPtr`: the x87 state outside `cs`;
   `AgreesExcept.statusFlags`, `AgreesExcept.df`, `AgreesExcept.rflags`: the status flags, DF, and
-  all of RFLAGS if neither is listed.
+  all of RFLAGS if neither is listed; `AgreesExcept.fsBase`, `AgreesExcept.gsBase`: the bases of FS
+  and GS, always (`fixedPart` keeps both segment registers, `Component.agrees_fsBase_of_fixedPart`).
 - `CodeIn.of_agreesExcept`: code outside the listed ranges stays in memory.
 - `AgreesExcept.afterStep_writeOutputs`: a step whose form ends in `writeOutputs` to register `r`
   changes only `r`, the flags and RIP.
@@ -36,8 +38,10 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
 
-/-- A part of the state an instruction may write: a *location* (as in Dafny's and
-Vale's `modifies` clauses). A list of them is a write
+variable {σ : Type} [PhysicalMemory σ]
+
+/-- A part of the state an instruction may write: a *location* in the vocabulary of
+architecture.md §3 (Dafny's and Vale's `modifies` clauses). A list of them is a write
 *footprint* (`Effect.components`, `AgreesExcept`). -/
 inductive Component where
   /-- General-purpose register number `r` (all 64 bits). -/
@@ -74,6 +78,12 @@ inductive Component where
   | fcw
   /-- The x87 last-instruction pointers FIP, FCS, FDP, FDS and FOP (`fpuPtrOf`). -/
   | fpuPtr
+  /-- The base of segment register FS (`segBase`), the thread pointer of a Linux thread. No
+  instruction effect writes it (`fixedPart` keeps FS and GS whole); it is a component because the
+  lifted IR tracks it as a register (`Lift.Reg.fsBase`), and every register is one. -/
+  | fsBase
+  /-- The base of segment register GS (`segBase`), as `fsBase` for FS. -/
+  | gsBase
   deriving DecidableEq
 
 /-- The component an operand lives in: its register (for AH–BH, the register they are part of), or
@@ -105,13 +115,14 @@ def Component.Covers : Component → BitVec 64 → Prop
   | _, _ => False
 
 /-- `s` and `s'` agree on component `c`. -/
-def Component.Agrees (s s' : RamState) : Component → Prop
+def Component.Agrees (s s' : X86.State σ) : Component → Prop
   | .reg r => s'.GPR[gprIndex r] = s.GPR[gprIndex r]
   | .flags => StatusFlags.ofRFLAGS s'.RFLAGS = StatusFlags.ofRFLAGS s.RFLAGS
   | .df => dfBit s'.RFLAGS = dfBit s.RFLAGS
   | .rip => s'.RIP = s.RIP
   | .mem addr len => ∀ i < len,
-      s'.external[addr + BitVec.ofNat 64 i]? = s.external[addr + BitVec.ofNat 64 i]?
+      PhysicalMemory.read s'.external (addr + BitVec.ofNat 64 i) =
+        PhysicalMemory.read s.external (addr + BitVec.ofNat 64 i)
   | .xmm r => s'.ZMM[xmmIndex r].setWidth 128 = s.ZMM[xmmIndex r].setWidth 128
   | .mxcsr => s'.MXCSR = s.MXCSR
   | .fpr r => s'.FP87[fprIndex r] = s.FP87[fprIndex r]
@@ -120,21 +131,33 @@ def Component.Agrees (s s' : RamState) : Component → Prop
   | .ftw => s'.FP87_Tag_Word = s.FP87_Tag_Word
   | .fcw => s'.FP87_Control = s.FP87_Control
   | .fpuPtr => fpuPtrOf s' = fpuPtrOf s
+  | .fsBase => segBase s'.FS = segBase s.FS
+  | .gsBase => segBase s'.GS = segBase s.GS
 
 /-- Equal vector registers agree on every XMM component. -/
-theorem Component.agrees_xmm_of_zmm {s s' : RamState} (h : s'.ZMM = s.ZMM) (r : BitVec 5) :
+theorem Component.agrees_xmm_of_zmm {s s' : X86.State σ} (h : s'.ZMM = s.ZMM) (r : BitVec 5) :
     (Component.xmm r).Agrees s s' := by
   simp only [Component.Agrees, h]
 
 /-- Equal x87 register files agree on every x87 register component. -/
-theorem Component.agrees_fpr_of_fp87 {s s' : RamState} (h : s'.FP87 = s.FP87) (r : BitVec 3) :
+theorem Component.agrees_fpr_of_fp87 {s s' : X86.State σ} (h : s'.FP87 = s.FP87) (r : BitVec 3) :
     (Component.fpr r).Agrees s s' := by
   simp only [Component.Agrees, h]
 
-theorem Component.Agrees.refl (s : RamState) (c : Component) : c.Agrees s s := by
+/-- States with the same fixed part agree on the bases of FS and GS (`fixedPart` keeps both
+segment registers whole). -/
+theorem Component.agrees_fsBase_of_fixedPart {s s' : X86.State σ}
+    (h : fixedPart s' = fixedPart s) : Component.fsBase.Agrees s s' :=
+  congrArg segBase (congrArg (·.FS) h : s'.FS = s.FS)
+
+theorem Component.agrees_gsBase_of_fixedPart {s s' : X86.State σ}
+    (h : fixedPart s' = fixedPart s) : Component.gsBase.Agrees s s' :=
+  congrArg segBase (congrArg (·.GS) h : s'.GS = s.GS)
+
+theorem Component.Agrees.refl (s : X86.State σ) (c : Component) : c.Agrees s s := by
   cases c <;> simp [Component.Agrees]
 
-theorem Component.Agrees.trans {s₁ s₂ s₃ : RamState} {c : Component}
+theorem Component.Agrees.trans {s₁ s₂ s₃ : X86.State σ} {c : Component}
     (h₁ : c.Agrees s₁ s₂) (h₂ : c.Agrees s₂ s₃) : c.Agrees s₁ s₃ := by
   cases c with
   | mem addr len => exact fun i hi => (h₂ i hi).trans (h₁ i hi)
@@ -148,58 +171,33 @@ theorem Component.Agrees.byte {s s' : RamState} {c : Component} (h : c.Agrees s 
   | _ => exact hx.elim
 
 /--
-The part of `s` that `AgreesExcept` always keeps: `s` with the components an instruction may
-write (general-purpose registers, the status flags, DF, RIP, memory, the XMM parts of the ZMM
-registers, MXCSR, the x87 registers, status, tag and control words and last-instruction pointers)
-and the per-step bookkeeping
-(the oracle, `Next_IP`, the trace of memory accesses, and the fields `step` resets at its start,
-`beforeFetch`) replaced by fixed values.
--/
-def fixedPart (s : RamState) : RamState :=
-  { beforeFetch s with
-    GPR := Vector.replicate _ 0
-    ZMM := s.ZMM.map xmmClear
-    RFLAGS := clearDirectionFlag (clearStatusFlags s.RFLAGS)
-    RIP := 0
-    MXCSR := 0
-    FP87 := Vector.replicate _ 0
-    FP87_Status := 0
-    FP87_Tag_Word := 0
-    FP87_Control := 0
-    FP87_FIP := 0
-    FP87_FCS := 0
-    FP87_FDP := 0
-    FP87_FDS := 0
-    FP87_FOP := 0
-    Next_IP := 0
-    oracle := {}
-    external := ∅
-    traceEventsRev := [] }
-
-/--
 `s'` agrees with `s` except possibly on the components in `cs` and on the per-step bookkeeping
 (the oracle, `Next_IP`, the trace of memory accesses, and the fields `step` resets at its start).
 Even when the status flags and DF are in `cs`, the other bits of RFLAGS agree.
 -/
-structure AgreesExcept (cs : List Component) (s s' : RamState) : Prop where
+structure AgreesExcept [MemoryLayout σ] (cs : List Component) (s s' : X86.State σ) : Prop where
   /-- Every register-like component (general-purpose register, flags, DF, RIP, XMM register,
-  MXCSR, x87 register, status, tag or control word, last-instruction pointers) outside `cs`
-  agrees. -/
+  MXCSR, x87 register, status, tag or control word, last-instruction pointers, the base of FS or
+  GS) outside `cs` agrees. -/
   agree : ∀ c, c ∉ cs → c.isMem = false → c.Agrees s s'
-  /-- Every memory byte that no component of `cs` covers agrees. -/
-  memory : ∀ x, (∀ c ∈ cs, ¬ c.Covers x) → s'.external[x]? = s.external[x]?
+  /-- Every storage cell that no address of a component of `cs` resolves to keeps its byte. On
+  the bare machine a cell is an address: every byte no component covers agrees. In a LinuxUser
+  process a cell is a byte of a backing page, which several addresses may resolve to. -/
+  memory : ∀ cell : MemoryLayout.Cell (σ := σ),
+    (∀ c ∈ cs, ¬ MemoryLayout.Touches s.external c.Covers cell) →
+    MemoryLayout.cellByte s'.external cell = MemoryLayout.cellByte s.external cell
   /-- Everything else agrees. -/
   rest : fixedPart s' = fixedPart s
-  /-- Memory only grows: a byte present in `s` is present in `s'` (a store inserts its bytes,
-  nothing removes one). Written bytes keep being present, which a later access to them needs. -/
-  grow : ∀ x : BitVec 64, (s.external[x]?).isSome → (s'.external[x]?).isSome
+  /-- Memory only grows: `s'` has the layout of `s` and every byte present in `s` (a store
+  changes the bytes it writes, nothing removes one or remaps an address). -/
+  grow : MemoryLayout.Grows s.external s'.external
 
 namespace AgreesExcept
 
-variable {cs cs₁ cs₂ : List Component} {s s₁ s₂ s' : RamState}
+variable [MemoryLayout σ] {cs cs₁ cs₂ : List Component} {s s₁ s₂ s' : X86.State σ}
 
-theorem refl (cs : List Component) (s : RamState) : AgreesExcept cs s s :=
-  ⟨fun c _ _ => Component.Agrees.refl s c, fun _ _ => rfl, rfl, fun _ h => h⟩
+theorem refl (cs : List Component) (s : X86.State σ) : AgreesExcept cs s s :=
+  ⟨fun c _ _ => Component.Agrees.refl s c, fun _ _ => rfl, rfl, MemoryLayout.grows_refl _⟩
 
 /-- Except `cs₁`, then except `cs₂`, is except `cs₁ ++ cs₂`. -/
 theorem trans (h₁ : AgreesExcept cs₁ s s₁) (h₂ : AgreesExcept cs₂ s₁ s₂) :
@@ -207,25 +205,16 @@ theorem trans (h₁ : AgreesExcept cs₁ s s₁) (h₂ : AgreesExcept cs₂ s₁
   ⟨fun c hc hm => by
     simp only [List.mem_append, not_or] at hc
     exact (h₁.agree c hc.1 hm).trans (h₂.agree c hc.2 hm),
-   fun x hx => (h₂.memory x fun c hc => hx c (List.mem_append_right _ hc)).trans
+   fun x hx => (h₂.memory x fun c hc ht => hx c (List.mem_append_right _ hc)
+      (MemoryLayout.touches_of_grows h₁.grow _ _ ht)).trans
       (h₁.memory x fun c hc => hx c (List.mem_append_left _ hc)),
-   h₂.rest.trans h₁.rest, fun x hx => h₂.grow x (h₁.grow x hx)⟩
-
-/-- Components of `cs` that are not in `cs'` and agree anyway can be dropped. -/
-theorem narrow {cs' : List Component} (h : AgreesExcept cs s s')
-    (hc : ∀ c ∈ cs, c ∉ cs' → c.Agrees s s') : AgreesExcept cs' s s' := by
-  classical
-  refine ⟨fun c hc' hmem => if hm : c ∈ cs then hc c hm hc' else h.agree c hm hmem,
-    fun x hx => ?_, h.rest, h.grow⟩
-  by_cases hcov : ∃ c ∈ cs, c.Covers x
-  · obtain ⟨c, hm, hcx⟩ := hcov
-    exact (hc c hm fun hc' => hx c hc' hcx).byte hcx
-  · exact h.memory x fun c hm hcx => hcov ⟨c, hm, hcx⟩
+   h₂.rest.trans h₁.rest, MemoryLayout.grows_trans h₁.grow h₂.grow⟩
 
 /-- A larger set of components. -/
 theorem mono {cs' : List Component} (h : AgreesExcept cs s s') (hsub : ∀ c ∈ cs, c ∈ cs') :
     AgreesExcept cs' s s' :=
-  h.narrow fun c hm hc' => absurd (hsub c hm) hc'
+  ⟨fun c hc hm => h.agree c (fun hin => hc (hsub c hin)) hm,
+    fun cell hx => h.memory cell fun c hc => hx c (hsub c hc), h.rest, h.grow⟩
 
 /-- Registers outside `cs` read the same, at any size. -/
 theorem read {n : Nat} {r : BitVec 5} (h : AgreesExcept cs s s') (hr : .reg r ∉ cs) :
@@ -245,16 +234,6 @@ theorem read_regHigh {n : Nat} {r : BitVec 5} (h : AgreesExcept cs s s') (hr : .
 theorem read_xmm {r : BitVec 5} (h : AgreesExcept cs s s') (hr : .xmm r ∉ cs) :
     (Operand.xmm r : Operand 128).read s' = (Operand.xmm r : Operand 128).read s :=
   h.agree _ hr rfl
-
-/-- A memory byte that no component of `cs` covers agrees. -/
-theorem byte (h : AgreesExcept cs s s') {x : BitVec 64} (hx : ∀ c ∈ cs, ¬ c.Covers x) :
-    s'.external[x]? = s.external[x]? :=
-  h.memory x hx
-
-/-- With no memory component in `cs`, all of memory agrees. -/
-theorem external (h : AgreesExcept cs s s') (hcs : ∀ c ∈ cs, ∀ x, ¬ c.Covers x) :
-    s'.external = s.external :=
-  Std.ExtHashMap.ext_getElem? fun x => h.memory x fun c hc => hcs c hc x
 
 theorem rip (h : AgreesExcept cs s s') (hr : .rip ∉ cs) : s'.RIP = s.RIP := h.agree _ hr rfl
 
@@ -295,6 +274,14 @@ theorem fcw (h : AgreesExcept cs s s') (hc : .fcw ∉ cs) : s'.FP87_Control = s.
 theorem fpuPtr (h : AgreesExcept cs s s') (hc : .fpuPtr ∉ cs) : fpuPtrOf s' = fpuPtrOf s :=
   h.agree _ hc rfl
 
+/-- The base of FS is the same: no step writes FS (`fixedPart`). -/
+theorem fsBase (h : AgreesExcept cs s s') : segBase s'.FS = segBase s.FS :=
+  Component.agrees_fsBase_of_fixedPart h.rest
+
+/-- The base of GS is the same: no step writes GS (`fixedPart`). -/
+theorem gsBase (h : AgreesExcept cs s s') : segBase s'.GS = segBase s.GS :=
+  Component.agrees_gsBase_of_fixedPart h.rest
+
 /-- The status flags outside `cs` are the same. -/
 theorem statusFlags (h : AgreesExcept cs s s') (hf : .flags ∉ cs) :
     StatusFlags.ofRFLAGS s'.RFLAGS = StatusFlags.ofRFLAGS s.RFLAGS :=
@@ -308,6 +295,37 @@ theorem df (h : AgreesExcept cs s s') (hd : .df ∉ cs) : dfBit s'.RFLAGS = dfBi
 theorem rflags (h : AgreesExcept cs s s') (hf : .flags ∉ cs) (hd : .df ∉ cs) :
     s'.RFLAGS = s.RFLAGS :=
   rflags_eq_of (congrArg (fun t => t.RFLAGS) h.rest) (h.statusFlags hf) (h.df hd)
+
+end AgreesExcept
+
+/-! ### On the bare machine
+
+A cell is an address there, so the memory clause speaks of bytes. -/
+
+namespace AgreesExcept
+
+variable {cs : List Component} {s s' : RamState}
+
+/-- A memory byte that no component of `cs` covers agrees. -/
+theorem byte (h : AgreesExcept cs s s') {x : BitVec 64} (hx : ∀ c ∈ cs, ¬ c.Covers x) :
+    s'.external[x]? = s.external[x]? :=
+  h.memory x hx
+
+/-- With no memory component in `cs`, all of memory agrees. -/
+theorem external (h : AgreesExcept cs s s') (hcs : ∀ c ∈ cs, ∀ x, ¬ c.Covers x) :
+    s'.external = s.external :=
+  Std.ExtHashMap.ext_getElem? fun x => h.memory x fun c hc => hcs c hc x
+
+/-- Components of `cs` that are not in `cs'` and agree anyway can be dropped. -/
+theorem narrow {cs' : List Component} (h : AgreesExcept cs s s')
+    (hc : ∀ c ∈ cs, c ∉ cs' → c.Agrees s s') : AgreesExcept cs' s s' := by
+  classical
+  refine ⟨fun c hc' hmem => if hm : c ∈ cs then hc c hm hc' else h.agree c hm hmem,
+    fun x hx => ?_, h.rest, h.grow⟩
+  by_cases hcov : ∃ c ∈ cs, c.Covers x
+  · obtain ⟨c, hm, hcx⟩ := hcov
+    exact (hc c hm fun hc' => hx c hc' hcx).byte hcx
+  · exact h.memory x fun c hm hcx => hcov ⟨c, hm, hcx⟩
 
 end AgreesExcept
 
@@ -327,11 +345,11 @@ theorem AgreesExcept.codeIn {code : CodeMap} {cs : List Component} {s s' : RamSt
 A step whose form ends in `writeOutputs` to register `r` changes only `r`, the status flags and RIP
 (besides the per-step bookkeeping).
 -/
-theorem AgreesExcept.afterStep_writeOutputs (s : RamState) (length : Nat) {n : Nat} (r : BitVec 5)
-    (out : RamState → BitVec n × StatusFlags) (oracleUsed : Nat) (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_writeOutputs [MemoryLayout σ] (s : X86.State σ) (length : Nat) {n : Nat} (r : BitVec 5)
+    (out : X86.State σ → BitVec n × StatusFlags) (oracleUsed : Nat) (nextIP : BitVec 64) :
     AgreesExcept [.reg r, .flags, .rip] s
       (afterStep s length fun t => writeOutputs t (.reg r) (out t) oracleUsed nextIP) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | reg r' =>
       have hne : r ≠ r' := fun h => hc (h ▸ List.mem_cons_self)
@@ -350,6 +368,8 @@ theorem AgreesExcept.afterStep_writeOutputs (s : RamState) (length : Nat) {n : N
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => exact dfBit_store _ _
   · simp only [fixedPart, afterStep, finishStep, writeOutputs, Operand.write, setFlags, afterFetches,
@@ -359,11 +379,11 @@ theorem AgreesExcept.afterStep_writeOutputs (s : RamState) (length : Nat) {n : N
 A step whose form ends in `writeFlagsOutputs` changes only the status flags and RIP (besides the per-step
 bookkeeping).
 -/
-theorem AgreesExcept.afterStep_writeFlagsOutputs (s : RamState) (length : Nat) (f : RamState → StatusFlags)
+theorem AgreesExcept.afterStep_writeFlagsOutputs [MemoryLayout σ] (s : X86.State σ) (length : Nat) (f : X86.State σ → StatusFlags)
     (oracleUsed : Nat) (nextIP : BitVec 64) :
     AgreesExcept [.flags, .rip] s
       (afterStep s length fun t => writeFlagsOutputs t (f t) oracleUsed nextIP) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | reg r => rfl
     | flags => exact absurd (by simp) hc
@@ -376,6 +396,8 @@ theorem AgreesExcept.afterStep_writeFlagsOutputs (s : RamState) (length : Nat) (
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => exact dfBit_store _ _
   · simp only [fixedPart, afterStep, finishStep, writeFlagsOutputs, setFlags, afterFetches, beforeFetch,

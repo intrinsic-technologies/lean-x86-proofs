@@ -81,7 +81,7 @@ theorem fsub_m64_effect_step [Bindings] (p : BitVec 64) (top : BitVec 3) (am : A
     (by exact hok)
     hcode.bytesAt hlow (by exact hread)
   dsimp only at hstep
-  refine (fun hh => ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩) ?_
+  refine (fun hh => ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩) ?_
   refine x87Effect_holds_trace h _ s.RIP rfl _ (OnlyTrace.dataAccess _) _ _ _ _ _ _ _ _ _ ?_ ?_ ?_
       ?_ ?_
   · intro rv hrv
@@ -147,7 +147,7 @@ theorem fsub_m64_rex_effect_step [Bindings] (p : BitVec 64) (top : BitVec 3) (re
     (by rw [scanContext_rex _ _ hr]; exact hok)
     hcode.bytesAt hlow (by rw [scanContext_rex _ _ hr]; exact hread)
   simp only [scanContext_rex _ _ hr] at hstep
-  refine (fun hh => ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩) ?_
+  refine (fun hh => ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩) ?_
   refine x87Effect_holds_trace h _ s.RIP rfl _ (OnlyTrace.dataAccess _) _ _ _ _ _ _ _ _ _ ?_ ?_ ?_
       ?_ ?_
   · intro rv hrv
@@ -219,7 +219,7 @@ theorem fsub_m64_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (by rw [hsc, segAddr_withSeg]; exact hok)
     hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hread)
   simp only [hsc, segAddr_withSeg] at hstep
-  refine (fun hh => ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩) ?_
+  refine (fun hh => ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩) ?_
   refine x87Effect_holds_trace h _ s.RIP rfl _ (OnlyTrace.dataAccess _) _ _ _ _ _ _ _ _ _ ?_ ?_ ?_
       ?_ ?_
   · intro rv hrv
@@ -293,7 +293,7 @@ theorem fsub_m64_rex_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (by rw [hsc, segAddr_withSeg]; exact hok)
     hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hread)
   simp only [hsc, segAddr_withSeg] at hstep
-  refine (fun hh => ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩) ?_
+  refine (fun hh => ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩) ?_
   refine x87Effect_holds_trace h _ s.RIP rfl _ (OnlyTrace.dataAccess _) _ _ _ _ _ _ _ _ _ ?_ ?_ ?_
       ?_ ?_
   · intro rv hrv
@@ -363,7 +363,7 @@ theorem fsub_m64_a32_effect_step [Bindings] (p : BitVec 64) (top : BitVec 3) (am
     (by rw [hsc]; exact hok)
     hcode.bytesAt hlow (by rw [hsc]; exact hread)
   simp only [hsc] at hstep
-  refine (fun hh => ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩) ?_
+  refine (fun hh => ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩) ?_
   refine x87Effect_holds_trace h _ s.RIP rfl _ (OnlyTrace.dataAccess _) _ _ _ _ _ _ _ _ _ ?_ ?_ ?_
       ?_ ?_
   · intro rv hrv
@@ -432,7 +432,7 @@ theorem fsub_m64_rex_a32_effect_step [Bindings] (p : BitVec 64) (top : BitVec 3)
     (by rw [hsc]; exact hok)
     hcode.bytesAt hlow (by rw [hsc]; exact hread)
   simp only [hsc] at hstep
-  refine (fun hh => ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩) ?_
+  refine (fun hh => ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩) ?_
   refine x87Effect_holds_trace h _ s.RIP rfl _ (OnlyTrace.dataAccess _) _ _ _ _ _ _ _ _ _ ?_ ?_ ?_
       ?_ ?_
   · intro rv hrv

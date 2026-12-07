@@ -65,7 +65,7 @@ theorem fcmovbe_st_effect_step [Bindings] (p : BitVec 64) (top : BitVec 3) (i : 
         rfl)
       (by
         exact BitVec.and_zero)
-  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩
+  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩
 
 theorem fcmovbe_st_triple [Bindings] (p : BitVec 64) (top : BitVec 3) (i : BitVec 3) (c : Bool) :
     Triple

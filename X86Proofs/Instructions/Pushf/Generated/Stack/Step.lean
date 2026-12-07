@@ -23,13 +23,13 @@ theorem pushfq_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UI
   have hlow' : s.RIP.toNat + (pre ++ [0x9C]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hd : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      rfl rfl rfl rfl rfl h.memory.tables
+      rfl rfl rfl rfl rfl h.ram.memory.tables
   have hdecode := decodeLegacy0_run_of_9C_pushfq s h _ hrex2 hosz hw _ pre.length
     (by omega) (by simp) hcode hlow'
-  rw [pushfq_form _ _ _ hlock hosz hw hd h.cpu.ss (hwr.of_external_eq rfl)] at hdecode
+  rw [pushfq_form _ _ _ hlock hosz hw hd h.ram.cpu.ss (hwr.of_external_eq rfl)] at hdecode
   simp only [afterFetches_RFLAGS, beforeFetch_RFLAGS] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -53,13 +53,13 @@ theorem pushf_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UIn
   have hlow' : s.RIP.toNat + (pre ++ [0x9C]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hd : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      rfl rfl rfl rfl rfl h.memory.tables
+      rfl rfl rfl rfl rfl h.ram.memory.tables
   have hdecode := decodeLegacy0_run_of_9C_pushf s h _ hrex2 hosz hw _ pre.length
     (by omega) (by simp) hcode hlow'
-  rw [pushf_form _ _ _ hlock hw hd h.cpu.ss (hwr.of_external_eq rfl)] at hdecode
+  rw [pushf_form _ _ _ hlock hw hd h.ram.cpu.ss (hwr.of_external_eq rfl)] at hdecode
   simp only [afterFetches_RFLAGS, beforeFetch_RFLAGS] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -82,13 +82,13 @@ theorem pushfq_rexw_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : Li
   have hlow' : s.RIP.toNat + (pre ++ [0x9C]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hd : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      rfl rfl rfl rfl rfl h.memory.tables
+      rfl rfl rfl rfl rfl h.ram.memory.tables
   have hdecode := decodeLegacy0_run_of_9C_pushfq_rexw s h _ hrex2 hw _ pre.length
     (by omega) (by simp) hcode hlow'
-  rw [pushfq_rexw_form _ _ _ hlock hw hd h.cpu.ss (hwr.of_external_eq rfl)] at hdecode
+  rw [pushfq_rexw_form _ _ _ hlock hw hd h.ram.cpu.ss (hwr.of_external_eq rfl)] at hdecode
   simp only [afterFetches_RFLAGS, beforeFetch_RFLAGS] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear

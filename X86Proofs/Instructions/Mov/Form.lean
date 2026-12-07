@@ -25,6 +25,8 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
+
 /--
 Layer 2 for `MOV_GPRv_GPRv_89` (`89 /r`, `mod = 3`) at operand size `n` (64 or 32), for any
 registers. In 64-bit mode, with operand size `n` and no LOCK prefix, the form succeeds and equals:
@@ -88,7 +90,7 @@ Layer 2 for `MOV_GPRv_IMMv` (`B8+r`, the register in the opcode's low three bits
 `ip` returns `imm` and leaves state `t` (in 64-bit mode), the form succeeds and equals: write
 `imm` to register `opcode[2:0]` (extended by REX.B), with `Next_IP := ip + n / 8`.
 -/
-theorem mov_r_imm_form [Bindings] (s t : RamState)
+theorem mov_r_imm_form [Bindings] (s t : X86.State σ)
     (ip : BitVec 64) (ctx : Instruction_Context) (opcode : BitVec 8) (n : Nat)
     (hn : n = 64 ∨ n = 32) (hsize : ctx.operand_size = n) (hlock : ctx.lock_prefix_present = false)
     (imm : BitVec n) (hfetch : (Mem_Fetch ip n).run s = (.ok imm, t)) (hmode : In64BitMode t) :
@@ -125,7 +127,7 @@ theorem mov_r_imm_form [Bindings] (s t : RamState)
 Layer 2 for `MOV_GPRv_IMMv` (`66 B8+r iw`) at operand size 16: as `mov_r_imm_form`, with a 16-bit
 immediate written to the low 16 bits of the register (the rest kept) and `Next_IP := ip + 2`.
 -/
-theorem mov_r16_imm16_form [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem mov_r16_imm16_form [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (opcode : BitVec 8) (hsize : ctx.operand_size = 16)
     (hlock : ctx.lock_prefix_present = false) (imm : BitVec 16)
     (hfetch : (Mem_Fetch ip 16).run s = (.ok imm, t)) (hmode : In64BitMode t) :
@@ -151,7 +153,7 @@ with operand size `n` and no LOCK prefix, if fetching 32 bits at `ip` returns `i
 state `t` (in 64-bit mode), the form succeeds and equals: write `imm` sign-extended to `n` bits to
 the `rm` register (extended by REX.B), with `Next_IP := ip + 4`.
 -/
-theorem mov_r_imm32_form [Bindings] (s t : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
+theorem mov_r_imm32_form [Bindings] (s t : X86.State σ) (ip : BitVec 64) (ctx : Instruction_Context)
     (rm : BitVec 3) (n : Nat) (hn : n = 64 ∨ n = 32) (hsize : ctx.operand_size = n)
     (hlock : ctx.lock_prefix_present = false) (imm : BitVec 32)
     (hfetch : (Mem_Fetch ip 32).run s = (.ok imm, t)) (hmode : In64BitMode t) :
@@ -185,7 +187,7 @@ Layer 2 for `MOV_GPRv_IMMz` (`66 C7 /0 iw`, `mod = 3`) at operand size 16: as `m
 with a 16-bit immediate (sign-extended to 16 bits, unchanged) written to the low 16 bits of the
 `rm` register (the rest kept) and `Next_IP := ip + 2`.
 -/
-theorem mov_r16_imm16_c7_form [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem mov_r16_imm16_c7_form [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (rm : BitVec 3) (hsize : ctx.operand_size = 16)
     (hlock : ctx.lock_prefix_present = false) (imm : BitVec 16)
     (hfetch : (Mem_Fetch ip 16).run s = (.ok imm, t)) (hmode : In64BitMode t) :

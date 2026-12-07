@@ -43,8 +43,8 @@ theorem cmpPred_eq (imm : BitVec 8) :
   unfold cmpPred
   rw [← ofNat_shiftLeft_add_eq_append_any]
 
-theorem cmpfs_operation [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
-    (s : X86.Machine.RamState) (a : BitVec 128) (b : BitVec e) (imm : BitVec 8) (hm : MxcsrPre s)
+theorem cmpfs_operation {σ : Type} [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
+    (s : X86.State σ) (a : BitVec 128) (b : BitVec e) (imm : BitVec 8) (hm : MxcsrPre s)
     (hok : cmpfsOk e s.MXCSR a b imm) :
     (X86.Instructions.Operations.CMP3Sf e 128 e a b imm).run s =
       (.ok (cmpfsSpec e s.MXCSR a b imm),

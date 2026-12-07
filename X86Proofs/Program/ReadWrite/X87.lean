@@ -61,8 +61,8 @@ theorem fpuPtrOf_fip_fcs (t : RamState) (fip : BitVec 64) (fcs : BitVec 16) :
 /-- What a register-stack x87 form leaves from the state `t` it starts from: `Next_IP` := `ip`,
 `k` oracle bits used up, the physical registers `fp`, the tag word `ftw`, the status word `fsw`,
 and FCS := the code segment's selector, FIP := RIP (`FP87.Update_Instruction_Info`). -/
-def x87Out (t : RamState) (ip : BitVec 64) (k : Nat) (fp : X86.Runtime.Array 8 F80_Type)
-    (ftw fsw : BitVec 16) : RamState :=
+def x87Out {σ : Type} (t : X86.State σ) (ip : BitVec 64) (k : Nat) (fp : X86.Runtime.Array 8 F80_Type)
+    (ftw fsw : BitVec 16) : X86.State σ :=
   { t with
     Next_IP := ip
     oracle := oracleSkip t.oracle k
@@ -71,6 +71,17 @@ def x87Out (t : RamState) (ip : BitVec 64) (k : Nat) (fp : X86.Runtime.Array 8 F
     FP87_Status := fsw
     FP87_FCS := t.CS.selector
     FP87_FIP := t.RIP }
+
+/-- A memory instruction records both pointers and its opcode when the processor updates FDP
+on every x87 memory operand. -/
+def x87MemOut {σ : Type} (opcode modrm : BitVec 8) (seg : Segment) (off : BitVec 64)
+    (t : X86.State σ) (ip : BitVec 64) (k : Nat) (fp : X86.Runtime.Array 8 F80_Type)
+    (ftw fsw : BitVec 16) : X86.State σ :=
+  { x87Out t ip k fp ftw fsw with
+    FP87_FDP := off
+    FP87_FDS := seg.selector
+    FP87_FOP := X86.Runtime.concatBits (leftSize := 3) (rightSize := 8)
+      (X86.Runtime.BitSlice.get opcode 0 3) modrm }
 
 section x87Out
 
@@ -102,6 +113,8 @@ theorem AgreesExcept.afterStep_x87 (s : RamState) (length : Nat) (ip : BitVec 64
     | ftw => exact absurd (by simp) hc
     | fsw => exact absurd (by simp) hc
     | fcc => exact absurd (by simp) hc
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => exact absurd (by simp) hc
     | rip => exact absurd (by simp) hc
     | mem a len => exact fun _ _ => rfl
@@ -207,6 +220,8 @@ theorem AgreesExcept.afterStep_x87F (s : RamState) (length : Nat) (ip : BitVec 6
     | ftw => exact absurd (by simp) hc
     | fsw => exact absurd (by simp) hc
     | fcc => exact absurd (by simp) hc
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => exact absurd (by simp) hc
     | flags => exact absurd (by simp) hc
     | rip => exact absurd (by simp) hc
@@ -388,6 +403,8 @@ theorem AgreesExcept.afterStep_x87Init (s : RamState) (length : Nat) (ip : BitVe
     | fsw => exact absurd (by simp) hc
     | fcc => exact absurd (by simp) hc
     | ftw => exact absurd (by simp) hc
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => exact absurd (by simp) hc
     | rip => exact absurd (by simp) hc
     | mem a len => exact fun _ _ => rfl

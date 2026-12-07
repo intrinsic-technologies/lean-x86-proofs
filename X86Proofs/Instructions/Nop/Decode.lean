@@ -21,10 +21,14 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
 /-- Decoding `90` (`nop`) at RIP below 4 GiB, from the state after the prefix scan (one fetch):
 `NOP_90` with `Next_IP` = RIP + 1. -/
-theorem decodeLegacy0_run_of_90 [Bindings] (s : RamState) (h : ReadyToStep s)
-    (hcode : BytesAt s s.RIP [0x90]) (hlow : s.RIP.toNat + 1 ≤ 2^32) :
+theorem decodeLegacy0_run_of_90 [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s)
+    (hcode : BytesAt s s.RIP [0x90]) (hlow : s.RIP.toNat + 1 ≤ memoryLimit σ) :
     (Decode_Legacy_0 s.RIP (legacyContext s.DS)).run (afterFetches (beforeFetch s) 1) =
       some ((X86.Instructions.NOP_90 (BitVec.add s.RIP 1#64) (legacyContext s.DS)).run
         (afterFetches (beforeFetch s) 2)) := by
@@ -36,7 +40,7 @@ theorem decodeLegacy0_run_of_90 [Bindings] (s : RamState) (h : ReadyToStep s)
     rwa [show BitVec.add (beforeFetch s).RIP (BitVec.ofNat 64 0) = (beforeFetch s).RIP
       from BitVec.add_zero _] at this
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) 2) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features
@@ -45,8 +49,8 @@ theorem decodeLegacy0_run_of_90 [Bindings] (s : RamState) (h : ReadyToStep s)
 
 /-- Decoding `66 90` (`xchg ax, ax`, a two-byte NOP) at RIP below 4 GiB, from the state after the
 prefix scan (two fetches): `NOP_90` with `Next_IP` = RIP + 2 in `oszContext`. -/
-theorem decodeLegacy0_run_of_66_90 [Bindings] (s : RamState) (h : ReadyToStep s)
-    (hcode : BytesAt s s.RIP [0x66, 0x90]) (hlow : s.RIP.toNat + 2 ≤ 2^32) :
+theorem decodeLegacy0_run_of_66_90 [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s)
+    (hcode : BytesAt s s.RIP [0x66, 0x90]) (hlow : s.RIP.toNat + 2 ≤ memoryLimit σ) :
     (Decode_Legacy_0 (BitVec.add s.RIP 1#64) (oszContext s.DS)).run
         (afterFetches (beforeFetch s) 2) =
       some ((X86.Instructions.NOP_90 (BitVec.add s.RIP 2#64) (oszContext s.DS)).run
@@ -57,7 +61,7 @@ theorem decodeLegacy0_run_of_66_90 [Bindings] (s : RamState) (h : ReadyToStep s)
       (.ok 0x90, afterFetches (beforeFetch s) 3) :=
     memFetch_run_of_bytesAt (beforeFetch s) 2 hf hc hlow 1 (by simp) (by decide)
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) 3) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features
@@ -71,9 +75,9 @@ Decoding `0F 1F modrm` with `mod = 3` and `reg = 0` (`nop r32`) at RIP below 4 G
 `step_none_legacy1` hands to `Decode_Legacy_1` (two fetches): `Decode_Legacy_1` fetches `1F` again and the
 ModRM byte (two more fetches) and calls `NOP_GPRv_0F1F` with `Next_IP` = RIP + 3.
 -/
-theorem decodeLegacy1_run_of_0F_1F_register [Bindings] (s : RamState) (h : ReadyToStep s) (modrm : UInt8)
+theorem decodeLegacy1_run_of_0F_1F_register [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 0)
-    (hcode : BytesAt s s.RIP [0x0F, 0x1F, modrm]) (hlow : s.RIP.toNat + 3 ≤ 2^32) :
+    (hcode : BytesAt s s.RIP [0x0F, 0x1F, modrm]) (hlow : s.RIP.toNat + 3 ≤ memoryLimit σ) :
     (Decode_Legacy_1 (BitVec.add s.RIP 1#64) (legacyContext s.DS)).run
         (afterFetches (beforeFetch s) 2) =
       some ((X86.Instructions.NOP_GPRv_0F1F (BitVec.add s.RIP 3#64) (legacyContext s.DS)).run
@@ -89,7 +93,7 @@ theorem decodeLegacy1_run_of_0F_1F_register [Bindings] (s : RamState) (h : Ready
       BitVec.add_assoc s.RIP 1#64 1#64]
     exact memFetch_run_of_bytesAt (beforeFetch s) 3 hf hc hlow 2 (by simp) (by decide)
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) 4) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features

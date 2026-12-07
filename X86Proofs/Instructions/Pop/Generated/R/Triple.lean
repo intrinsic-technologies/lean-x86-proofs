@@ -8,16 +8,75 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
 
+section Generic
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
+theorem pop_r64_8f_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 0)
+    (hdst : gprNumber 0 0 (modrmRm modrm) ≠ 4) :
+    StepEffect (σ := σ) (DataPopPre p) (codeRange p [0x8F, modrm])
+      (popR64Effect p 2 (gprNumber 0 0 (modrmRm modrm))) :=
+  StepEffect.of_pop_data hdst fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact pop_r64_8f_step s h [] (by simp) (by simp) rfl rfl rfl rfl modrm hmod hreg
+      hcode.bytesAt (hcode.below (by simp) (by simp)) hpre.read
+
+theorem pop_r64_8f_rex_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (rex modrm : UInt8)
+    (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 0)
+    (hdst : gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm) ≠ 4) :
+    StepEffect (σ := σ) (DataPopPre p) (codeRange p [rex, 0x8F, modrm])
+      (popR64Effect p 3 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))) :=
+  StepEffect.of_pop_data hdst fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    have hstep := pop_r64_8f_step s h [rex] (by simpa using hrex.scanPrefix) (by simp)
+      (by rw [scanContext_rex _ _ hrex]; rfl) (by rw [scanContext_rex _ _ hrex]; rfl)
+      (by rw [scanContext_rex _ _ hrex]; rfl) (by rw [scanContext_rex _ _ hrex]; rfl) modrm hmod
+      hreg hcode.bytesAt (hcode.below (by simp) (by simp)) hpre.read
+    simp only [scanContext_rex _ _ hrex] at hstep
+    exact hstep
+
+theorem pop_r64_8f_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 0) :
+    StepExact (σ := σ) (DataPopPre p) (codeRange p [0x8F, modrm])
+      (popR64Effect p 2 (gprNumber 0 0 (modrmRm modrm))) :=
+  StepExact.of_pop_data fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact pop_r64_8f_step s h [] (by simp) (by simp) rfl rfl rfl rfl modrm hmod hreg
+      hcode.bytesAt (hcode.below (by simp) (by simp)) hpre.read
+
+theorem pop_r64_8f_rex_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (rex modrm : UInt8)
+    (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 0) :
+    StepExact (σ := σ) (DataPopPre p) (codeRange p [rex, 0x8F, modrm])
+      (popR64Effect p 3 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))) :=
+  StepExact.of_pop_data fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    have hstep := pop_r64_8f_step s h [rex] (by simpa using hrex.scanPrefix) (by simp)
+      (by rw [scanContext_rex _ _ hrex]; rfl) (by rw [scanContext_rex _ _ hrex]; rfl)
+      (by rw [scanContext_rex _ _ hrex]; rfl) (by rw [scanContext_rex _ _ hrex]; rfl) modrm hmod
+      hreg hcode.bytesAt (hcode.below (by simp) (by simp)) hpre.read
+    simp only [scanContext_rex _ _ hrex] at hstep
+    exact hstep
+
+end Generic
+
 theorem pop_r64_8f_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 0)
     (hdst : gprNumber 0 0 (modrmRm modrm) ≠ 4) :
     StepEffect (PopPre p) (codeRange p [0x8F, modrm])
-      (popR64Effect p 2 (gprNumber 0 0 (modrmRm modrm))) := by
-  refine StepEffect.of_pop hdst fun s h hcode hpre => ?_
-  have hp := hpre.rip
-  subst hp
-  exact pop_r64_8f_step s h [] (by simp) (by simp) rfl rfl rfl rfl modrm hmod hreg
-    hcode.bytesAt (hcode.low (by simp) (by simp)) hpre.read
+      (popR64Effect p 2 (gprNumber 0 0 (modrmRm modrm))) :=
+  (pop_r64_8f_effect_step_data p modrm hmod hreg hdst).mono_pre
+    fun _ h => h.data
 
 theorem pop_r64_8f_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 0)
@@ -31,16 +90,9 @@ theorem pop_r64_8f_rex_effect_step [Bindings] (p : BitVec 64) (rex modrm : UInt8
     (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 0)
     (hdst : gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm) ≠ 4) :
     StepEffect (PopPre p) (codeRange p [rex, 0x8F, modrm])
-      (popR64Effect p 3 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))) := by
-  refine StepEffect.of_pop hdst fun s h hcode hpre => ?_
-  have hp := hpre.rip
-  subst hp
-  have hstep := pop_r64_8f_step s h [rex] (by simpa using hrex.scanPrefix) (by simp)
-    (by rw [scanContext_rex _ _ hrex]; rfl) (by rw [scanContext_rex _ _ hrex]; rfl)
-    (by rw [scanContext_rex _ _ hrex]; rfl) (by rw [scanContext_rex _ _ hrex]; rfl) modrm hmod
-    hreg hcode.bytesAt (hcode.low (by simp) (by simp)) hpre.read
-  simp only [scanContext_rex _ _ hrex] at hstep
-  exact hstep
+      (popR64Effect p 3 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))) :=
+  (pop_r64_8f_rex_effect_step_data p rex modrm hrex hmod hreg hdst).mono_pre
+    fun _ h => h.data
 
 theorem pop_r64_8f_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex modrm : UInt8)
     (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 0)

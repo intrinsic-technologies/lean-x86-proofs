@@ -22,6 +22,12 @@ Precondition `PushPre p len`: RIP = `p`, the 8 bytes at RSP - 8 below 4 GiB (the
 4 KiB page), present in RAM, none of the page-table entries (`PageTableEntriesApart`), and apart
 from the instruction's bytes. Effect: RSP := RSP - 8 and the 8 bytes there := the register (its
 value before the push, so `push rsp` pushes the old RSP); flags unchanged.
+
+On any machine with a data and a stack model: `push_r64_effect_step_data`,
+`push_r64_rex_effect_step_data` (precondition `DataPushPre p`: RIP = `p` and the 8 bytes at RSP - 8
+writable), and `push_r64_effect_exact_data`, `push_r64_rex_effect_exact_data`: the memory after
+the step is the start state's with the effect's one store applied. The bare machine's
+`push_r64_effect_step` and `push_r64_rex_effect_step` follow from them.
 -/
 
 namespace X86Proofs
@@ -30,26 +36,84 @@ open X86 X86.Machine X86.UserProcess
 
 /-- The effect of `push src` at `p`, for an encoding of `len` bytes: RIP = `p + len`, RSP set to
 RSP - 8, and the 8 bytes at RSP - 8 set to the old value of `src`. -/
-def pushR64Effect (p : BitVec 64) (len : Nat) (src : BitVec 5) : RamState → Effect :=
+def pushR64Effect {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) :
+    X86.State σ → Effect :=
   pushEffect (fun _ => p + BitVec.ofNat 64 len) fun s => (Operand.reg src : Operand 64).read s
 
-@[simp] theorem pushR64Effect_components (p : BitVec 64) (len : Nat) (src : BitVec 5)
-    (s : RamState) :
+@[simp] theorem pushR64Effect_components {σ : Type} [PhysicalMemory σ] (p : BitVec 64)
+    (len : Nat) (src : BitVec 5) (s : X86.State σ) :
     (pushR64Effect p len src s).components = [.reg 4, .mem (pushAddr s) 8, .rip] :=
   pushEffect_components _ _ s
+
+section Generic
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
+/--
+The step of `push r64` (`50+r` with no prefix) at address `p`, for any opcode `50`–`57`, on any
+machine with a data and a stack model: from a ready state with the instruction in memory, RIP = `p`
+and the 8 bytes at RSP - 8 writable (`DataPushPre`), one `step` reaches a ready state with the
+effect `pushR64Effect` on register `op & 7`.
+-/
+theorem push_r64_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (op : UInt8) (hop : PushOpcode op) :
+    StepEffect (σ := σ) (DataPushPre p) (codeRange p [op])
+      (pushR64Effect p 1 (gprNumber 0 0 (opcodeReg op))) :=
+  StepEffect.of_push_data _ (fun _ h => h) fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact push_r64_step s h op hop hcode.bytesAt (hcode.below (by simp) (by simp)) hpre.write
+
+/-- The step of `push r64` (`50+r`) writes memory exactly as `pushR64Effect` says: the start
+state's memory with the register stored at RSP - 8. -/
+theorem push_r64_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (op : UInt8) (hop : PushOpcode op) :
+    StepExact (σ := σ) (DataPushPre p) (codeRange p [op])
+      (pushR64Effect p 1 (gprNumber 0 0 (opcodeReg op))) :=
+  StepExact.of_push_data _ fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact push_r64_step s h op hop hcode.bytesAt (hcode.below (by simp) (by simp)) hpre.write
+
+/--
+The step of `push r64` (`REX 50+r`) at address `p`, for any REX byte and opcode `50`–`57`, on any
+machine with a data and a stack model: as `push_r64_effect_step_data`, on register `op & 7`
+extended by REX.B.
+-/
+theorem push_r64_rex_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (rex op : UInt8) (hrex : RexPrefix rex.toBitVec) (hop : PushOpcode op) :
+    StepEffect (σ := σ) (DataPushPre p) (codeRange p [rex, op])
+      (pushR64Effect p 2 (gprNumber 0 (rexB rex.toBitVec) (opcodeReg op))) :=
+  StepEffect.of_push_data _ (fun _ h => h) fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact push_r64_rex_step s h rex op hrex hop hcode.bytesAt (hcode.below (by simp) (by simp))
+      hpre.write
+
+/-- The step of `push r64` (`REX 50+r`) writes memory exactly as `pushR64Effect` says. -/
+theorem push_r64_rex_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (rex op : UInt8) (hrex : RexPrefix rex.toBitVec) (hop : PushOpcode op) :
+    StepExact (σ := σ) (DataPushPre p) (codeRange p [rex, op])
+      (pushR64Effect p 2 (gprNumber 0 (rexB rex.toBitVec) (opcodeReg op))) :=
+  StepExact.of_push_data _ fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact push_r64_rex_step s h rex op hrex hop hcode.bytesAt (hcode.below (by simp) (by simp))
+      hpre.write
+
+end Generic
 
 /--
 The step of `push r64` (`50+r` with no prefix) at address `p`, for any opcode `50`–`57`: from a
 ready state with the instruction in memory and `PushPre`, one `step` reaches a ready state with the
-effect `pushR64Effect` on register `op & 7`.
+effect `pushR64Effect` on register `op & 7` (`push_r64_effect_step_data` on the bare machine).
 -/
 theorem push_r64_effect_step [Bindings] (p : BitVec 64) (op : UInt8) (hop : PushOpcode op) :
     StepEffect (PushPre p 1) (codeRange p [op])
-      (pushR64Effect p 1 (gprNumber 0 0 (opcodeReg op))) := by
-  refine StepEffect.of_push _ fun s h hcode hpre => ?_
-  have hp := hpre.rip
-  subst hp
-  exact push_r64_step s h op hop hcode.bytesAt (hcode.low (by simp) (by simp)) hpre.write
+      (pushR64Effect p 1 (gprNumber 0 0 (opcodeReg op))) :=
+  (push_r64_effect_step_data p op hop).mono_pre fun _ h => h.data
 
 /--
 The triple for `push r64` (`50+r` with no prefix) at address `p`, for any opcode `50`–`57`: the
@@ -63,17 +127,14 @@ theorem push_r64_triple_of_bytes [Bindings] (p : BitVec 64) (op : UInt8) (hop : 
 /--
 The step of `push r64` (`REX 50+r`) at address `p`, for any REX byte and opcode `50`–`57`: from a
 ready state with the instruction in memory and `PushPre`, one `step` reaches a ready state with the
-effect `pushR64Effect` on register `op & 7` extended by REX.B.
+effect `pushR64Effect` on register `op & 7` extended by REX.B (`push_r64_rex_effect_step_data` on
+the bare machine).
 -/
 theorem push_r64_rex_effect_step [Bindings] (p : BitVec 64) (rex op : UInt8)
     (hrex : RexPrefix rex.toBitVec) (hop : PushOpcode op) :
     StepEffect (PushPre p 2) (codeRange p [rex, op])
-      (pushR64Effect p 2 (gprNumber 0 (rexB rex.toBitVec) (opcodeReg op))) := by
-  refine StepEffect.of_push _ fun s h hcode hpre => ?_
-  have hp := hpre.rip
-  subst hp
-  exact push_r64_rex_step s h rex op hrex hop hcode.bytesAt (hcode.low (by simp) (by simp))
-    hpre.write
+      (pushR64Effect p 2 (gprNumber 0 (rexB rex.toBitVec) (opcodeReg op))) :=
+  (push_r64_rex_effect_step_data p rex op hrex hop).mono_pre fun _ h => h.data
 
 /--
 The triple for `push r64` (`REX 50+r`) at address `p`, for any REX byte and opcode `50`–`57`: the
@@ -116,9 +177,13 @@ theorem push_r64_step_of_register [Bindings] (s : RamState) (h : ReadyToStep s)
   unfold pushAfter
   rcases encodePushR64_spec src with ⟨op, hb, hop, hs⟩ | ⟨rex, op, hb, hr, hop, hs⟩
   · simp only [hb, List.length_singleton] at hcode hlow ⊢
-    simpa only [hs] using push_r64_step s h op hop hcode hlow hw
+    have := push_r64_step s h op hop hcode hlow hw.writable
+    simp only [hs] at this
+    exact this
   · simp only [hb, List.length_cons, List.length_nil] at hcode hlow ⊢
-    simpa only [hs] using push_r64_rex_step s h rex op hr hop hcode hlow hw
+    have := push_r64_rex_step s h rex op hr hop hcode hlow hw.writable
+    simp only [hs] at this
+    exact this
 
 /-! ### Examples -/
 
@@ -179,8 +244,8 @@ theorem Bytes.pushAfter {s : RamState} {len : Nat} {f : Nat → UInt8}
   exact ht
 attribute [x86_compose] pushR64Effect
 
-@[x86_local] theorem pushR64Effect_local {p : BitVec 64} {len : Nat} {src : BitVec 5} :
-    Effect.Local (pushR64Effect p len src) := by
+@[x86_local] theorem pushR64Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {len : Nat} {src : BitVec 5} : Effect.Local (σ := τ) (pushR64Effect p len src) := by
   effect_local [pushR64Effect, pushEffect, pushAddr, stackPtr]
 
 end X86Proofs

@@ -30,8 +30,8 @@ def cvtsi2sFlags (e r : Nat) (mx : BitVec 32) (_a : BitVec 128) (b : BitVec e) :
 def cvtsi2sOk (e r : Nat) (mx : BitVec 32) (_a : BitVec 128) (b : BitVec e) : Prop :=
   FpFromIntOk e r mx b
 
-theorem cvtsi2s_operation [X86.Machine.Bindings] (e r : Nat) (he : e = 32 ∨ e = 64)
-    (hr : r = 32 ∨ r = 64) (s : X86.Machine.RamState) (a : BitVec 128) (b : BitVec e)
+theorem cvtsi2s_operation {σ : Type} [X86.Machine.Bindings] (e r : Nat) (he : e = 32 ∨ e = 64)
+    (hr : r = 32 ∨ r = 64) (s : X86.State σ) (a : BitVec 128) (b : BitVec e)
     (ctx : Instruction_Context) (mod : BitVec 2) (hb : ctx.evex_b = 0) (hm : MxcsrPre s)
     (hok : cvtsi2sOk e r s.MXCSR a b) :
     (X86.Instructions.Operations.CVTSI2Sf e 128 r e a b ctx mod).run s =

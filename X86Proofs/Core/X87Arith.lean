@@ -222,7 +222,7 @@ elab "reads_fcw_step" : tactic => withMainContext do
   else if head != .anonymous then run (← `(tactic| unfold $(mkIdent head):ident))
   else if m.getAppFn.isProj then
     run (← `(tactic|
-      dsimp only [X86.Runtime.instCheckedSliceInt, X86.Runtime.instCheckedSliceBitVec]))
+      dsimp only [X86.Runtime.instBitSliceInt, X86.Runtime.instBitSliceBitVec]))
   else throwError "reads_fcw: cannot step {m}"
 
 /-- Prove `ReadsFcw m` for a lean-x86 x87 float helper `m`. -/
@@ -499,24 +499,22 @@ theorem fswCC_x87ComiFsw (fsw : BitVec 16) (ex : BitVec 6) :
 
 /-! ### FXTRACT -/
 
-/-- lean-x86's `FP87.Extract x` (a `PartialResult`: `FP87.Normalize` normalizes a denormal with a
-loop lean-x86 does not show terminates). -/
-def x87ExtractRun (x : BitVec 80) : Option
-    (Except (Error Empty) (BitVec 80 × BitVec 80 × BitVec 6)) :=
-  (FP87.Extract x).run
+/-- lean-x86's `FP87.Extract x` (total: `FP87.Normalize`'s loop is bounded). -/
+def x87ExtractRun (x : BitVec 80) : Except (Error Empty) (BitVec 80 × BitVec 80 × BitVec 6) :=
+  FP87.Extract x
 
 /-- The significand and the exponent of `x` (as 80-bit values) and the exception flags, as
 lean-x86's `FP87.Extract` computes them. -/
 def x87Extract (x : BitVec 80) : BitVec 80 × BitVec 80 × BitVec 6 :=
   match x87ExtractRun x with
-  | some (.ok v) => v
-  | _ => default
+  | .ok v => v
+  | .error _ => default
 
-/-- lean-x86's `FP87.Extract` terminates and returns a value on `x`. -/
-def X87ExtractOk (x : BitVec 80) : Prop := ∃ v, x87ExtractRun x = some (.ok v)
+/-- lean-x86's `FP87.Extract` returns a value on `x`. -/
+def X87ExtractOk (x : BitVec 80) : Prop := ∃ v, x87ExtractRun x = .ok v
 
 theorem fp87Extract_eq {x : BitVec 80} (hok : X87ExtractOk x) :
-    FP87.Extract x = pure (x87Extract x) := by
+    FP87.Extract x = .ok (x87Extract x) := by
   obtain ⟨v, hv⟩ := hok
   unfold x87Extract
   rw [hv]

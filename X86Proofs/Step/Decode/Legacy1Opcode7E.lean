@@ -25,23 +25,25 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
+
 /-- With `mod = 3` and a `66` prefix, `rex_w = 0`, `rep_prefix = 0` in 64-bit mode, with SSE2: form
 7, `MOVD_GPR32_XMMd_0`. -/
 theorem selectLegacy1Opcode7E_run_of_66_w0_register (context : Instruction_Context)
     (hosz : context.osz_prefix_present = true)
     (hw : context.rex_w = 0)
     (hrep : context.rep_prefix = 0)
-    (a b c e f : Bool) (modrm : BitVec 8)
+    (b : Bool) (modrm : BitVec 8)
     (hmod : modrm.extractLsb' 6 2 = 3#2) :
-    Select_Legacy_1_Opcode_7E context true a b c true e f modrm = .ok 7 := by
-  simp [Select_Legacy_1_Opcode_7E, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
+    Select_Legacy_1_Opcode_7E context true b true modrm = .ok 7 := by
+  simp [Select_Legacy_1_Opcode_7E, x86_runtime, pure,
+    Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
     HOr.hOr, OrOp.or, strictOr]
 
 /-- The opcode-7E decoder with a `66` prefix, `rex_w = 0`, `rep_prefix = 0` and a register ModRM
 (`mod = 3`), with SSE2 reported, runs `MOVD_GPR32_XMMd_0` from the state after the ModRM fetch, at
 `ip + 2`, with the ModRM fields. -/
-theorem decodeLegacy1Opcode7E_run_of_66_w0_register [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1Opcode7E_run_of_66_w0_register [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (hosz : context.osz_prefix_present = true)
     (hw : context.rex_w = 0)
     (hrep : context.rep_prefix = 0)
@@ -54,7 +56,7 @@ theorem decodeLegacy1Opcode7E_run_of_66_w0_register [Bindings] (s t : RamState) 
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_7E
   decode_modrm_form_sse2 s t ip hfetch hmode hf hsse2
-    (fun a b c e f => selectLegacy1Opcode7E_run_of_66_w0_register context hosz hw hrep a b c e f
+    (fun b => selectLegacy1Opcode7E_run_of_66_w0_register context hosz hw hrep b
       modrm hmod)
 
 /-- With `mod = 3` and a `66` prefix, `rex_w = 1`, `rep_prefix = 0` in 64-bit mode, with SSE2: form
@@ -63,17 +65,17 @@ theorem selectLegacy1Opcode7E_run_of_66_w1_register (context : Instruction_Conte
     (hosz : context.osz_prefix_present = true)
     (hw : context.rex_w = 1)
     (hrep : context.rep_prefix = 0)
-    (a b c e f : Bool) (modrm : BitVec 8)
+    (b : Bool) (modrm : BitVec 8)
     (hmod : modrm.extractLsb' 6 2 = 3#2) :
-    Select_Legacy_1_Opcode_7E context true a b c true e f modrm = .ok 9 := by
-  simp [Select_Legacy_1_Opcode_7E, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
+    Select_Legacy_1_Opcode_7E context true b true modrm = .ok 9 := by
+  simp [Select_Legacy_1_Opcode_7E, x86_runtime, pure,
+    Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
     HOr.hOr, OrOp.or, strictOr]
 
 /-- The opcode-7E decoder with a `66` prefix, `rex_w = 1`, `rep_prefix = 0` and a register ModRM
 (`mod = 3`), with SSE2 reported, runs `MOVQ_GPR64_XMMq` from the state after the ModRM fetch, at
 `ip + 2`, with the ModRM fields. -/
-theorem decodeLegacy1Opcode7E_run_of_66_w1_register [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1Opcode7E_run_of_66_w1_register [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (hosz : context.osz_prefix_present = true)
     (hw : context.rex_w = 1)
     (hrep : context.rep_prefix = 0)
@@ -86,23 +88,23 @@ theorem decodeLegacy1Opcode7E_run_of_66_w1_register [Bindings] (s t : RamState) 
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_7E
   decode_modrm_form_sse2 s t ip hfetch hmode hf hsse2
-    (fun a b c e f => selectLegacy1Opcode7E_run_of_66_w1_register context hosz hw hrep a b c e f
+    (fun b => selectLegacy1Opcode7E_run_of_66_w1_register context hosz hw hrep b
       modrm hmod)
 
 /-- With `mod ≠ 3`, an `F3` prefix (`rep_prefix = 243`), in 64-bit mode with SSE2: form 1,
 `MOVQ_XMMdq_MEMq_0F7E_1`. -/
 theorem selectLegacy1Opcode7E_run_of_f3_memory (context : Instruction_Context)
     (hrep : context.rep_prefix = 243)
-    (a b c e f : Bool) (modrm : BitVec 8)
+    (b : Bool) (modrm : BitVec 8)
     (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
-    Select_Legacy_1_Opcode_7E context true a b c true e f modrm = .ok 1 := by
-  simp [Select_Legacy_1_Opcode_7E, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hrep, HAnd.hAnd, AndOp.and, strictAnd]
+    Select_Legacy_1_Opcode_7E context true b true modrm = .ok 1 := by
+  simp [Select_Legacy_1_Opcode_7E, x86_runtime, pure,
+    Except.pure, hmod, hrep, HAnd.hAnd, AndOp.and, strictAnd]
 
 /-- The opcode-7E decoder with an `F3` prefix (`rep_prefix = 243`) and a memory ModRM (`mod ≠ 3`),
 with SSE2 reported, runs `MOVQ_XMMdq_MEMq_0F7E_1` from the state after the ModRM fetch, at `ip + 2`,
 with the ModRM fields. -/
-theorem decodeLegacy1Opcode7E_run_of_f3_memory [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1Opcode7E_run_of_f3_memory [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context)
     (hrep : context.rep_prefix = 243)
     (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) (hmode : In64BitMode t)
@@ -114,23 +116,23 @@ theorem decodeLegacy1Opcode7E_run_of_f3_memory [Bindings] (s t : RamState) (ip :
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_7E
   decode_modrm_form_sse2 s t ip hfetch hmode hf hsse2
-    (fun a b c e f => selectLegacy1Opcode7E_run_of_f3_memory context hrep a b c e f
+    (fun b => selectLegacy1Opcode7E_run_of_f3_memory context hrep b
       modrm hmod)
 
 /-- With `mod = 3`, an `F3` prefix (`rep_prefix = 243`), in 64-bit mode with SSE2: form 2,
 `MOVQ_XMMdq_XMMq_0F7E`. -/
 theorem selectLegacy1Opcode7E_run_of_f3_register (context : Instruction_Context)
     (hrep : context.rep_prefix = 243)
-    (a b c e f : Bool) (modrm : BitVec 8)
+    (b : Bool) (modrm : BitVec 8)
     (hmod : modrm.extractLsb' 6 2 = 3#2) :
-    Select_Legacy_1_Opcode_7E context true a b c true e f modrm = .ok 2 := by
-  simp [Select_Legacy_1_Opcode_7E, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hrep, HAnd.hAnd, AndOp.and, strictAnd]
+    Select_Legacy_1_Opcode_7E context true b true modrm = .ok 2 := by
+  simp [Select_Legacy_1_Opcode_7E, x86_runtime, pure,
+    Except.pure, hmod, hrep, HAnd.hAnd, AndOp.and, strictAnd]
 
 /-- The opcode-7E decoder with an `F3` prefix (`rep_prefix = 243`) and a register ModRM (`mod = 3`),
 with SSE2 reported, runs `MOVQ_XMMdq_XMMq_0F7E` from the state after the ModRM fetch, at `ip + 2`,
 with the ModRM fields. -/
-theorem decodeLegacy1Opcode7E_run_of_f3_register [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1Opcode7E_run_of_f3_register [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context)
     (hrep : context.rep_prefix = 243)
     (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) (hmode : In64BitMode t)
@@ -142,7 +144,7 @@ theorem decodeLegacy1Opcode7E_run_of_f3_register [Bindings] (s t : RamState) (ip
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_7E
   decode_modrm_form_sse2 s t ip hfetch hmode hf hsse2
-    (fun a b c e f => selectLegacy1Opcode7E_run_of_f3_register context hrep a b c e f
+    (fun b => selectLegacy1Opcode7E_run_of_f3_register context hrep b
       modrm hmod)
 
 /-- With `mod ≠ 3`, a `66` prefix, `rex_w = 0` and `rep_prefix = 0`, in 64-bit mode with SSE2: form
@@ -151,17 +153,17 @@ theorem selectLegacy1Opcode7E_run_of_66_w0_memory (context : Instruction_Context
     (hosz : context.osz_prefix_present = true)
     (hw : context.rex_w = 0)
     (hrep : context.rep_prefix = 0)
-    (a b c e f : Bool) (modrm : BitVec 8)
+    (b : Bool) (modrm : BitVec 8)
     (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
-    Select_Legacy_1_Opcode_7E context true a b c true e f modrm = .ok 8 := by
-  simp [Select_Legacy_1_Opcode_7E, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
+    Select_Legacy_1_Opcode_7E context true b true modrm = .ok 8 := by
+  simp [Select_Legacy_1_Opcode_7E, x86_runtime, pure,
+    Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
     HOr.hOr, OrOp.or, strictOr]
 
 /-- The opcode-7E decoder with a `66` prefix, `rex_w = 0` and `rep_prefix = 0` and a memory ModRM
 (`mod ≠ 3`), with SSE2 reported, runs `MOVD_MEMd_XMMd_1` from the state after the ModRM fetch, at
 `ip + 2`, with the ModRM fields. -/
-theorem decodeLegacy1Opcode7E_run_of_66_w0_memory [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1Opcode7E_run_of_66_w0_memory [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context)
     (hosz : context.osz_prefix_present = true)
     (hw : context.rex_w = 0)
@@ -175,7 +177,7 @@ theorem decodeLegacy1Opcode7E_run_of_66_w0_memory [Bindings] (s t : RamState) (i
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_7E
   decode_modrm_form_sse2 s t ip hfetch hmode hf hsse2
-    (fun a b c e f => selectLegacy1Opcode7E_run_of_66_w0_memory context hosz hw hrep a b c e f
+    (fun b => selectLegacy1Opcode7E_run_of_66_w0_memory context hosz hw hrep b
       modrm hmod)
 
 /-- With `mod ≠ 3`, a `66` prefix, `rex_w = 1` and `rep_prefix = 0`, in 64-bit mode with SSE2: form
@@ -184,17 +186,17 @@ theorem selectLegacy1Opcode7E_run_of_66_w1_memory (context : Instruction_Context
     (hosz : context.osz_prefix_present = true)
     (hw : context.rex_w = 1)
     (hrep : context.rep_prefix = 0)
-    (a b c e f : Bool) (modrm : BitVec 8)
+    (b : Bool) (modrm : BitVec 8)
     (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
-    Select_Legacy_1_Opcode_7E context true a b c true e f modrm = .ok 10 := by
-  simp [Select_Legacy_1_Opcode_7E, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
+    Select_Legacy_1_Opcode_7E context true b true modrm = .ok 10 := by
+  simp [Select_Legacy_1_Opcode_7E, x86_runtime, pure,
+    Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
     HOr.hOr, OrOp.or, strictOr]
 
 /-- The opcode-7E decoder with a `66` prefix, `rex_w = 1` and `rep_prefix = 0` and a memory ModRM
 (`mod ≠ 3`), with SSE2 reported, runs `MOVQ_MEMq_XMMq_0F7E_0` from the state after the ModRM fetch,
 at `ip + 2`, with the ModRM fields. -/
-theorem decodeLegacy1Opcode7E_run_of_66_w1_memory [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1Opcode7E_run_of_66_w1_memory [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context)
     (hosz : context.osz_prefix_present = true)
     (hw : context.rex_w = 1)
@@ -208,7 +210,7 @@ theorem decodeLegacy1Opcode7E_run_of_66_w1_memory [Bindings] (s t : RamState) (i
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_7E
   decode_modrm_form_sse2 s t ip hfetch hmode hf hsse2
-    (fun a b c e f => selectLegacy1Opcode7E_run_of_66_w1_memory context hosz hw hrep a b c e f
+    (fun b => selectLegacy1Opcode7E_run_of_66_w1_memory context hosz hw hrep b
       modrm hmod)
 
 /-- With `mod ≠ 3` and no `66` prefix, REX.W = 1, no REP prefix in 64-bit mode, with MMX: form 6,
@@ -216,16 +218,16 @@ theorem decodeLegacy1Opcode7E_run_of_66_w1_memory [Bindings] (s t : RamState) (i
 theorem selectLegacy1Opcode7E_run_of_w1_mmx_memory (context : Instruction_Context)
     (hosz : context.osz_prefix_present = false) (hw : context.rex_w = 1)
     (hrep : context.rep_prefix = 0)
-    (a c d e f : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
-    Select_Legacy_1_Opcode_7E context true a true c d e f modrm = .ok 6 := by
-  simp [Select_Legacy_1_Opcode_7E, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
+    (d : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
+    Select_Legacy_1_Opcode_7E context true true d modrm = .ok 6 := by
+  simp [Select_Legacy_1_Opcode_7E, x86_runtime, pure,
+    Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
     HOr.hOr, OrOp.or, strictOr]
 
 /-- The opcode-7E decoder with no `66` prefix, REX.W = 1, no REP prefix and a memory ModRM
 (`mod ≠ 3`), with MMX reported, runs `MOVQ_MEMq_MMXq_0F7E` from the state after the ModRM fetch, at
 `ip + 2`, with the ModRM fields. -/
-theorem decodeLegacy1Opcode7E_run_of_w1_mmx_memory [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1Opcode7E_run_of_w1_mmx_memory [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (hosz : context.osz_prefix_present = false)
     (hw : context.rex_w = 1) (hrep : context.rep_prefix = 0)
     (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) (hmode : In64BitMode t)
@@ -237,24 +239,24 @@ theorem decodeLegacy1Opcode7E_run_of_w1_mmx_memory [Bindings] (s t : RamState) (
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_7E
   decode_modrm_form_mmx s t ip hfetch hmode hf hmmx
-    (fun a c d e f =>
-      selectLegacy1Opcode7E_run_of_w1_mmx_memory context hosz hw hrep a c d e f modrm hmod)
+    (fun d =>
+      selectLegacy1Opcode7E_run_of_w1_mmx_memory context hosz hw hrep d modrm hmod)
 
 /-- With `mod ≠ 3` and no `66` prefix, REX.W = 0, no REP prefix in 64-bit mode, with MMX: form 4,
 `MOVD_MEMd_MMXd_0`. -/
 theorem selectLegacy1Opcode7E_run_of_w0_mmx_memory (context : Instruction_Context)
     (hosz : context.osz_prefix_present = false) (hw : context.rex_w = 0)
     (hrep : context.rep_prefix = 0)
-    (a c d e f : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
-    Select_Legacy_1_Opcode_7E context true a true c d e f modrm = .ok 4 := by
-  simp [Select_Legacy_1_Opcode_7E, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
+    (d : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
+    Select_Legacy_1_Opcode_7E context true true d modrm = .ok 4 := by
+  simp [Select_Legacy_1_Opcode_7E, x86_runtime, pure,
+    Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
     HOr.hOr, OrOp.or, strictOr]
 
 /-- The opcode-7E decoder with no `66` prefix, REX.W = 0, no REP prefix and a memory ModRM
 (`mod ≠ 3`), with MMX reported, runs `MOVD_MEMd_MMXd_0` from the state after the ModRM fetch, at
 `ip + 2`, with the ModRM fields. -/
-theorem decodeLegacy1Opcode7E_run_of_w0_mmx_memory [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1Opcode7E_run_of_w0_mmx_memory [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (hosz : context.osz_prefix_present = false)
     (hw : context.rex_w = 0) (hrep : context.rep_prefix = 0)
     (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) (hmode : In64BitMode t)
@@ -266,24 +268,24 @@ theorem decodeLegacy1Opcode7E_run_of_w0_mmx_memory [Bindings] (s t : RamState) (
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_7E
   decode_modrm_form_mmx s t ip hfetch hmode hf hmmx
-    (fun a c d e f =>
-      selectLegacy1Opcode7E_run_of_w0_mmx_memory context hosz hw hrep a c d e f modrm hmod)
+    (fun d =>
+      selectLegacy1Opcode7E_run_of_w0_mmx_memory context hosz hw hrep d modrm hmod)
 
 /-- With `mod = 3` and no `66` prefix, REX.W = 0, no REP prefix in 64-bit mode, with MMX: form 3,
 `MOVD_GPR32_MMXd_0`. -/
 theorem selectLegacy1Opcode7E_run_of_w0_mmx_register (context : Instruction_Context)
     (hosz : context.osz_prefix_present = false) (hw : context.rex_w = 0)
     (hrep : context.rep_prefix = 0)
-    (a c d e f : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) :
-    Select_Legacy_1_Opcode_7E context true a true c d e f modrm = .ok 3 := by
-  simp [Select_Legacy_1_Opcode_7E, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
+    (d : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) :
+    Select_Legacy_1_Opcode_7E context true true d modrm = .ok 3 := by
+  simp [Select_Legacy_1_Opcode_7E, x86_runtime, pure,
+    Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
     HOr.hOr, OrOp.or, strictOr]
 
 /-- The opcode-7E decoder with no `66` prefix, REX.W = 0, no REP prefix and a register ModRM
 (`mod = 3`), with MMX reported, runs `MOVD_GPR32_MMXd_0` from the state after the ModRM fetch, at
 `ip + 2`, with the ModRM fields. -/
-theorem decodeLegacy1Opcode7E_run_of_w0_mmx_register [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1Opcode7E_run_of_w0_mmx_register [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (hosz : context.osz_prefix_present = false)
     (hw : context.rex_w = 0) (hrep : context.rep_prefix = 0)
     (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) (hmode : In64BitMode t)
@@ -295,24 +297,24 @@ theorem decodeLegacy1Opcode7E_run_of_w0_mmx_register [Bindings] (s t : RamState)
         (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_7E
   decode_modrm_form_mmx s t ip hfetch hmode hf hmmx
-    (fun a c d e f =>
-      selectLegacy1Opcode7E_run_of_w0_mmx_register context hosz hw hrep a c d e f modrm hmod)
+    (fun d =>
+      selectLegacy1Opcode7E_run_of_w0_mmx_register context hosz hw hrep d modrm hmod)
 
 /-- With `mod = 3` and no `66` prefix, REX.W = 1, no REP prefix in 64-bit mode, with MMX: form 5,
 `MOVQ_GPR64_MMXq`. -/
 theorem selectLegacy1Opcode7E_run_of_w1_mmx_register (context : Instruction_Context)
     (hosz : context.osz_prefix_present = false) (hw : context.rex_w = 1)
     (hrep : context.rep_prefix = 0)
-    (a c d e f : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) :
-    Select_Legacy_1_Opcode_7E context true a true c d e f modrm = .ok 5 := by
-  simp [Select_Legacy_1_Opcode_7E, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
+    (d : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) :
+    Select_Legacy_1_Opcode_7E context true true d modrm = .ok 5 := by
+  simp [Select_Legacy_1_Opcode_7E, x86_runtime, pure,
+    Except.pure, hmod, hosz, hw, hrep, HAnd.hAnd, AndOp.and, strictAnd,
     HOr.hOr, OrOp.or, strictOr]
 
 /-- The opcode-7E decoder with no `66` prefix, REX.W = 1, no REP prefix and a register ModRM
 (`mod = 3`), with MMX reported, runs `MOVQ_GPR64_MMXq` from the state after the ModRM fetch, at
 `ip + 2`, with the ModRM fields. -/
-theorem decodeLegacy1Opcode7E_run_of_w1_mmx_register [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1Opcode7E_run_of_w1_mmx_register [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (hosz : context.osz_prefix_present = false)
     (hw : context.rex_w = 1) (hrep : context.rep_prefix = 0)
     (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) (hmode : In64BitMode t)
@@ -324,7 +326,7 @@ theorem decodeLegacy1Opcode7E_run_of_w1_mmx_register [Bindings] (s t : RamState)
         (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_7E
   decode_modrm_form_mmx s t ip hfetch hmode hf hmmx
-    (fun a c d e f =>
-      selectLegacy1Opcode7E_run_of_w1_mmx_register context hosz hw hrep a c d e f modrm hmod)
+    (fun d =>
+      selectLegacy1Opcode7E_run_of_w1_mmx_register context hosz hw hrep d modrm hmod)
 
 end X86Proofs

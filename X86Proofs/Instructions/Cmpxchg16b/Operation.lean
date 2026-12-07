@@ -39,9 +39,10 @@ theorem cmpxchg16b_operation_eq {σ : Type} (s : X86.State σ) (m : BitVec 128)
         setFlags s { StatusFlags.ofRFLAGS s.RFLAGS with ZF := true }) := by
   unfold X86.Instructions.Operations.CMPXCHG16B
   spec_run [RDX => rdx_run _, RAX => rax_run _]
-  simp only [Int.reduceAdd, Int.reduceToNat, ofNat_concat64, h, beq_self_eq_true, ↓reduceIte]
+  simp only [concatBits_eq, Int.reduceAdd, Int.reduceToNat, ofNat_concat64, h, beq_self_eq_true,
+    ↓reduceIte]
   spec_run [RCX => rcx_gpr_run _, RBX => rbx_run _]
-  simp only [Int.reduceAdd, Int.reduceToNat, ofNat_concat64]
+  simp only [Int.reduceToNat]
   rw [setFlags_eq_of_store]
   · rfl
   · rflags_ext
@@ -55,7 +56,8 @@ theorem cmpxchg16b_operation_ne {σ : Type} (s : X86.State σ) (m : BitVec 128)
         { StatusFlags.ofRFLAGS s.RFLAGS with ZF := false }) := by
   unfold X86.Instructions.Operations.CMPXCHG16B
   spec_run [RDX => rdx_run _, RAX => rax_run _]
-  simp only [Int.reduceAdd, Int.reduceToNat, ofNat_concat64, beq_iff_eq, h, ↓reduceIte]
+  simp only [concatBits_eq, sliceInclusive_eq, bitSlice_get_bitVec, Int.reduceAdd, Int.reduceSub,
+    Int.reduceToNat, ofNat_concat64, beq_iff_eq, h, ↓reduceIte]
   spec_run [RDX_write => rdxWrite_run _ _, RAX_write => raxWrite_run _ _]
   rw [setFlags_eq_of_store]
   · rfl

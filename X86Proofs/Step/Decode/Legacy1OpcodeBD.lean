@@ -21,19 +21,21 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
+
 /-- With `mod = 3`, no REP prefix in 64-bit mode, opcode BD's form selection picks form 3,
 `BSR_GPRv_GPRv_0`. -/
 theorem selectLegacy1OpcodeBD_run_of_register (context : Instruction_Context)
     (hrep : context.rep_prefix = 0)
-    (a b c d e f : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) :
-    Select_Legacy_1_Opcode_BD context true a b c d e f modrm = .ok 3 := by
-  simp [Select_Legacy_1_Opcode_BD, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hrep, HAnd.hAnd, AndOp.and, strictAnd,
+    (a : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) :
+    Select_Legacy_1_Opcode_BD context true a modrm = .ok 3 := by
+  simp [Select_Legacy_1_Opcode_BD, x86_runtime, pure,
+    Except.pure, hmod, hrep, HAnd.hAnd, AndOp.and, strictAnd,
     HOr.hOr, OrOp.or, strictOr]
 
 /-- The opcode-BD decoder with a register ModRM (`mod = 3`, no REP prefix) runs `BSR_GPRv_GPRv_0`
 from the state after the ModRM fetch, at `ip + 2`, with the ModRM `reg` and `rm` fields. -/
-theorem decodeLegacy1OpcodeBD_run_of_register [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1OpcodeBD_run_of_register [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2)
     (hrep : context.rep_prefix = 0)
     (hmode : In64BitMode t) (hf : DecoderFeatures t)
@@ -43,21 +45,21 @@ theorem decodeLegacy1OpcodeBD_run_of_register [Bindings] (s t : RamState) (ip : 
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_BD
   decode_modrm_form s t ip hfetch hmode hf
-    (fun a b c d e f => selectLegacy1OpcodeBD_run_of_register context hrep a b c d e f modrm hmod)
+    (fun a => selectLegacy1OpcodeBD_run_of_register context hrep a modrm hmod)
 
 /-- With `mod ≠ 3`, no REP prefix in 64-bit mode, opcode BD's form selection picks form 4,
 `BSR_GPRv_MEMv_0`. -/
 theorem selectLegacy1OpcodeBD_run_of_memory (context : Instruction_Context)
     (hrep : context.rep_prefix = 0)
-    (a b c d e f : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
-    Select_Legacy_1_Opcode_BD context true a b c d e f modrm = .ok 4 := by
-  simp [Select_Legacy_1_Opcode_BD, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hrep, HAnd.hAnd, AndOp.and, strictAnd,
+    (a : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
+    Select_Legacy_1_Opcode_BD context true a modrm = .ok 4 := by
+  simp [Select_Legacy_1_Opcode_BD, x86_runtime, pure,
+    Except.pure, hmod, hrep, HAnd.hAnd, AndOp.and, strictAnd,
     HOr.hOr, OrOp.or, strictOr]
 
 /-- The opcode-BD decoder with a memory ModRM (`mod ≠ 3`, no REP prefix) runs `BSR_GPRv_MEMv_0` from
 the state after the ModRM fetch, at `ip + 2`, with the ModRM `mod`, `reg` and `rm` fields. -/
-theorem decodeLegacy1OpcodeBD_run_of_memory [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1OpcodeBD_run_of_memory [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2)
     (hrep : context.rep_prefix = 0)
     (hmode : In64BitMode t) (hf : DecoderFeatures t)
@@ -67,21 +69,21 @@ theorem decodeLegacy1OpcodeBD_run_of_memory [Bindings] (s t : RamState) (ip : Bi
         (modrm.extractLsb' 6 2) (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_BD
   decode_modrm_form s t ip hfetch hmode hf
-    (fun a b c d e f => selectLegacy1OpcodeBD_run_of_memory context hrep a b c d e f modrm hmod)
+    (fun a => selectLegacy1OpcodeBD_run_of_memory context hrep a modrm hmod)
 
 /-- With `mod = 3`, `F3` and the CPUID LZCNT feature in 64-bit mode, opcode BD's form selection
 picks form 1, `LZCNT_GPRv_GPRv`. -/
 theorem selectLegacy1OpcodeBD_run_of_lzcnt_register (context : Instruction_Context)
     (hrep : context.rep_prefix = 243)
-    (b c d e f : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) :
-    Select_Legacy_1_Opcode_BD context true true b c d e f modrm = .ok 1 := by
-  simp [Select_Legacy_1_Opcode_BD, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hrep, HAnd.hAnd, AndOp.and, strictAnd]
+    (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) :
+    Select_Legacy_1_Opcode_BD context true true modrm = .ok 1 := by
+  simp [Select_Legacy_1_Opcode_BD, x86_runtime, pure,
+    Except.pure, hmod, hrep, HAnd.hAnd, AndOp.and, strictAnd]
 
 /-- The opcode-BD decoder with a register ModRM (`mod = 3`), `F3` and LZCNT reported runs
 `LZCNT_GPRv_GPRv` from the state after the ModRM fetch, at `ip + 2`, with the ModRM `reg` and
 `rm` fields. -/
-theorem decodeLegacy1OpcodeBD_run_of_lzcnt_register [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1OpcodeBD_run_of_lzcnt_register [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2)
     (hrep : context.rep_prefix = 243)
     (hmode : In64BitMode t) (hf : DecoderFeatures t)
@@ -92,21 +94,21 @@ theorem decodeLegacy1OpcodeBD_run_of_lzcnt_register [Bindings] (s t : RamState) 
         (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_BD
   decode_modrm_form_lzcnt s t ip hfetch hmode hf hl
-    (fun b c d e f => selectLegacy1OpcodeBD_run_of_lzcnt_register context hrep b c d e f modrm hmod)
+    (selectLegacy1OpcodeBD_run_of_lzcnt_register context hrep modrm hmod)
 
 /-- With `mod ≠ 3`, `F3` and the CPUID LZCNT feature in 64-bit mode, opcode BD's form selection
 picks form 2, `LZCNT_GPRv_MEMv`. -/
 theorem selectLegacy1OpcodeBD_run_of_lzcnt_memory (context : Instruction_Context)
     (hrep : context.rep_prefix = 243)
-    (b c d e f : Bool) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
-    Select_Legacy_1_Opcode_BD context true true b c d e f modrm = .ok 2 := by
-  simp [Select_Legacy_1_Opcode_BD, x86_runtime, X86.Runtime.CheckedSlice.read, bind, pure,
-    Except.bind, Except.pure, hmod, hrep, HAnd.hAnd, AndOp.and, strictAnd]
+    (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
+    Select_Legacy_1_Opcode_BD context true true modrm = .ok 2 := by
+  simp [Select_Legacy_1_Opcode_BD, x86_runtime, pure,
+    Except.pure, hmod, hrep, HAnd.hAnd, AndOp.and, strictAnd]
 
 /-- The opcode-BD decoder with a memory ModRM (`mod ≠ 3`), `F3` and LZCNT reported runs
 `LZCNT_GPRv_MEMv` from the state after the ModRM fetch, at `ip + 2`, with the ModRM `mod`, `reg`
 and `rm` fields. -/
-theorem decodeLegacy1OpcodeBD_run_of_lzcnt_memory [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem decodeLegacy1OpcodeBD_run_of_lzcnt_memory [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2)
     (hrep : context.rep_prefix = 243)
     (hmode : In64BitMode t) (hf : DecoderFeatures t)
@@ -117,6 +119,6 @@ theorem decodeLegacy1OpcodeBD_run_of_lzcnt_memory [Bindings] (s t : RamState) (i
         (modrm.extractLsb' 6 2) (modrm.extractLsb' 3 3) (modrm.extractLsb' 0 3)).run t := by
   unfold Decode_Legacy_1_Opcode_BD
   decode_modrm_form_lzcnt s t ip hfetch hmode hf hl
-    (fun b c d e f => selectLegacy1OpcodeBD_run_of_lzcnt_memory context hrep b c d e f modrm hmod)
+    (selectLegacy1OpcodeBD_run_of_lzcnt_memory context hrep modrm hmod)
 
 end X86Proofs

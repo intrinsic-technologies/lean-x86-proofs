@@ -13,21 +13,22 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
+
 /-- In 64-bit mode opcode A2's form selection picks form 1, `CPUID`. -/
-theorem selectLegacy1OpcodeA2_run_of_cpuid (context : Instruction_Context) (a b c d e f : Bool) :
-    Select_Legacy_1_Opcode_A2 context true a b c d e f 0 = .ok 1 := by
+theorem selectLegacy1OpcodeA2_run_of_cpuid (context : Instruction_Context) :
+    Select_Legacy_1_Opcode_A2 context true 0 = .ok 1 := by
   simp [Select_Legacy_1_Opcode_A2]
   rfl
 
+omit [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ] in
 /-- The opcode-`A2` decoder runs `CPUID` with `Next_IP = ip + 1`. -/
-theorem decodeLegacy1OpcodeA2_run_of_cpuid [Bindings] (s : RamState) (ip : BitVec 64)
+theorem decodeLegacy1OpcodeA2_run_of_cpuid [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (hmode : In64BitMode s) (hf : DecoderFeatures s) :
     (Decode_Legacy_1_Opcode_A2 ip context).run s =
       (X86.Instructions.CPUID (BitVec.add ip 1#64) context).run s := by
   unfold Decode_Legacy_1_Opcode_A2
-  refine (decoderSelect_run_noModRM s (fun mode a b c d e f z =>
-    Select_Legacy_1_Opcode_A2 context mode a b c d e f z) _ 1 hmode hf
-    (selectLegacy1OpcodeA2_run_of_cpuid context)).trans ?_
+  decoder_select s hmode hf [] (selectLegacy1OpcodeA2_run_of_cpuid context)
   refine (specM_bind_run (liftM (Std.Bits.Add_int (n := 64) ip 1)) _ (s := s) rfl).trans ?_
   exact specM_bind_pure_unit_run _ s
 

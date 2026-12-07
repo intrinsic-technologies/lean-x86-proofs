@@ -34,79 +34,99 @@ bytes (and RIP): registers and flags are unchanged. Behind an FS/GS prefix (`r :
 `SegStorePre p len r base (fun s => am.addr s (p + len)) (n / 8)` (the segment ready with base
 `base`, `StorePre` at `base` plus the offset) and the effect writes there. Behind `67` (address
 size 32) the operand is at `am.addr32 s (p + len)` instead.
+
+For any machine with a data model (a LinuxUser process included), the stores without a segment
+prefix have `<enc>_effect_step_data` (precondition `DataStorePre`: RIP = `p` and the bytes
+writable in place) and `<enc>_effect_exact_data` (`StepExact`: the memory after the step is the
+start state's with the store applied); the bare `<enc>_effect_step` follows from the first. The
+effects are defined for any memory.
 -/
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
 
 /-- The address a store of `len` bytes' instruction at `p` with addressing `am` writes in state
 `s`. -/
-abbrev storeAddrAt (p : BitVec 64) (am : AddrMode) (len : Nat) (s : RamState) : BitVec 64 :=
+abbrev storeAddrAt {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (am : AddrMode) (len : Nat)
+    (s : X86.State σ) : BitVec 64 :=
   am.addr s (p + BitVec.ofNat 64 len)
 
 /-- The effect of `mov qword [am], src` at `p`: the 8 bytes at the operand's address set to the
 64-bit register `src`. -/
-def movM64R64Effect (p : BitVec 64) (src : BitVec 5) (am : AddrMode) : RamState → Effect :=
+def movM64R64Effect {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (src : BitVec 5) (am : AddrMode) :
+    X86.State σ → Effect :=
   storeEffect p (3 + am.tail.length) (storeAddrAt p am (3 + am.tail.length))
     fun s => (Operand.reg src : Operand 64).read s
 
 /-- The effect of `mov dword [am], src32` at `p`: the 4 bytes at the operand's address set to the
 low 32 bits of register `src`. -/
-def movM32R32Effect (p : BitVec 64) (src : BitVec 5) (am : AddrMode) : RamState → Effect :=
+def movM32R32Effect {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (src : BitVec 5) (am : AddrMode) :
+    X86.State σ → Effect :=
   storeEffect p (3 + am.tail.length) (storeAddrAt p am (3 + am.tail.length))
     fun s => (Operand.reg src : Operand 32).read s
 
 /-- The effect of `mov qword [am], imm32` at `p`: the 8 bytes at the operand's address set to the
 immediate sign-extended to 64 bits. -/
-def movM64Imm32Effect (p : BitVec 64) (am : AddrMode) (imm : BitVec 32) : RamState → Effect :=
+def movM64Imm32Effect {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (am : AddrMode)
+    (imm : BitVec 32) : X86.State σ → Effect :=
   storeEffect p (7 + am.tail.length) (storeAddrAt p am (7 + am.tail.length))
     fun _ => imm.signExtend 64
 
 /-- The effect of `mov word [am], imm16` at `p`: the 2 bytes at the operand's address set to the
 immediate. -/
-def movM16Imm16Effect (p : BitVec 64) (am : AddrMode) (imm : BitVec 16) : RamState → Effect :=
+def movM16Imm16Effect {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (am : AddrMode)
+    (imm : BitVec 16) : X86.State σ → Effect :=
   storeEffect p (5 + am.tail.length) (storeAddrAt p am (5 + am.tail.length)) fun _ => imm
 
 /-- The effect of `mov byte [am], imm8` at `p`: the byte at the operand's address set to the
 immediate. -/
-def movM8Imm8Effect (p : BitVec 64) (am : AddrMode) (imm : BitVec 8) : RamState → Effect :=
+def movM8Imm8Effect {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (am : AddrMode)
+    (imm : BitVec 8) : X86.State σ → Effect :=
   storeEffect p (3 + am.tail.length) (storeAddrAt p am (3 + am.tail.length)) fun _ => imm
 
 /-- The effect of `mov byte [am], imm8` with a REX prefix (for a shape that needs REX.X or REX.B)
 at `p`: the byte at the operand's address set to the immediate. -/
-def movM8Imm8RexEffect (p : BitVec 64) (am : AddrMode) (imm : BitVec 8) : RamState → Effect :=
+def movM8Imm8RexEffect {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (am : AddrMode)
+    (imm : BitVec 8) : X86.State σ → Effect :=
   storeEffect p (4 + am.tail.length) (storeAddrAt p am (4 + am.tail.length)) fun _ => imm
 
-@[simp] theorem movM64R64Effect_components (p : BitVec 64) (src : BitVec 5) (am : AddrMode)
-    (s : RamState) : (movM64R64Effect p src am s).components =
+@[simp] theorem movM64R64Effect_components {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (src : BitVec 5)
+    (am : AddrMode) (s : X86.State σ) : (movM64R64Effect p src am s).components =
       [.mem (storeAddrAt p am (3 + am.tail.length) s) 8, .rip] := by
   simp [movM64R64Effect]
 
-@[simp] theorem movM32R32Effect_components (p : BitVec 64) (src : BitVec 5) (am : AddrMode)
-    (s : RamState) : (movM32R32Effect p src am s).components =
+@[simp] theorem movM32R32Effect_components {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (src : BitVec 5)
+    (am : AddrMode) (s : X86.State σ) : (movM32R32Effect p src am s).components =
       [.mem (storeAddrAt p am (3 + am.tail.length) s) 4, .rip] := by
   simp [movM32R32Effect]
 
-@[simp] theorem movM64Imm32Effect_components (p : BitVec 64) (am : AddrMode) (imm : BitVec 32)
-    (s : RamState) : (movM64Imm32Effect p am imm s).components =
+@[simp] theorem movM64Imm32Effect_components {σ : Type} [PhysicalMemory σ] (p : BitVec 64)
+    (am : AddrMode) (imm : BitVec 32) (s : X86.State σ) : (movM64Imm32Effect p am imm s).components =
       [.mem (storeAddrAt p am (7 + am.tail.length) s) 8, .rip] := by
   simp [movM64Imm32Effect]
 
-@[simp] theorem movM16Imm16Effect_components (p : BitVec 64) (am : AddrMode) (imm : BitVec 16)
-    (s : RamState) : (movM16Imm16Effect p am imm s).components =
+@[simp] theorem movM16Imm16Effect_components {σ : Type} [PhysicalMemory σ] (p : BitVec 64)
+    (am : AddrMode) (imm : BitVec 16) (s : X86.State σ) : (movM16Imm16Effect p am imm s).components =
       [.mem (storeAddrAt p am (5 + am.tail.length) s) 2, .rip] := by
   simp [movM16Imm16Effect]
 
-@[simp] theorem movM8Imm8Effect_components (p : BitVec 64) (am : AddrMode) (imm : BitVec 8)
-    (s : RamState) : (movM8Imm8Effect p am imm s).components =
+@[simp] theorem movM8Imm8Effect_components {σ : Type} [PhysicalMemory σ] (p : BitVec 64)
+    (am : AddrMode) (imm : BitVec 8) (s : X86.State σ) : (movM8Imm8Effect p am imm s).components =
       [.mem (storeAddrAt p am (3 + am.tail.length) s) 1, .rip] := by
   simp [movM8Imm8Effect]
 
-@[simp] theorem movM8Imm8RexEffect_components (p : BitVec 64) (am : AddrMode) (imm : BitVec 8)
-    (s : RamState) : (movM8Imm8RexEffect p am imm s).components =
+@[simp] theorem movM8Imm8RexEffect_components {σ : Type} [PhysicalMemory σ] (p : BitVec 64)
+    (am : AddrMode) (imm : BitVec 8) (s : X86.State σ) : (movM8Imm8RexEffect p am imm s).components =
       [.mem (storeAddrAt p am (4 + am.tail.length) s) 1, .rip] := by
   simp [movM8Imm8RexEffect]
+
+/-- The code bound a step theorem takes, from the code being in memory, on any memory. -/
+theorem CodeIn.below_len {σ : Type} [PhysicalMemory σ] [MemoryLayout σ] {p : BitVec 64}
+    {bytes : List UInt8} {s : X86.State σ} (h : CodeIn (codeRange p bytes) s) {len : Nat}
+    (hlen : bytes.length = len) (hpos : 0 < len) (h15 : len ≤ 15) : p.toNat + len ≤ memoryLimit σ := by
+  have := h.below (by omega) (by omega)
+  omega
 
 /-- The code bound a step theorem takes, from the code being in memory. -/
 theorem CodeIn.low_len {p : BitVec 64} {bytes : List UInt8} {s : RamState}
@@ -117,21 +137,58 @@ theorem CodeIn.low_len {p : BitVec 64} {bytes : List UInt8} {s : RamState}
 
 /-! ### `89 /r` -/
 
+section Generic
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+/-- The step of `mov qword [am], r64` with its effect on any machine with a data model: from a
+ready state with the instruction in memory, RIP = `p` and the 8 bytes at the operand's address
+writable in place (`DataStorePre`), one `step` reaches a ready state with the effect
+`movM64R64Effect`: the bytes read back the register, and every other register and storage cell
+is unchanged. -/
+theorem mov_m64_r64_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (σ := σ) (DataStorePre p (storeAddrAt p am (3 + am.tail.length)) 8)
+      (codeRange p (rex :: 0x89 :: am.modrm reg :: am.tail))
+      (movM64R64Effect p (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  StepEffect.of_store_data (n := 64) (by decide) (by decide) _ _ (fun _ h => h)
+    fun s h hcode hpre => by
+      obtain ⟨hp, hw⟩ := hpre
+      subst hp
+      have := am.tail_length_le
+      exact mov_m64_r64_step s h rex hrex reg am hv hx hb hcode.bytesAt
+        (hcode.below_len (by simp; omega) (by omega) (by omega)) hw
+
+/-- The step of `mov qword [am], r64` writes memory exactly as its effect says: the memory after
+it is the start state's with the register stored at the address. -/
+theorem mov_m64_r64_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (rex : UInt8) (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataStorePre p (storeAddrAt p am (3 + am.tail.length)) 8)
+      (codeRange p (rex :: 0x89 :: am.modrm reg :: am.tail))
+      (movM64R64Effect p (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre => by
+    obtain ⟨hp, hw⟩ := hpre
+    subst hp
+    have := am.tail_length_le
+    exact mov_m64_r64_step s h rex hrex reg am hv hx hb hcode.bytesAt
+      (hcode.below_len (by simp; omega) (by omega) (by omega)) hw
+
+end Generic
+
 /-- The step behind `mov_m64_r64_triple_of_bytes`: from a ready state with the instruction in memory
-and the precondition, one `step` reaches a ready state with the effect `movM64R64Effect`. -/
+and the precondition, one `step` reaches a ready state with the effect `movM64R64Effect`
+(`mov_m64_r64_effect_step_data` on the bare machine). -/
 theorem mov_m64_r64_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
     StepEffect (StorePre p (3 + am.tail.length) (storeAddrAt p am (3 + am.tail.length)) 8)
       (codeRange p (rex :: 0x89 :: am.modrm reg :: am.tail))
       (movM64R64Effect p (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
-  StepEffect.of_store (n := 64) (by decide) (by decide) _ _
-    fun s h hcode hpre => by
-      obtain ⟨hp, hw, _⟩ := hpre
-      subst hp
-      have := am.tail_length_le
-      exact mov_m64_r64_step s h rex hrex reg am hv hx hb hcode.bytesAt
-        (hcode.low_len (by simp; omega) (by omega) (by omega)) hw
+  (mov_m64_r64_effect_step_data p rex hrex reg am hv hx hb).mono_pre fun _ h => h.data
 
 /-- The triple for `mov qword [am], r64` (`REX.W 89 /r`, `mod ≠ 3`) at `p`, for any addressing
 shape `am` and `reg` field: the effect `movM64R64Effect` on the `reg` register extended by
@@ -145,21 +202,58 @@ theorem mov_m64_r64_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
   Triple.of_effect (fun _ hpre => storeEffect_avoids (by simp; omega) _ _ hpre)
     (mov_m64_r64_effect_step p rex hrex reg am hv hx hb)
 
+section Generic
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+/-- The step of `mov dword [am], r32` with its effect on any machine with a data model: from a
+ready state with the instruction in memory, RIP = `p` and the 4 bytes at the operand's address
+writable in place (`DataStorePre`), one `step` reaches a ready state with the effect
+`movM32R32Effect`: the bytes read back the register, and every other register and storage cell
+is unchanged. -/
+theorem mov_m32_r32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (σ := σ) (DataStorePre p (storeAddrAt p am (3 + am.tail.length)) 4)
+      (codeRange p (rex :: 0x89 :: am.modrm reg :: am.tail))
+      (movM32R32Effect p (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  StepEffect.of_store_data (n := 32) (by decide) (by decide) _ _ (fun _ h => h)
+    fun s h hcode hpre => by
+      obtain ⟨hp, hw⟩ := hpre
+      subst hp
+      have := am.tail_length_le
+      exact mov_m32_r32_step s h rex hrex reg am hv hx hb hcode.bytesAt
+        (hcode.below_len (by simp; omega) (by omega) (by omega)) hw
+
+/-- The step of `mov dword [am], r32` writes memory exactly as its effect says: the memory after
+it is the start state's with the register's low 32 bits stored at the address. -/
+theorem mov_m32_r32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (rex : UInt8) (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataStorePre p (storeAddrAt p am (3 + am.tail.length)) 4)
+      (codeRange p (rex :: 0x89 :: am.modrm reg :: am.tail))
+      (movM32R32Effect p (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre => by
+    obtain ⟨hp, hw⟩ := hpre
+    subst hp
+    have := am.tail_length_le
+    exact mov_m32_r32_step s h rex hrex reg am hv hx hb hcode.bytesAt
+      (hcode.below_len (by simp; omega) (by omega) (by omega)) hw
+
+end Generic
+
 /-- The step behind `mov_m32_r32_triple_of_bytes`: from a ready state with the instruction in memory
-and the precondition, one `step` reaches a ready state with the effect `movM32R32Effect`. -/
+and the precondition, one `step` reaches a ready state with the effect `movM32R32Effect`
+(`mov_m32_r32_effect_step_data` on the bare machine). -/
 theorem mov_m32_r32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
     StepEffect (StorePre p (3 + am.tail.length) (storeAddrAt p am (3 + am.tail.length)) 4)
       (codeRange p (rex :: 0x89 :: am.modrm reg :: am.tail))
       (movM32R32Effect p (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
-  StepEffect.of_store (n := 32) (by decide) (by decide) _ _
-    fun s h hcode hpre => by
-      obtain ⟨hp, hw, _⟩ := hpre
-      subst hp
-      have := am.tail_length_le
-      exact mov_m32_r32_step s h rex hrex reg am hv hx hb hcode.bytesAt
-        (hcode.low_len (by simp; omega) (by omega) (by omega)) hw
+  (mov_m32_r32_effect_step_data p rex hrex reg am hv hx hb).mono_pre fun _ h => h.data
 
 /-- The triple for `mov dword [am], r32` (`REX 89 /r` with W = 0, `mod ≠ 3`) at `p`: the effect
 `movM32R32Effect` on the `reg` register extended by REX.R. -/
@@ -174,22 +268,179 @@ theorem mov_m32_r32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
 
 /-! ### `C7 /0`, `C6 /0` -/
 
+section Generic
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+/-- The step of `mov qword [am], imm32` with its effect on any machine with a data model: from a
+ready state with the instruction in memory, RIP = `p` and the 8 bytes at the operand's address
+writable in place (`DataStorePre`), one `step` reaches a ready state with the effect
+`movM64Imm32Effect`: the bytes read back the immediate sign-extended to 64 bits, and every other
+register and storage cell is unchanged. -/
+theorem mov_m64_imm32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (rex : UInt8) (hrex : RexWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) (imm : BitVec 32) :
+    StepEffect (σ := σ) (DataStorePre p (storeAddrAt p am (7 + am.tail.length)) 8)
+      (codeRange p (rex :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 32 imm)))
+      (movM64Imm32Effect p am imm) :=
+  StepEffect.of_store_data (n := 64) (by decide) (by decide) _ _ (fun _ h => h)
+    fun s h hcode hpre => by
+      obtain ⟨hp, hw⟩ := hpre
+      subst hp
+      have := am.tail_length_le
+      exact mov_m64_imm32_step s h rex hrex am hv hx hb imm hcode.bytesAt
+        (hcode.below_len (by simp; omega) (by omega) (by omega)) hw
+
+/-- The step of `mov qword [am], imm32` writes memory exactly as its effect says: the memory after
+it is the start state's with the immediate (sign-extended) stored at the address. -/
+theorem mov_m64_imm32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (rex : UInt8) (hrex : RexWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) (imm : BitVec 32) :
+    StepExact (σ := σ) (DataStorePre p (storeAddrAt p am (7 + am.tail.length)) 8)
+      (codeRange p (rex :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 32 imm)))
+      (movM64Imm32Effect p am imm) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre => by
+    obtain ⟨hp, hw⟩ := hpre
+    subst hp
+    have := am.tail_length_le
+    exact mov_m64_imm32_step s h rex hrex am hv hx hb imm hcode.bytesAt
+      (hcode.below_len (by simp; omega) (by omega) (by omega)) hw
+
+/-- The machine's step for `mov word [am], imm16` from `DataStorePre`, with the stored value the
+immediate itself. -/
+private theorem mov_m16_imm16_step_pre [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) (imm : BitVec 16)
+    (s : X86.State σ) (h : ReadyToStep s)
+    (hcode : CodeIn (codeRange p (0x66 :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 16 imm))) s)
+    (hpre : DataStorePre p (storeAddrAt p am (5 + am.tail.length)) 2 s) :
+    X86.Machine.step s translation events = some (.next (afterStep s (5 + am.tail.length) fun t =>
+      writeResult (dataAccess t "store") (.mem (storeAddrAt p am (5 + am.tail.length) s) : Operand 16)
+        imm (BitVec.add p (BitVec.ofNat 64 (5 + am.tail.length))))) := by
+  obtain ⟨hp, hw⟩ := hpre
+  subst hp
+  have := am.tail_length_le
+  have := mov_m16_imm16_step s h am hv hx hb imm hcode.bytesAt
+    (hcode.below_len (by simp; omega) (by omega) (by omega)) hw
+  rwa [movSpec, BitVec.signExtend_eq imm] at this
+
+/-- The step of `mov word [am], imm16` with its effect on any machine with a data model: from a
+ready state with the instruction in memory, RIP = `p` and the 2 bytes at the operand's address
+writable in place, one `step` reaches a ready state with the effect `movM16Imm16Effect`. -/
+theorem mov_m16_imm16_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) (imm : BitVec 16) :
+    StepEffect (σ := σ) (DataStorePre p (storeAddrAt p am (5 + am.tail.length)) 2)
+      (codeRange p (0x66 :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 16 imm)))
+      (movM16Imm16Effect p am imm) :=
+  StepEffect.of_store_data (n := 16) (by decide) (by decide) _ _ (fun _ h => h)
+    fun s h hcode hpre => mov_m16_imm16_step_pre p am hv hx hb imm s h hcode hpre
+
+/-- The step of `mov word [am], imm16` writes memory exactly as its effect says. -/
+theorem mov_m16_imm16_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) (imm : BitVec 16) :
+    StepExact (σ := σ) (DataStorePre p (storeAddrAt p am (5 + am.tail.length)) 2)
+      (codeRange p (0x66 :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 16 imm)))
+      (movM16Imm16Effect p am imm) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre =>
+    mov_m16_imm16_step_pre p am hv hx hb imm s h hcode hpre
+
+/-- The machine's step for `mov byte [am], imm8` from `DataStorePre`, with the stored value the
+immediate itself. -/
+private theorem mov_m8_imm8_step_pre [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) (imm : BitVec 8)
+    (s : X86.State σ) (h : ReadyToStep s)
+    (hcode : CodeIn (codeRange p (0xC6 :: am.modrm 0 :: (am.tail ++ immBytes 8 imm))) s)
+    (hpre : DataStorePre p (storeAddrAt p am (3 + am.tail.length)) 1 s) :
+    X86.Machine.step s translation events = some (.next (afterStep s (3 + am.tail.length) fun t =>
+      writeResult (dataAccess t "store") (.mem (storeAddrAt p am (3 + am.tail.length) s) : Operand 8)
+        imm (BitVec.add p (BitVec.ofNat 64 (3 + am.tail.length))))) := by
+  obtain ⟨hp, hw⟩ := hpre
+  subst hp
+  have := am.tail_length_le
+  have := mov_m8_imm8_step s h am hv hx hb imm hcode.bytesAt
+    (hcode.below_len (by simp; omega) (by omega) (by omega)) hw
+  rwa [movSpec, BitVec.signExtend_eq imm] at this
+
+/-- The step of `mov byte [am], imm8` (`C6 /0 ib`, no prefix) with its effect on any machine with
+a data model: from a ready state with the instruction in memory, RIP = `p` and the byte at the
+operand's address writable in place, one `step` reaches a ready state with the effect
+`movM8Imm8Effect`. -/
+theorem mov_m8_imm8_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) (imm : BitVec 8) :
+    StepEffect (σ := σ) (DataStorePre p (storeAddrAt p am (3 + am.tail.length)) 1)
+      (codeRange p (0xC6 :: am.modrm 0 :: (am.tail ++ immBytes 8 imm)))
+      (movM8Imm8Effect p am imm) :=
+  StepEffect.of_store_data (n := 8) (by decide) (by decide) _ _ (fun _ h => h)
+    fun s h hcode hpre => mov_m8_imm8_step_pre p am hv hx hb imm s h hcode hpre
+
+/-- The step of `mov byte [am], imm8` writes memory exactly as its effect says. -/
+theorem mov_m8_imm8_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) (imm : BitVec 8) :
+    StepExact (σ := σ) (DataStorePre p (storeAddrAt p am (3 + am.tail.length)) 1)
+      (codeRange p (0xC6 :: am.modrm 0 :: (am.tail ++ immBytes 8 imm)))
+      (movM8Imm8Effect p am imm) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre =>
+    mov_m8_imm8_step_pre p am hv hx hb imm s h hcode hpre
+
+/-- The machine's step for `mov byte [am], imm8` behind a REX prefix from `DataStorePre`, with
+the stored value the immediate itself. -/
+private theorem mov_m8_imm8_rex_step_pre [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (rex : UInt8) (hr : RexPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) (imm : BitVec 8)
+    (s : X86.State σ) (h : ReadyToStep s)
+    (hcode : CodeIn (codeRange p (rex :: 0xC6 :: am.modrm 0 :: (am.tail ++ immBytes 8 imm))) s)
+    (hpre : DataStorePre p (storeAddrAt p am (4 + am.tail.length)) 1 s) :
+    X86.Machine.step s translation events = some (.next (afterStep s (4 + am.tail.length) fun t =>
+      writeResult (dataAccess t "store") (.mem (storeAddrAt p am (4 + am.tail.length) s) : Operand 8)
+        imm (BitVec.add p (BitVec.ofNat 64 (4 + am.tail.length))))) := by
+  obtain ⟨hp, hw⟩ := hpre
+  subst hp
+  have := am.tail_length_le
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ :=
+    hcode.below_len (by simp; omega) (by omega) (by omega)
+  have hstep := mov_m8_imm8_prefix_step s h [rex] (by simpa using hr.scanPrefix) (by simp)
+    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
+    (by rw [scanContext_rex _ _ hr]; rfl) am hv
+    (by rw [scanContext_rex _ _ hr]; exact (AddrContext.rex _ _ am hx hb).toSeg) imm
+    hcode.bytesAt hlow (by rw [scanContext_rex _ _ hr]; exact hw)
+  simp only [scanContext_rex _ _ hr] at hstep
+  rwa [movSpec, BitVec.signExtend_eq imm] at hstep
+
+/-- The step of `mov byte [am], imm8` behind a REX prefix (`REX C6 /0 ib`) with its effect on any
+machine with a data model: the effect `movM8Imm8RexEffect`. -/
+theorem mov_m8_imm8_rex_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8) (hr : RexPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) (imm : BitVec 8) :
+    StepEffect (σ := σ) (DataStorePre p (storeAddrAt p am (4 + am.tail.length)) 1)
+      (codeRange p (rex :: 0xC6 :: am.modrm 0 :: (am.tail ++ immBytes 8 imm)))
+      (movM8Imm8RexEffect p am imm) :=
+  StepEffect.of_store_data (n := 8) (by decide) (by decide) _ _ (fun _ h => h)
+    fun s h hcode hpre => mov_m8_imm8_rex_step_pre p rex hr am hv hx hb imm s h hcode hpre
+
+/-- The step of `mov byte [am], imm8` behind a REX prefix writes memory exactly as its effect
+says. -/
+theorem mov_m8_imm8_rex_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8) (hr : RexPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) (imm : BitVec 8) :
+    StepExact (σ := σ) (DataStorePre p (storeAddrAt p am (4 + am.tail.length)) 1)
+      (codeRange p (rex :: 0xC6 :: am.modrm 0 :: (am.tail ++ immBytes 8 imm)))
+      (movM8Imm8RexEffect p am imm) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre =>
+    mov_m8_imm8_rex_step_pre p rex hr am hv hx hb imm s h hcode hpre
+
+end Generic
+
 /-- The step behind `mov_m64_imm32_triple_of_bytes`: from a ready state with the instruction in
-memory and the precondition, one `step` reaches a ready state with the effect `movM64Imm32Effect`.
--/
+memory and the precondition, one `step` reaches a ready state with the effect `movM64Imm32Effect`
+(`mov_m64_imm32_effect_step_data` on the bare machine). -/
 theorem mov_m64_imm32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) (imm : BitVec 32) :
     StepEffect (StorePre p (7 + am.tail.length) (storeAddrAt p am (7 + am.tail.length)) 8)
       (codeRange p (rex :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 32 imm)))
       (movM64Imm32Effect p am imm) :=
-  StepEffect.of_store (n := 64) (by decide) (by decide) _ _
-    fun s h hcode hpre => by
-      obtain ⟨hp, hw, _⟩ := hpre
-      subst hp
-      have := am.tail_length_le
-      exact mov_m64_imm32_step s h rex hrex am hv hx hb imm hcode.bytesAt
-        (hcode.low_len (by simp; omega) (by omega) (by omega)) hw
+  (mov_m64_imm32_effect_step_data p rex hrex am hv hx hb imm).mono_pre fun _ h => h.data
 
 /-- The triple for `mov qword [am], imm32` (`REX.W C7 /0 id`, `mod ≠ 3`) at `p`: the effect
 `movM64Imm32Effect`. -/
@@ -203,21 +454,14 @@ theorem mov_m64_imm32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (mov_m64_imm32_effect_step p rex hrex am hv hx hb imm)
 
 /-- The step behind `mov_m16_imm16_triple`: from a ready state with the instruction in memory and
-the precondition, one `step` reaches a ready state with the effect `movM16Imm16Effect`. -/
+the precondition, one `step` reaches a ready state with the effect `movM16Imm16Effect`
+(`mov_m16_imm16_effect_step_data` on the bare machine). -/
 theorem mov_m16_imm16_effect_step [Bindings] (p : BitVec 64) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) (imm : BitVec 16) :
     StepEffect (StorePre p (5 + am.tail.length) (storeAddrAt p am (5 + am.tail.length)) 2)
       (codeRange p (0x66 :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 16 imm)))
-      (movM16Imm16Effect p am imm) := by
-  have hse : imm.signExtend 16 = imm := BitVec.signExtend_eq imm
-  refine StepEffect.of_store (n := 16) (by decide) (by decide) _ _
-    fun s h hcode hpre => ?_
-  obtain ⟨hp, hw, _⟩ := hpre
-  subst hp
-  have := am.tail_length_le
-  have := mov_m16_imm16_step s h am hv hx hb imm hcode.bytesAt
-    (hcode.low_len (by simp; omega) (by omega) (by omega)) hw
-  rwa [movSpec, hse] at this
+      (movM16Imm16Effect p am imm) :=
+  (mov_m16_imm16_effect_step_data p am hv hx hb imm).mono_pre fun _ h => h.data
 
 /-- The triple for `mov word [am], imm16` (`66 C7 /0 iw`, `mod ≠ 3`) at `p`, for a shape that
 needs neither REX.X nor REX.B: the effect `movM16Imm16Effect`. -/
@@ -230,21 +474,14 @@ theorem mov_m16_imm16_triple [Bindings] (p : BitVec 64) (am : AddrMode) (hv : am
     (mov_m16_imm16_effect_step p am hv hx hb imm)
 
 /-- The step behind `mov_m8_imm8_triple`: from a ready state with the instruction in memory and the
-precondition, one `step` reaches a ready state with the effect `movM8Imm8Effect`. -/
+precondition, one `step` reaches a ready state with the effect `movM8Imm8Effect`
+(`mov_m8_imm8_effect_step_data` on the bare machine). -/
 theorem mov_m8_imm8_effect_step [Bindings] (p : BitVec 64) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) (imm : BitVec 8) :
     StepEffect (StorePre p (3 + am.tail.length) (storeAddrAt p am (3 + am.tail.length)) 1)
       (codeRange p (0xC6 :: am.modrm 0 :: (am.tail ++ immBytes 8 imm)))
-      (movM8Imm8Effect p am imm) := by
-  have hse : imm.signExtend 8 = imm := BitVec.signExtend_eq imm
-  refine StepEffect.of_store (n := 8) (by decide) (by decide) _ _
-    fun s h hcode hpre => ?_
-  obtain ⟨hp, hw, _⟩ := hpre
-  subst hp
-  have := am.tail_length_le
-  have := mov_m8_imm8_step s h am hv hx hb imm hcode.bytesAt
-    (hcode.low_len (by simp; omega) (by omega) (by omega)) hw
-  rwa [movSpec, hse] at this
+      (movM8Imm8Effect p am imm) :=
+  (mov_m8_imm8_effect_step_data p am hv hx hb imm).mono_pre fun _ h => h.data
 
 /-- The triple for `mov byte [am], imm8` (`C6 /0 ib`, `mod ≠ 3`, no prefix) at `p`, for a shape
 that needs neither REX.X nor REX.B: the effect `movM8Imm8Effect`. -/
@@ -258,28 +495,14 @@ theorem mov_m8_imm8_triple [Bindings] (p : BitVec 64) (am : AddrMode) (hv : am.V
 
 /-- The step behind `mov_m8_imm8_rex_triple_of_bytes`: from a ready state with the instruction in
 memory and the precondition, one `step` reaches a ready state with the effect
-`movM8Imm8RexEffect`. -/
+`movM8Imm8RexEffect` (`mov_m8_imm8_rex_effect_step_data` on the bare machine). -/
 theorem mov_m8_imm8_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hr : RexPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) (imm : BitVec 8) :
     StepEffect (StorePre p (4 + am.tail.length) (storeAddrAt p am (4 + am.tail.length)) 1)
       (codeRange p (rex :: 0xC6 :: am.modrm 0 :: (am.tail ++ immBytes 8 imm)))
-      (movM8Imm8RexEffect p am imm) := by
-  have hse : imm.signExtend 8 = imm := BitVec.signExtend_eq imm
-  refine StepEffect.of_store (n := 8) (by decide) (by decide) _ _
-    fun s h hcode hpre => ?_
-  obtain ⟨hp, hw, _⟩ := hpre
-  subst hp
-  have := am.tail_length_le
-  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ 2^32 :=
-    hcode.low_len (by simp; omega) (by omega) (by omega)
-  have hstep := mov_m8_imm8_prefix_step s h [rex] (by simpa using hr.scanPrefix) (by simp)
-    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
-    (by rw [scanContext_rex _ _ hr]; rfl) am hv
-    (by rw [scanContext_rex _ _ hr]; exact (AddrContext.rex _ _ am hx hb).toSeg) imm
-    hcode.bytesAt hlow (by rw [scanContext_rex _ _ hr]; exact hw)
-  simp only [scanContext_rex _ _ hr] at hstep
-  rwa [movSpec, hse] at hstep
+      (movM8Imm8RexEffect p am imm) :=
+  (mov_m8_imm8_rex_effect_step_data p rex hr am hv hx hb imm).mono_pre fun _ h => h.data
 
 /-- The triple for `mov byte [am], imm8` with a REX prefix (`REX C6 /0 ib`, `mod ≠ 3`) at `p`, for
 any shape (REX.X and REX.B as it needs): the effect `movM8Imm8RexEffect`. -/
@@ -322,22 +545,22 @@ theorems are `mov_m_imm32_prefix_step`, `mov_m16_imm16_prefix_step` and
 
 /-- The effect of `mov qword fs:[am], imm32` (or `gs:`) at `p`: the 8 bytes at `base` plus the
 operand's offset set to the immediate sign-extended to 64 bits. -/
-def movM64Imm32SegEffect (p base : BitVec 64) (am : AddrMode) (imm : BitVec 32) :
-    RamState → Effect :=
+def movM64Imm32SegEffect {σ : Type} [PhysicalMemory σ] (p base : BitVec 64) (am : AddrMode)
+    (imm : BitVec 32) : X86.State σ → Effect :=
   storeEffect p (8 + am.tail.length) (fun s => base + storeAddrAt p am (8 + am.tail.length) s)
     fun _ => imm.signExtend 64
 
 /-- The effect of `mov word fs:[am], imm16` (or `gs:`) at `p`: the 2 bytes at `base` plus the
 operand's offset set to the immediate. -/
-def movM16Imm16SegEffect (p base : BitVec 64) (am : AddrMode) (imm : BitVec 16) :
-    RamState → Effect :=
+def movM16Imm16SegEffect {σ : Type} [PhysicalMemory σ] (p base : BitVec 64) (am : AddrMode)
+    (imm : BitVec 16) : X86.State σ → Effect :=
   storeEffect p (6 + am.tail.length) (fun s => base + storeAddrAt p am (6 + am.tail.length) s)
     fun _ => imm
 
 /-- The effect of `mov byte fs:[am], imm8` (or `gs:`) at `p`: the byte at `base` plus the
 operand's offset set to the immediate. -/
-def movM8Imm8SegEffect (p base : BitVec 64) (am : AddrMode) (imm : BitVec 8) :
-    RamState → Effect :=
+def movM8Imm8SegEffect {σ : Type} [PhysicalMemory σ] (p base : BitVec 64) (am : AddrMode)
+    (imm : BitVec 8) : X86.State σ → Effect :=
   storeEffect p (4 + am.tail.length) (fun s => base + storeAddrAt p am (4 + am.tail.length) s)
     fun _ => imm
 
@@ -365,7 +588,7 @@ theorem mov_m64_imm32_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg) (b
         (scanPrefix_seg_cons r (by simpa using hr.scanPrefix)) (by simp) 64 (.inl rfl)
         (by rw [hsc]; exact hrex.operand_size s.DS) (by rw [hsc]; rfl) (by rw [hsc]; rfl)
         (by rw [hsc]; rfl) am hv (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).withSeg hseg)
-        imm hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hw)
+        imm hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hw.writable)
       simp only [hsc, segAddr_withSeg] at hstep
       exact hstep
 
@@ -414,7 +637,7 @@ theorem mov_m16_imm16_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg) (b
     (scanPrefix_seg_cons r (by simpa using scanPrefix_66)) (by simp) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl) am hv
     (by rw [hsc]; exact (AddrContext.osz _ am hx hb).withSeg hseg) imm hcode.bytesAt hlow
-    (by rw [hsc, segAddr_withSeg]; exact hw)
+    (by rw [hsc, segAddr_withSeg]; exact hw.writable)
   simp only [hsc, segAddr_withSeg] at hstep
   rwa [movSpec, hse] at hstep
 
@@ -449,7 +672,7 @@ theorem mov_m8_imm8_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg) (bas
   have hstep := mov_m8_imm8_prefix_step s h [r.prefixByte] (scanPrefix_seg_cons r (by simp))
     (by simp) (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl) am hv
     (by rw [hsc]; exact (AddrContext.legacy _ am hx hb).withSeg hseg) imm hcode.bytesAt hlow
-    (by rw [hsc, segAddr_withSeg]; exact hw)
+    (by rw [hsc, segAddr_withSeg]; exact hw.writable)
   simp only [hsc, segAddr_withSeg] at hstep
   rwa [movSpec, hse] at hstep
 
@@ -472,23 +695,187 @@ The immediate stores behind an address-size prefix `67` (first): the store is at
 
 /-- The effect of `mov qword [am], imm32` behind `67` (an instruction of `len` bytes at `p`): the 8
 bytes at the operand's 32-bit address set to the immediate sign-extended to 64 bits. -/
-def movM64Imm32A32Effect (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 32) :
-    RamState → Effect :=
+def movM64Imm32A32Effect {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat)
+    (am : AddrMode) (imm : BitVec 32) : X86.State σ → Effect :=
   storeEffect p len (fun s => am.addr32 s (p + BitVec.ofNat 64 len)) fun _ => imm.signExtend 64
 
 /-- The effect of `mov word [am], imm16` behind `67`: the 2 bytes at the operand's 32-bit address
 set to the immediate. -/
-def movM16Imm16A32Effect (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) :
-    RamState → Effect :=
+def movM16Imm16A32Effect {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat)
+    (am : AddrMode) (imm : BitVec 16) : X86.State σ → Effect :=
   storeEffect p len (fun s => am.addr32 s (p + BitVec.ofNat 64 len)) fun _ => imm
 
 /-- The effect of `mov byte [am], imm8` behind `67`: the byte at the operand's 32-bit address set
 to the immediate. -/
-def movM8Imm8A32Effect (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
-    RamState → Effect :=
+def movM8Imm8A32Effect {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat)
+    (am : AddrMode) (imm : BitVec 8) : X86.State σ → Effect :=
   storeEffect p len (fun s => am.addr32 s (p + BitVec.ofNat 64 len)) fun _ => imm
 
-/-- The step behind `mov_m64_imm32_a32_triple_of_bytes`. -/
+section Generic
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+/-- The machine's step for `mov qword [am], imm32` behind `67` from `DataStorePre`. -/
+private theorem mov_m64_imm32_a32_step_pre [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8) (hrex : RexWPrefix rex.toBitVec) (am : AddrMode)
+    (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB)
+    (imm : BitVec 32) (s : X86.State σ) (h : ReadyToStep s)
+    (hcode : CodeIn
+      (codeRange p (0x67 :: rex :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 32 imm))) s)
+    (hpre : DataStorePre p
+      (fun s => am.addr32 s (p + BitVec.ofNat 64 (8 + am.tail.length))) 8 s) :
+    X86.Machine.step s translation events = some (.next (afterStep s (8 + am.tail.length) fun t =>
+      writeResult (dataAccess t "store")
+        (.mem (am.addr32 s (p + BitVec.ofNat 64 (8 + am.tail.length))) : Operand 64)
+        (imm.signExtend 64) (BitVec.add p (BitVec.ofNat 64 (8 + am.tail.length))))) := by
+  have hr := hrex.rexPrefix
+  obtain ⟨hp, hw⟩ := hpre
+  subst hp
+  have := am.tail_length_le
+  have hlow : s.RIP.toNat + (8 + am.tail.length) ≤ memoryLimit σ :=
+    hcode.below_len (by simp; omega) (by omega) (by omega)
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
+      withAsz (rexContext s.DS rex.toBitVec) := by
+    rw [scanContext_asz_cons, scanContext_rex _ _ hr]
+  have hstep := mov_m_imm32_prefix_a32_step s h [0x67, rex]
+    (scanPrefix_asz_cons (by simpa using hr.scanPrefix)) (by simp) 64 (.inl rfl)
+    (by rw [hsc]; exact hrex.operand_size s.DS) (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) am hv (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).toSeg.withAsz)
+    imm hcode.bytesAt hlow (by rw [hsc]; exact hw)
+  simp only [hsc] at hstep
+  exact hstep
+
+/-- The step of `mov qword [am], imm32` behind `67` (`67 REX.W C7 /0 id`) with its effect on any
+machine with a data model: the effect `movM64Imm32A32Effect`. -/
+theorem mov_m64_imm32_a32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8) (hrex : RexWPrefix rex.toBitVec) (am : AddrMode)
+    (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB)
+    (imm : BitVec 32) :
+    StepEffect (σ := σ) (DataStorePre p
+        (fun s => am.addr32 s (p + BitVec.ofNat 64 (8 + am.tail.length))) 8)
+      (codeRange p (0x67 :: rex :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 32 imm)))
+      (movM64Imm32A32Effect p (8 + am.tail.length) am imm) :=
+  StepEffect.of_store_data (n := 64) (by decide) (by decide) _ _ (fun _ h => h)
+    fun s h hcode hpre => mov_m64_imm32_a32_step_pre p rex hrex am hv hx hb imm s h hcode hpre
+
+/-- The step of `mov qword [am], imm32` behind `67` writes memory exactly as its effect says. -/
+theorem mov_m64_imm32_a32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8) (hrex : RexWPrefix rex.toBitVec) (am : AddrMode)
+    (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB)
+    (imm : BitVec 32) :
+    StepExact (σ := σ) (DataStorePre p
+        (fun s => am.addr32 s (p + BitVec.ofNat 64 (8 + am.tail.length))) 8)
+      (codeRange p (0x67 :: rex :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 32 imm)))
+      (movM64Imm32A32Effect p (8 + am.tail.length) am imm) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre =>
+    mov_m64_imm32_a32_step_pre p rex hrex am hv hx hb imm s h hcode hpre
+
+/-- The machine's step for `mov word [am], imm16` behind `67` from `DataStorePre`. -/
+private theorem mov_m16_imm16_a32_step_pre [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0)
+    (imm : BitVec 16) (s : X86.State σ) (h : ReadyToStep s)
+    (hcode : CodeIn
+      (codeRange p (0x67 :: 0x66 :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 16 imm))) s)
+    (hpre : DataStorePre p
+      (fun s => am.addr32 s (p + BitVec.ofNat 64 (6 + am.tail.length))) 2 s) :
+    X86.Machine.step s translation events = some (.next (afterStep s (6 + am.tail.length) fun t =>
+      writeResult (dataAccess t "store")
+        (.mem (am.addr32 s (p + BitVec.ofNat 64 (6 + am.tail.length))) : Operand 16)
+        imm (BitVec.add p (BitVec.ofNat 64 (6 + am.tail.length))))) := by
+  obtain ⟨hp, hw⟩ := hpre
+  subst hp
+  have := am.tail_length_le
+  have hlow : s.RIP.toNat + (6 + am.tail.length) ≤ memoryLimit σ :=
+    hcode.below_len (by simp; omega) (by omega) (by omega)
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, 0x66] =
+      withAsz (oszContext s.DS) := by
+    rw [scanContext_asz_cons, scanContext_66]
+  have hstep := mov_m16_imm16_prefix_a32_step s h [0x67, 0x66]
+    (scanPrefix_asz_cons (by simpa using scanPrefix_66)) (by simp) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl) am hv
+    (by rw [hsc]; exact (AddrContext.osz _ am hx hb).toSeg.withAsz) imm hcode.bytesAt hlow
+    (by rw [hsc]; exact hw)
+  simp only [hsc] at hstep
+  rwa [movSpec, BitVec.signExtend_eq imm] at hstep
+
+/-- The step of `mov word [am], imm16` behind `67` (`67 66 C7 /0 iw`) with its effect on any
+machine with a data model: the effect `movM16Imm16A32Effect`. -/
+theorem mov_m16_imm16_a32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0)
+    (imm : BitVec 16) :
+    StepEffect (σ := σ) (DataStorePre p
+        (fun s => am.addr32 s (p + BitVec.ofNat 64 (6 + am.tail.length))) 2)
+      (codeRange p (0x67 :: 0x66 :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 16 imm)))
+      (movM16Imm16A32Effect p (6 + am.tail.length) am imm) :=
+  StepEffect.of_store_data (n := 16) (by decide) (by decide) _ _ (fun _ h => h)
+    fun s h hcode hpre => mov_m16_imm16_a32_step_pre p am hv hx hb imm s h hcode hpre
+
+/-- The step of `mov word [am], imm16` behind `67` writes memory exactly as its effect says. -/
+theorem mov_m16_imm16_a32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0)
+    (imm : BitVec 16) :
+    StepExact (σ := σ) (DataStorePre p
+        (fun s => am.addr32 s (p + BitVec.ofNat 64 (6 + am.tail.length))) 2)
+      (codeRange p (0x67 :: 0x66 :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 16 imm)))
+      (movM16Imm16A32Effect p (6 + am.tail.length) am imm) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre =>
+    mov_m16_imm16_a32_step_pre p am hv hx hb imm s h hcode hpre
+
+/-- The machine's step for `mov byte [am], imm8` behind `67` from `DataStorePre`. -/
+private theorem mov_m8_imm8_a32_step_pre [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0)
+    (imm : BitVec 8) (s : X86.State σ) (h : ReadyToStep s)
+    (hcode : CodeIn (codeRange p (0x67 :: 0xC6 :: am.modrm 0 :: (am.tail ++ immBytes 8 imm))) s)
+    (hpre : DataStorePre p
+      (fun s => am.addr32 s (p + BitVec.ofNat 64 (4 + am.tail.length))) 1 s) :
+    X86.Machine.step s translation events = some (.next (afterStep s (4 + am.tail.length) fun t =>
+      writeResult (dataAccess t "store")
+        (.mem (am.addr32 s (p + BitVec.ofNat 64 (4 + am.tail.length))) : Operand 8)
+        imm (BitVec.add p (BitVec.ofNat 64 (4 + am.tail.length))))) := by
+  obtain ⟨hp, hw⟩ := hpre
+  subst hp
+  have := am.tail_length_le
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ :=
+    hcode.below_len (by simp; omega) (by omega) (by omega)
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67] =
+      withAsz (legacyContext s.DS) := by
+    rw [scanContext_asz_cons, scanContext_nil]
+  have hstep := mov_m8_imm8_prefix_a32_step s h [0x67] (scanPrefix_asz_cons (by simp))
+    (by simp) (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl) am hv
+    (by rw [hsc]; exact (AddrContext.legacy _ am hx hb).toSeg.withAsz) imm hcode.bytesAt hlow
+    (by rw [hsc]; exact hw)
+  simp only [hsc] at hstep
+  rwa [movSpec, BitVec.signExtend_eq imm] at hstep
+
+/-- The step of `mov byte [am], imm8` behind `67` (`67 C6 /0 ib`) with its effect on any machine
+with a data model: the effect `movM8Imm8A32Effect`. -/
+theorem mov_m8_imm8_a32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0)
+    (imm : BitVec 8) :
+    StepEffect (σ := σ) (DataStorePre p
+        (fun s => am.addr32 s (p + BitVec.ofNat 64 (4 + am.tail.length))) 1)
+      (codeRange p (0x67 :: 0xC6 :: am.modrm 0 :: (am.tail ++ immBytes 8 imm)))
+      (movM8Imm8A32Effect p (4 + am.tail.length) am imm) :=
+  StepEffect.of_store_data (n := 8) (by decide) (by decide) _ _ (fun _ h => h)
+    fun s h hcode hpre => mov_m8_imm8_a32_step_pre p am hv hx hb imm s h hcode hpre
+
+/-- The step of `mov byte [am], imm8` behind `67` writes memory exactly as its effect says. -/
+theorem mov_m8_imm8_a32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0)
+    (imm : BitVec 8) :
+    StepExact (σ := σ) (DataStorePre p
+        (fun s => am.addr32 s (p + BitVec.ofNat 64 (4 + am.tail.length))) 1)
+      (codeRange p (0x67 :: 0xC6 :: am.modrm 0 :: (am.tail ++ immBytes 8 imm)))
+      (movM8Imm8A32Effect p (4 + am.tail.length) am imm) :=
+  StepExact.of_store_data _ _ fun s h hcode hpre =>
+    mov_m8_imm8_a32_step_pre p am hv hx hb imm s h hcode hpre
+
+end Generic
+
+/-- The step behind `mov_m64_imm32_a32_triple_of_bytes` (`mov_m64_imm32_a32_effect_step_data` on
+the bare machine). -/
 theorem mov_m64_imm32_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) (imm : BitVec 32) :
@@ -496,24 +883,7 @@ theorem mov_m64_imm32_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
         (fun s => am.addr32 s (p + BitVec.ofNat 64 (8 + am.tail.length))) 8)
       (codeRange p (0x67 :: rex :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 32 imm)))
       (movM64Imm32A32Effect p (8 + am.tail.length) am imm) :=
-  StepEffect.of_store (n := 64) (by decide) (by decide) _ _
-    fun s h hcode hpre => by
-      have hr := hrex.rexPrefix
-      obtain ⟨hp, hw, _⟩ := hpre
-      subst hp
-      have := am.tail_length_le
-      have hlow : s.RIP.toNat + (8 + am.tail.length) ≤ 2^32 :=
-        hcode.low_len (by simp; omega) (by omega) (by omega)
-      have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
-          withAsz (rexContext s.DS rex.toBitVec) := by
-        rw [scanContext_asz_cons, scanContext_rex _ _ hr]
-      have hstep := mov_m_imm32_prefix_a32_step s h [0x67, rex]
-        (scanPrefix_asz_cons (by simpa using hr.scanPrefix)) (by simp) 64 (.inl rfl)
-        (by rw [hsc]; exact hrex.operand_size s.DS) (by rw [hsc]; rfl) (by rw [hsc]; rfl)
-        (by rw [hsc]; rfl) am hv (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).toSeg.withAsz)
-        imm hcode.bytesAt hlow (by rw [hsc]; exact hw)
-      simp only [hsc] at hstep
-      exact hstep
+  (mov_m64_imm32_a32_effect_step_data p rex hrex am hv hx hb imm).mono_pre fun _ h => h.data
 
 /-- The triple for `mov qword [am], imm32` behind `67` (`67 REX.W C7 /0 id`) at `p`: the effect
 `movM64Imm32A32Effect`. -/
@@ -538,30 +908,15 @@ theorem mov_m64_imm32_a32_triple [Bindings] (p : BitVec 64) (am : AddrMode) (hv 
   obtain ⟨hrex, _, hx, hb⟩ := am.rexByte_true_spec 0
   exact mov_m64_imm32_a32_triple_of_bytes p _ hrex am hv hx hb imm
 
-/-- The step behind `mov_m16_imm16_a32_triple` (`67 66 C7 /0 iw`). -/
+/-- The step behind `mov_m16_imm16_a32_triple` (`67 66 C7 /0 iw`;
+`mov_m16_imm16_a32_effect_step_data` on the bare machine). -/
 theorem mov_m16_imm16_a32_effect_step [Bindings] (p : BitVec 64) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) (imm : BitVec 16) :
     StepEffect (StorePre p (6 + am.tail.length)
         (fun s => am.addr32 s (p + BitVec.ofNat 64 (6 + am.tail.length))) 2)
       (codeRange p (0x67 :: 0x66 :: 0xC7 :: am.modrm 0 :: (am.tail ++ immBytes 16 imm)))
-      (movM16Imm16A32Effect p (6 + am.tail.length) am imm) := by
-  have hse : imm.signExtend 16 = imm := BitVec.signExtend_eq imm
-  refine StepEffect.of_store (n := 16) (by decide) (by decide) _ _
-    fun s h hcode hpre => ?_
-  obtain ⟨hp, hw, _⟩ := hpre
-  subst hp
-  have := am.tail_length_le
-  have hlow : s.RIP.toNat + (6 + am.tail.length) ≤ 2^32 :=
-    hcode.low_len (by simp; omega) (by omega) (by omega)
-  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, 0x66] = withAsz (oszContext s.DS) := by
-    rw [scanContext_asz_cons, scanContext_66]
-  have hstep := mov_m16_imm16_prefix_a32_step s h [0x67, 0x66]
-    (scanPrefix_asz_cons (by simpa using scanPrefix_66)) (by simp) (by rw [hsc]; rfl)
-    (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl) am hv
-    (by rw [hsc]; exact (AddrContext.osz _ am hx hb).toSeg.withAsz) imm hcode.bytesAt hlow
-    (by rw [hsc]; exact hw)
-  simp only [hsc] at hstep
-  rwa [movSpec, hse] at hstep
+      (movM16Imm16A32Effect p (6 + am.tail.length) am imm) :=
+  (mov_m16_imm16_a32_effect_step_data p am hv hx hb imm).mono_pre fun _ h => h.data
 
 /-- The triple for `mov word [am], imm16` behind `67` (`67 66 C7 /0 iw`) at `p`, for a shape that
 needs neither REX.X nor REX.B: the effect `movM16Imm16A32Effect`. -/
@@ -574,29 +929,15 @@ theorem mov_m16_imm16_a32_triple [Bindings] (p : BitVec 64) (am : AddrMode) (hv 
   Triple.of_effect (fun _ hpre => storeEffect_avoids (by simp; omega) _ _ hpre)
     (mov_m16_imm16_a32_effect_step p am hv hx hb imm)
 
-/-- The step behind `mov_m8_imm8_a32_triple` (`67 C6 /0 ib`). -/
+/-- The step behind `mov_m8_imm8_a32_triple` (`67 C6 /0 ib`; `mov_m8_imm8_a32_effect_step_data`
+on the bare machine). -/
 theorem mov_m8_imm8_a32_effect_step [Bindings] (p : BitVec 64) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) (imm : BitVec 8) :
     StepEffect (StorePre p (4 + am.tail.length)
         (fun s => am.addr32 s (p + BitVec.ofNat 64 (4 + am.tail.length))) 1)
       (codeRange p (0x67 :: 0xC6 :: am.modrm 0 :: (am.tail ++ immBytes 8 imm)))
-      (movM8Imm8A32Effect p (4 + am.tail.length) am imm) := by
-  have hse : imm.signExtend 8 = imm := BitVec.signExtend_eq imm
-  refine StepEffect.of_store (n := 8) (by decide) (by decide) _ _
-    fun s h hcode hpre => ?_
-  obtain ⟨hp, hw, _⟩ := hpre
-  subst hp
-  have := am.tail_length_le
-  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ 2^32 :=
-    hcode.low_len (by simp; omega) (by omega) (by omega)
-  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67] = withAsz (legacyContext s.DS) := by
-    rw [scanContext_asz_cons, scanContext_nil]
-  have hstep := mov_m8_imm8_prefix_a32_step s h [0x67] (scanPrefix_asz_cons (by simp))
-    (by simp) (by rw [hsc]; rfl) (by rw [hsc]; rfl) (by rw [hsc]; rfl) am hv
-    (by rw [hsc]; exact (AddrContext.legacy _ am hx hb).toSeg.withAsz) imm hcode.bytesAt hlow
-    (by rw [hsc]; exact hw)
-  simp only [hsc] at hstep
-  rwa [movSpec, hse] at hstep
+      (movM8Imm8A32Effect p (4 + am.tail.length) am imm) :=
+  (mov_m8_imm8_a32_effect_step_data p am hv hx hb imm).mono_pre fun _ h => h.data
 
 /-- The triple for `mov byte [am], imm8` behind `67` (`67 C6 /0 ib`) at `p`, for a shape that
 needs neither REX.X nor REX.B: the effect `movM8Imm8A32Effect`. -/
@@ -651,52 +992,64 @@ attribute [x86_compose] movM64R64Effect movM32R32Effect movM64Imm32Effect movM16
   movM8Imm8Effect movM8Imm8RexEffect storeAddrAt movM64Imm32SegEffect movM16Imm16SegEffect
   movM8Imm8SegEffect movM64Imm32A32Effect movM16Imm16A32Effect movM8Imm8A32Effect
 
-@[x86_local] theorem movM64R64Effect_local {p : BitVec 64} {src : BitVec 5} {am : AddrMode} :
-    Effect.Local (movM64R64Effect p src am) := by
+@[x86_local] theorem movM64R64Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {src : BitVec 5} {am : AddrMode} :
+    Effect.Local (σ := τ) (movM64R64Effect p src am) := by
   effect_local [movM64R64Effect, storeEffect]
 
-@[x86_local] theorem movM32R32Effect_local {p : BitVec 64} {src : BitVec 5} {am : AddrMode} :
-    Effect.Local (movM32R32Effect p src am) := by
+@[x86_local] theorem movM32R32Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {src : BitVec 5} {am : AddrMode} :
+    Effect.Local (σ := τ) (movM32R32Effect p src am) := by
   effect_local [movM32R32Effect, storeEffect]
 
-@[x86_local] theorem movM64Imm32Effect_local {p : BitVec 64} {am : AddrMode} {imm32 : BitVec 32} :
-    Effect.Local (movM64Imm32Effect p am imm32) := by
+@[x86_local] theorem movM64Imm32Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {am : AddrMode} {imm32 : BitVec 32} :
+    Effect.Local (σ := τ) (movM64Imm32Effect p am imm32) := by
   effect_local [movM64Imm32Effect, storeEffect]
 
-@[x86_local] theorem movM16Imm16Effect_local {p : BitVec 64} {am : AddrMode} {imm16 : BitVec 16} :
-    Effect.Local (movM16Imm16Effect p am imm16) := by
+@[x86_local] theorem movM16Imm16Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {am : AddrMode} {imm16 : BitVec 16} :
+    Effect.Local (σ := τ) (movM16Imm16Effect p am imm16) := by
   effect_local [movM16Imm16Effect, storeEffect]
 
-@[x86_local] theorem movM8Imm8Effect_local {p : BitVec 64} {am : AddrMode} {imm8 : BitVec 8} :
-    Effect.Local (movM8Imm8Effect p am imm8) := by
+@[x86_local] theorem movM8Imm8Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {am : AddrMode} {imm8 : BitVec 8} :
+    Effect.Local (σ := τ) (movM8Imm8Effect p am imm8) := by
   effect_local [movM8Imm8Effect, storeEffect]
 
-@[x86_local] theorem movM8Imm8RexEffect_local {p : BitVec 64} {am : AddrMode} {imm8 : BitVec 8} :
-    Effect.Local (movM8Imm8RexEffect p am imm8) := by
+@[x86_local] theorem movM8Imm8RexEffect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {am : AddrMode} {imm8 : BitVec 8} :
+    Effect.Local (σ := τ) (movM8Imm8RexEffect p am imm8) := by
   effect_local [movM8Imm8RexEffect, storeEffect]
 
-@[x86_local] theorem movM64Imm32SegEffect_local {p base : BitVec 64} {am : AddrMode}
-    {imm32 : BitVec 32} : Effect.Local (movM64Imm32SegEffect p base am imm32) := by
+@[x86_local] theorem movM64Imm32SegEffect_local {τ : Type} [PhysicalMemory τ] {p base : BitVec 64}
+    {am : AddrMode} {imm32 : BitVec 32} :
+    Effect.Local (σ := τ) (movM64Imm32SegEffect p base am imm32) := by
   effect_local [movM64Imm32SegEffect, storeEffect]
 
-@[x86_local] theorem movM16Imm16SegEffect_local {p base : BitVec 64} {am : AddrMode}
-    {imm16 : BitVec 16} : Effect.Local (movM16Imm16SegEffect p base am imm16) := by
+@[x86_local] theorem movM16Imm16SegEffect_local {τ : Type} [PhysicalMemory τ] {p base : BitVec 64}
+    {am : AddrMode} {imm16 : BitVec 16} :
+    Effect.Local (σ := τ) (movM16Imm16SegEffect p base am imm16) := by
   effect_local [movM16Imm16SegEffect, storeEffect]
 
-@[x86_local] theorem movM8Imm8SegEffect_local {p base : BitVec 64} {am : AddrMode}
-    {imm8 : BitVec 8} : Effect.Local (movM8Imm8SegEffect p base am imm8) := by
+@[x86_local] theorem movM8Imm8SegEffect_local {τ : Type} [PhysicalMemory τ] {p base : BitVec 64}
+    {am : AddrMode} {imm8 : BitVec 8} :
+    Effect.Local (σ := τ) (movM8Imm8SegEffect p base am imm8) := by
   effect_local [movM8Imm8SegEffect, storeEffect]
 
-@[x86_local] theorem movM64Imm32A32Effect_local {p : BitVec 64} {len : Nat} {am : AddrMode}
-    {imm32 : BitVec 32} : Effect.Local (movM64Imm32A32Effect p len am imm32) := by
+@[x86_local] theorem movM64Imm32A32Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {len : Nat} {am : AddrMode} {imm32 : BitVec 32} :
+    Effect.Local (σ := τ) (movM64Imm32A32Effect p len am imm32) := by
   effect_local [movM64Imm32A32Effect, storeEffect]
 
-@[x86_local] theorem movM16Imm16A32Effect_local {p : BitVec 64} {len : Nat} {am : AddrMode}
-    {imm16 : BitVec 16} : Effect.Local (movM16Imm16A32Effect p len am imm16) := by
+@[x86_local] theorem movM16Imm16A32Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {len : Nat} {am : AddrMode} {imm16 : BitVec 16} :
+    Effect.Local (σ := τ) (movM16Imm16A32Effect p len am imm16) := by
   effect_local [movM16Imm16A32Effect, storeEffect]
 
-@[x86_local] theorem movM8Imm8A32Effect_local {p : BitVec 64} {len : Nat} {am : AddrMode}
-    {imm8 : BitVec 8} : Effect.Local (movM8Imm8A32Effect p len am imm8) := by
+@[x86_local] theorem movM8Imm8A32Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {len : Nat} {am : AddrMode} {imm8 : BitVec 8} :
+    Effect.Local (σ := τ) (movM8Imm8A32Effect p len am imm8) := by
   effect_local [movM8Imm8A32Effect, storeEffect]
 
 attribute [x86_addr] storeAddrAt

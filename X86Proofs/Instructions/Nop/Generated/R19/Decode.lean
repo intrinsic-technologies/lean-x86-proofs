@@ -5,9 +5,14 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem decodeLegacy1_run_of_0F_19_nop_register [Bindings] (s : RamState) (h : ReadyToStep s)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem decodeLegacy1_run_of_0F_19_nop_register [Bindings] [MemoryModel σ] (s : X86.State σ)
+    (h : ReadyToStep s)
     (modrm : UInt8) (hmod : modrmMod modrm = 3)
-    (hcode : BytesAt s s.RIP [0x0F, 0x19, modrm]) (hlow : s.RIP.toNat + 3 ≤ 2^32) :
+    (hcode : BytesAt s s.RIP [0x0F, 0x19, modrm]) (hlow : s.RIP.toNat + 3 ≤ memoryLimit σ) :
     (Decode_Legacy_1 (BitVec.add s.RIP 1#64) (legacyContext s.DS)).run
         (afterFetches (beforeFetch s) 2) =
       some ((X86.Instructions.NOP_GPRv_GPRv_0F19 (BitVec.add s.RIP 3#64) (legacyContext s.DS)).run
@@ -23,7 +28,7 @@ theorem decodeLegacy1_run_of_0F_19_nop_register [Bindings] (s : RamState) (h : R
       BitVec.add_assoc s.RIP 1#64 1#64]
     exact memFetch_run_of_bytesAt (beforeFetch s) 3 hf hc hlow 2 (by simp) (by decide)
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) 4) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features

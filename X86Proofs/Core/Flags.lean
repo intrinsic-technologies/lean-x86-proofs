@@ -237,6 +237,18 @@ theorem clearStatusFlags_setSlice_df (r : BitVec 64) (v : BitVec 1) :
   · simp only [clearStatusFlags, BitVec.getLsbD_and]
     rw [getLsbD_setSlice_one _ _ _ _ h, getLsbD_setSlice_one _ _ _ _ h, BitVec.getLsbD_and]
 
+/-- Clearing the status flags keeps every other bit of RFLAGS. -/
+theorem extractLsb'_clearStatusFlags (r : BitVec 64) (j : Nat) (hj64 : j < 64)
+    (hj : (0x8D5#64).getLsbD j = false) :
+    (clearStatusFlags r).extractLsb' j 1 = r.extractLsb' j 1 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have : i = 0 := by omega
+  subst this
+  rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_extractLsb', clearStatusFlags,
+    BitVec.getLsbD_and, BitVec.getLsbD_not, Nat.add_zero, hj]
+  simp [hj64]
+
 /-- Clearing DF keeps every other bit. -/
 theorem extractLsb'_clearDirectionFlag (r : BitVec 64) (j : Nat) (hj : j < 64) (hj10 : j ≠ 10) :
     (clearDirectionFlag r).extractLsb' j 1 = r.extractLsb' j 1 := by

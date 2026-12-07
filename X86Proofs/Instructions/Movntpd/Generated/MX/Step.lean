@@ -38,7 +38,7 @@ theorem movntpd_m128_xmm_step [Bindings] (s : RamState) (h : ReadyToStep s)
     rw [hlen']; exact hlow
   have h5 := am.tail_length_le
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hsse' (k : Nat) : Prelude.SupportedSSE Bindings.processor (afterFetches (beforeFetch s) k) :=
     SupportedSSE.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       hsse
@@ -61,7 +61,7 @@ theorem movntpd_m128_xmm_step [Bindings] (s : RamState) (h : ReadyToStep s)
     show pre.length + 1 + 2 + am.tail.length = pre.length + 3 + am.tail.length by omega,
     show pre.length + 1 + 3 + am.tail.length = pre.length + 3 + am.tail.length + 1 by omega] at hea
   rw [movntpd_m128_xmm_form _ _ _ _ _ _ _ haddr hrep hlock _ _ _ _ _ hea hrip
-    _ (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) (hmode _) (hsse' _) halign (hmw.of_external_eq rfl)]
+    _ (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) (hmode _) (hsse' _) halign (hmw.writable.of_external_eq rfl)]
     at hdecode
   simp only [Operand.read_afterFetches, Operand.read_beforeFetch] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
@@ -100,7 +100,7 @@ theorem movntpd_m128_xmm_a32_step [Bindings] (s : RamState) (h : ReadyToStep s)
     rw [hlen']; exact hlow
   have h5 := am.tail_length_le
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hsse' (k : Nat) : Prelude.SupportedSSE Bindings.processor (afterFetches (beforeFetch s) k) :=
     SupportedSSE.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       hsse
@@ -123,7 +123,7 @@ theorem movntpd_m128_xmm_a32_step [Bindings] (s : RamState) (h : ReadyToStep s)
     show pre.length + 1 + 2 + am.tail.length = pre.length + 3 + am.tail.length by omega,
     show pre.length + 1 + 3 + am.tail.length = pre.length + 3 + am.tail.length + 1 by omega] at hea
   rw [movntpd_m128_xmm_form _ _ _ _ _ _ _ haddr hrep hlock _ _ _ _ _ hea hrip
-    _ (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) (hmode _) (hsse' _) halign (hmw.of_external_eq rfl)]
+    _ (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) (hmode _) (hsse' _) halign (hmw.writable.of_external_eq rfl)]
     at hdecode
   simp only [Operand.read_afterFetches, Operand.read_beforeFetch] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))

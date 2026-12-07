@@ -229,7 +229,8 @@ theorem getMemoryType_readOnly [Bindings] {σ : Type} (address : BitVec 64) (pat
   repeat' read_only_step
 
 /-- A CPUID feature `Prelude` says the processor reports is read without changing the state. -/
-theorem readCPUIDFeature_run [X86.Machine.Bindings] {s : RamState} {feature : CPUID_Feature}
+theorem readCPUIDFeature_run [X86.Machine.Bindings] {σ : Type} {s : X86.State σ}
+    {feature : CPUID_Feature}
     {enabled : Bool} (h : Prelude.ReportsCPUFeature Bindings.processor s feature enabled) :
     (X86.Runtime.liftNoSourceException (exception := X86.Exception)
       (Read_CPUID_Feature feature)).run s = (.ok enabled, s) := by
@@ -237,26 +238,35 @@ theorem readCPUIDFeature_run [X86.Machine.Bindings] {s : RamState} {feature : CP
   apply (readCPUIDFeature_readOnly Bindings.processor.cpuid feature).run_of_result
   unfold Prelude.ReportsCPUFeature at h
   revert h
-  cases ((Read_CPUID_Feature (σ := Ram) feature).run s).1 <;> simp [Except.toOption]
+  cases ((Read_CPUID_Feature (σ := σ) feature).run s).1 <;> simp [Except.toOption]
+
+/-- A CPUID feature whose read gives `enabled` is one `Prelude` says the processor reports. -/
+theorem reportsCPUFeature_of_run {σ : Type} {p : Processor} {s s' : X86.State σ}
+    {feature : CPUID_Feature} {enabled : Bool}
+    (h : (@Read_CPUID_Feature σ p.cpuidBinding feature).run s = (.ok enabled, s')) :
+    Prelude.ReportsCPUFeature p s feature enabled := by
+  unfold Prelude.ReportsCPUFeature
+  rw [h]
+  rfl
 
 /-! `Prelude`'s CPUID, SMRR and memory-type facts depend only on the registers `SameControls`
 fixes, so they carry over to every state the fetch passes through. -/
 
-theorem reportsCPUFeature_of_sameControls [X86.Machine.Bindings] {s t : RamState} (hst : SameControls s t)
-    {feature : CPUID_Feature} {enabled : Bool}
+theorem reportsCPUFeature_of_sameControls [X86.Machine.Bindings] {σ : Type} {s t : X86.State σ}
+    (hst : SameControls s t) {feature : CPUID_Feature} {enabled : Bool}
     (h : Prelude.ReportsCPUFeature Bindings.processor s feature enabled) :
     Prelude.ReportsCPUFeature Bindings.processor t feature enabled := by
   unfold Prelude.ReportsCPUFeature at *
   rwa [(readCPUIDFeature_readOnly Bindings.processor.cpuid feature s).2 t hst]
 
-theorem smrrUnblocked_of_sameControls [instBindings : X86.Machine.Bindings] {s t : RamState}
-    (hst : SameControls s t) (h : Prelude.SMRRUnblocked instBindings s) :
+theorem smrrUnblocked_of_sameControls [instBindings : X86.Machine.Bindings] {σ : Type}
+    {s t : X86.State σ} (hst : SameControls s t) (h : Prelude.SMRRUnblocked instBindings s) :
     Prelude.SMRRUnblocked instBindings t := by
   unfold Prelude.SMRRUnblocked at *
   rwa [hst.smrrBase, hst.smrrMask]
 
-theorem writeBackMemoryType_of_sameControls [instBindings : X86.Machine.Bindings] {s t : RamState}
-    (hst : SameControls s t) {selector : BitVec 3}
+theorem writeBackMemoryType_of_sameControls [instBindings : X86.Machine.Bindings] {σ : Type}
+    {s t : X86.State σ} (hst : SameControls s t) {selector : BitVec 3}
     (h : Prelude.WriteBackMemoryType instBindings s selector) :
     Prelude.WriteBackMemoryType instBindings t selector := by
   intro address haddr
@@ -278,20 +288,21 @@ theorem decodeCPUIDFeature_run (g : CPUID_Feature) (a b c d : BitVec 32) :
   have hb : g.bit.toNat < 32 := g.bit.isLt
   have hle : Runtime.Unsigned g.bit + 1 ≤ 32 := by simp [x86_runtime]; omega
   unfold Decode_CPUID_Feature
-  simp [Runtime.CheckedSlice.read, x86_runtime, bind, Except.bind, pure, Except.pure, hle]
+  simp [x86_runtime, pure, Except.pure]
 
 /--
 Two features in the same CPUID leaf and subleaf make the same queries, so if one is answered so is
 the other.
 -/
-theorem reportsCPUFeature_of_sameLeaf {p : Processor} {s : RamState} {f g : CPUID_Feature}
+theorem reportsCPUFeature_of_sameLeaf {σ : Type} {p : Processor} {s : X86.State σ}
+    {f g : CPUID_Feature}
     (hl : f.leaf = g.leaf) (hs : f.subleaf = g.subleaf) {b : Bool}
     (h : Prelude.ReportsCPUFeature p s f b) : ∃ c, Prelude.ReportsCPUFeature p s g c := by
-  letI : Get_CPUID_Value.Binding Ram := p.cpuidBinding
+  letI : Get_CPUID_Value.Binding σ := p.cpuidBinding
   unfold Prelude.ReportsCPUFeature Read_CPUID_Feature at *
   rw [hl, hs] at h
-  generalize (CPUID_Leaf_Available g.leaf g.subleaf : Runtime.SpecM Empty RamState Bool) = A at *
-  generalize (Get_CPUID_Value g.leaf g.subleaf : Runtime.SpecM Empty RamState _) = G at *
+  generalize (CPUID_Leaf_Available g.leaf g.subleaf : Runtime.SpecM Empty (X86.State σ) Bool) = A at *
+  generalize (Get_CPUID_Value g.leaf g.subleaf : Runtime.SpecM Empty (X86.State σ) _) = G at *
   simp only [bind, ExceptT.bind, ExceptT.run, ExceptT.mk, StateT.bind, ExceptT.bindCont] at *
   generalize A s = x at h ⊢
   obtain ⟨ra, s1⟩ := x
@@ -312,41 +323,70 @@ theorem reportsCPUFeature_of_sameLeaf {p : Processor} {s : RamState} {f g : CPUI
         rw [hv]; rfl
 
 /-- What the processor's CPUID binding answers at a state. -/
-def cpuidResult (p : Processor) (s : RamState) (eax ecx : BitVec 32) :
+def cpuidResult {σ : Type} (p : Processor) (s : X86.State σ) (eax ecx : BitVec 32) :
     Except (Runtime.Error Empty) Cpuid.Registers :=
   match p.cpuid s.XCR0 (s.CR4.getLsbD 18) eax.toNat ecx.toNat with
   | .ok v => .ok v
   | .error m => .error (.externalFailure m)
 
 /-- The processor's CPUID answer depends only on the controls (XCR0 and CR4.OSXSAVE). -/
-theorem cpuidResult_of_sameControls {p : Processor} {s t : RamState} (h : SameControls s t)
+theorem cpuidResult_of_sameControls {σ : Type} {p : Processor} {s t : X86.State σ}
+    (h : SameControls s t)
     (eax ecx : BitVec 32) : cpuidResult p t eax ecx = cpuidResult p s eax ecx := by
   unfold cpuidResult
   rw [h.xcr0, h.cr4]
 
-theorem getCPUIDValue_eq (p : Processor) :
-    @Get_CPUID_Value Ram p.cpuidBinding = fun eax ecx s => (cpuidResult p s eax ecx, s) := by
+theorem getCPUIDValue_eq {σ : Type} (p : Processor) :
+    @Get_CPUID_Value σ p.cpuidBinding = fun eax ecx s => (cpuidResult p s eax ecx, s) := by
   funext eax ecx s
   change (match p.cpuid s.XCR0 (s.CR4.getLsbD 18) eax.toNat ecx.toNat with
-      | .ok value => (pure value : Runtime.SpecM Empty RamState _)
+      | .ok value => (pure value : Runtime.SpecM Empty (X86.State σ) _)
       | .error message => throw (Runtime.Error.externalFailure message)) s = _
   unfold cpuidResult
   generalize p.cpuid s.XCR0 (s.CR4.getLsbD 18) eax.toNat ecx.toNat = r
   cases r <;> rfl
 
+/-- A feature of CPUID leaf 1 in EDX (SSE, SSE2, …) is reported as its bit of EDX, when leaf 0
+reports leaf 1 available. -/
+theorem reportsCPUFeature_leaf1 {σ : Type} {p : Processor} {s : X86.State σ}
+    {max b c d a1 b1 c1 d1 : BitVec 32} (bit : BitVec 5)
+    (h0 : cpuidResult p s 0#32 0#32 = .ok (max, b, c, d)) (hmax : 1 ≤ max.toNat)
+    (h1 : cpuidResult p s 1#32 0#32 = .ok (a1, b1, c1, d1)) :
+    Prelude.ReportsCPUFeature p s ⟨1, 0, 3, bit⟩ (d1.getLsbD bit.toNat) := by
+  apply reportsCPUFeature_of_run (s' := s)
+  have hb : bit.toNat < 32 := bit.isLt
+  have hnot : ¬ ((max.toNat : Int) < 1) := by omega
+  have hbit : (d1.extractLsb' bit.toNat 1 == 1#1) = d1.getLsbD bit.toNat := by
+    cases h : d1.getLsbD bit.toNat
+    · have : d1.extractLsb' bit.toNat 1 = 0#1 := by
+        apply BitVec.eq_of_getLsbD_eq; intro i hi
+        have : i = 0 := by omega
+        subst this; simp [h]
+      simp [this]
+    · have : d1.extractLsb' bit.toNat 1 = 1#1 := by
+        apply BitVec.eq_of_getLsbD_eq; intro i hi
+        have : i = 0 := by omega
+        subst this; simp [h]
+      simp [this]
+  unfold Read_CPUID_Feature CPUID_Leaf_Available Decode_CPUID_Feature
+  rw [getCPUIDValue_eq]
+  simp [h0, h1, x86_runtime, bind, pure, Except.pure,
+    StateT.bind, ExceptT.bind, ExceptT.run, ExceptT.mk, ExceptT.bindCont, ExceptT.pure, hnot,
+    liftM, monadLift, MonadLift.monadLift, hbit, StateT.pure]
+
 /--
 CET_SS (leaf 7, subleaf 0) is answered whenever LAM (leaf 7, subleaf 1) is: reading LAM queries
 leaf 0 and leaf 7 subleaf 0, which are all CET_SS needs.
 -/
-theorem reportsCETSS_of_reportsLAM {p : Processor} {s : RamState} {b : Bool}
+theorem reportsCETSS_of_reportsLAM {σ : Type} {p : Processor} {s : X86.State σ} {b : Bool}
     (h : Prelude.ReportsCPUFeature p s CPUID_LAM_Encoding b) :
     ∃ c, Prelude.ReportsCPUFeature p s CPUID_CET_SS_Encoding c := by
   unfold Prelude.ReportsCPUFeature Read_CPUID_Feature CPUID_Leaf_Available at *
   rw [getCPUIDValue_eq] at h ⊢
   simp only [bind, ExceptT.bind, ExceptT.run, ExceptT.mk, StateT.bind, ExceptT.bindCont,
-    CPUID_LAM_Encoding, CPUID_CET_SS_Encoding, Runtime.CheckedSlice.read] at *
-  simp [x86_runtime, pure, StateT.pure, ExceptT.pure, StateT.bind, ExceptT.bindCont, liftM,
-    Except.toOption, ExceptT.mk, id_bind] at h ⊢
+    CPUID_LAM_Encoding, CPUID_CET_SS_Encoding] at *
+  simp [x86_runtime, pure, ExceptT.pure, liftM,
+    Except.toOption, ExceptT.mk] at h ⊢
   generalize cpuidResult p s 0#32 0#32 = r00 at h ⊢
   rcases r00 with e | ⟨m, _⟩ <;> simp [StateT.pure, id_pure] at h ⊢
   simp only [show ∀ n : Nat, ((n : Int) < 7 ↔ n < 7) from fun n => by omega,

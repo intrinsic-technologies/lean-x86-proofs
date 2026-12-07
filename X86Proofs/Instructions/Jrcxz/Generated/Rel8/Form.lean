@@ -24,15 +24,10 @@ theorem jrcxz_rel8_form [Bindings] (u v : RamState) (ip : BitVec 64) (ctx : Inst
   refine (specM_bind_run _ _ (s := v) (t := withNextIP v (BitVec.add ip 1#64)) (value := ())
     rfl).trans ?_
   unfold X86.Instructions.Operations.JCXZ
+  simp only [bitSlice_get_bits_self]
   spec_bind_rfl
   spec_bind_rfl
-  refine (specM_bind_run _ _ (s := withNextIP v (BitVec.add ip 1#64))
-    (t := withNextIP v (BitVec.add ip 1#64)) (value := rcx.read v) ?_).trans ?_
-  · refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (rcx_run _)).trans ?_
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, pure,
-      ExceptT.pure, ExceptT.run, ExceptT.mk, StateT.pure]
-    rfl
+  refine (specM_bind_run _ _ (rcx_run _)).trans ?_
   · refine (specM_bind_run _ _ (s := withNextIP v (BitVec.add ip 1#64))
       (value := rcx.read v == 0#64) rfl).trans ?_
     by_cases hz : rcx.read v = 0#64
@@ -68,15 +63,10 @@ theorem jecxz_rel8_form [Bindings] (u v : RamState) (ip : BitVec 64) (ctx : Inst
   refine (specM_bind_run _ _ (s := v) (t := withNextIP v (BitVec.add ip 1#64)) (value := ())
     rfl).trans ?_
   unfold X86.Instructions.Operations.JCXZ
+  simp only [bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
   spec_bind_rfl
   spec_bind_rfl
-  refine (specM_bind_run _ _ (s := withNextIP v (BitVec.add ip 1#64))
-    (t := withNextIP v (BitVec.add ip 1#64)) (value := (rcx.read v).setWidth 32) ?_).trans ?_
-  · refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (rcx_run _)).trans ?_
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, pure,
-      ExceptT.pure, ExceptT.run, ExceptT.mk, StateT.pure, BitVec.setWidth_eq_extractLsb']
-    rfl
+  refine (specM_bind_run _ _ (rcx_run _)).trans ?_
   · have hz0 : (liftM (Std.Bits.Is_Zero (size := 32) ((rcx.read v).setWidth 32)) :
         X86.Runtime.SpecM X86.Exception RamState Bool).run (withNextIP v (BitVec.add ip 1#64)) =
           (.ok ((rcx.read v).setWidth 32 == 0#32), withNextIP v (BitVec.add ip 1#64)) := rfl

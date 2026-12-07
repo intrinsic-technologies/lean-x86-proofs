@@ -52,7 +52,7 @@ theorem RepStosqLoop.next [Bindings] {rex : UInt8} {s : RamState} {count : Nat}
   refine ⟨h.ready.repStos 64 3 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repStosAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repStosAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -200,7 +200,7 @@ theorem rep_stosq_steps [inst : Bindings] (hstride : Prelude.UnitStringStride in
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -303,7 +303,7 @@ theorem RepStosdLoop.next [Bindings] {s : RamState} {count : Nat}
   refine ⟨h.ready.repStos 32 2 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repStosAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repStosAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -451,7 +451,7 @@ theorem rep_stosd_steps [inst : Bindings] (hstride : Prelude.UnitStringStride in
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 2 s) :=
       (AgreesExcept.repZero 2 s).of_clearRep hrep (repZeroAfter_repeat 2 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -550,7 +550,7 @@ theorem RepStoswLoop.next [Bindings] {s : RamState} {count : Nat}
   refine ⟨h.ready.repStos 16 3 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repStosAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repStosAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -698,7 +698,7 @@ theorem rep_stosw_steps [inst : Bindings] (hstride : Prelude.UnitStringStride in
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -795,7 +795,7 @@ theorem RepStosbLoop.next [Bindings] {s : RamState} {count : Nat}
   refine ⟨h.ready.repStos 8 2 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repStosAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repStosAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -941,7 +941,7 @@ theorem rep_stosb_steps [inst : Bindings] (hstride : Prelude.UnitStringStride in
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 2 s) :=
       (AgreesExcept.repZero 2 s).of_clearRep hrep (repZeroAfter_repeat 2 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -1041,7 +1041,7 @@ theorem RepStosqA32Loop.next [Bindings] {rex : UInt8} {s : RamState} {count : Na
   refine ⟨h.ready.repStos 64 4 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repStosAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repStosAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -1189,7 +1189,7 @@ theorem rep_stosq_a32_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 4 s) :=
       (AgreesExcept.repZero 4 s).of_clearRep hrep (repZeroAfter_repeat 4 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -1293,7 +1293,7 @@ theorem RepStosdA32Loop.next [Bindings] {s : RamState} {count : Nat}
   refine ⟨h.ready.repStos 32 3 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repStosAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repStosAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -1441,7 +1441,7 @@ theorem rep_stosd_a32_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -1541,7 +1541,7 @@ theorem RepStoswA32Loop.next [Bindings] {s : RamState} {count : Nat}
   refine ⟨h.ready.repStos 16 4 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repStosAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repStosAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -1689,7 +1689,7 @@ theorem rep_stosw_a32_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 4 s) :=
       (AgreesExcept.repZero 4 s).of_clearRep hrep (repZeroAfter_repeat 4 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -1787,7 +1787,7 @@ theorem RepStosbA32Loop.next [Bindings] {s : RamState} {count : Nat}
   refine ⟨h.ready.repStos 8 3 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repStosAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repStosAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -1933,7 +1933,7 @@ theorem rep_stosb_a32_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp

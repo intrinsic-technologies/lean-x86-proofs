@@ -24,15 +24,13 @@ theorem movnti_m32_r32_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec
       let src : Operand 32 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "store") (.mem lin : Operand 32)
         (movSpec (src.read t)) next) := by
-  have hwrite := logicalMemWrite_run_seg_align _ (ht.withNextIP next) seg addr lin hseg 32
+  have hwrite := logicalMemWrite_run_seg_align (σ := Ram) _ (ht.withNextIP next) seg addr lin hseg 32
     (by decide)
     (movSpec ((Operand.reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 32).read t))
     .Normal_Alignment (AlignmentOk.normal _ _) hmw.low hmw.mem true
   unfold X86.Instructions.MOVNTI_MEMd_GPR32_1
   simp only [haddr, hrep, hosz, hlock, hw]
   refine (specM_bind_run _ _ hea).trans ?_
-  spec_bind_rfl
-  spec_bind_rfl
   refine (specM_bind_run _ _ (readGPR32_run _ _ hmode)).trans ?_
   refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
   spec_run [liftM => liftM_run_of_ok (mov_operation_except 32 _) _]

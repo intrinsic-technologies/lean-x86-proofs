@@ -74,10 +74,10 @@ theorem load_string_operation [Bindings] (t : RamState) (h : DataReady t)
   unfold X86.Instructions.Operations.LOAD_STRING
   simp only [hges]
   rcases hn with rfl | rfl | rfl | rfl <;>
-  · simp (config := { decide := true }) only [assert_of_true, pure_bind]
+  · simp (config := { decide := true }) only [assert_of_true, pure_bind, bitSlice_get_bits_self]
     rw [specM_bind_run _ _ (get_run t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (rsiSlice_run t)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
     refine (specM_bind_run _ _ hread).trans ?_
     refine (specM_bind_run _ _ (hrax _ _)).trans ?_
@@ -85,7 +85,7 @@ theorem load_string_operation [Bindings] (t : RamState) (h : DataReady t)
     refine (specM_bind_run _ _ (directionFlag_run _ ?_)).trans ?_
     · exact hdf
     simp only [beq_self_eq_true, ↓reduceIte]
-    refine (specM_bind_run _ _ (rsiSlice_run _)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run _)).trans ?_
     refine (specM_bind_run _ _ (addInt64_run _ _ _)).trans ?_
     refine (writeRSI64_run _ _).trans ?_
     simp only [lodsSpec, Operand.read_reg_dataAccess, ofInt_div8,
@@ -108,10 +108,10 @@ theorem load_string_operation_seg [Bindings] (t : RamState) (h : DataReady t)
   unfold X86.Instructions.Operations.LOAD_STRING
   simp only [hges]
   rcases hn with rfl | rfl | rfl | rfl <;>
-  · simp (config := { decide := true }) only [assert_of_true, pure_bind]
+  · simp (config := { decide := true }) only [assert_of_true, pure_bind, bitSlice_get_bits_self]
     rw [specM_bind_run _ _ (get_run t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (rsiSlice_run t)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
     refine (specM_bind_run _ _ hread).trans ?_
     refine (specM_bind_run _ _ (hrax _ _)).trans ?_
@@ -119,7 +119,7 @@ theorem load_string_operation_seg [Bindings] (t : RamState) (h : DataReady t)
     refine (specM_bind_run _ _ (directionFlag_run _ ?_)).trans ?_
     · exact hdf
     simp only [beq_self_eq_true, ↓reduceIte]
-    refine (specM_bind_run _ _ (rsiSlice_run _)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run _)).trans ?_
     refine (specM_bind_run _ _ (addInt64_run _ _ _)).trans ?_
     refine (writeRSI64_run _ _).trans ?_
     simp only [lodsSegSpec, Operand.read_reg_dataAccess, ofInt_div8,
@@ -144,10 +144,10 @@ theorem load_string_operation_down [Bindings] (t : RamState) (h : DataReady t)
   unfold X86.Instructions.Operations.LOAD_STRING
   simp only [hges]
   rcases hn with rfl | rfl | rfl | rfl <;>
-  · simp (config := { decide := true }) only [assert_of_true, pure_bind]
+  · simp (config := { decide := true }) only [assert_of_true, pure_bind, bitSlice_get_bits_self]
     rw [specM_bind_run _ _ (get_run t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (rsiSlice_run t)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
     refine (specM_bind_run _ _ hread).trans ?_
     refine (specM_bind_run _ _ (hrax _ _)).trans ?_
@@ -155,7 +155,7 @@ theorem load_string_operation_down [Bindings] (t : RamState) (h : DataReady t)
     refine (specM_bind_run _ _ (directionFlagSet_run _ ?_)).trans ?_
     · exact hdf
     simp (config := { decide := true }) only [↓reduceIte]
-    refine (specM_bind_run _ _ (rsiSlice_run _)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run _)).trans ?_
     refine (specM_bind_run _ _ (addInt64_run _ _ _)).trans ?_
     refine (writeRSI64_run _ _).trans ?_
     simp only [lodsDownSpec, Operand.read_reg_dataAccess, ofInt_neg_div8, ← BitVec.sub_eq_add_neg,
@@ -178,10 +178,10 @@ theorem load_string_operation_down_seg [Bindings] (t : RamState) (h : DataReady 
   unfold X86.Instructions.Operations.LOAD_STRING
   simp only [hges]
   rcases hn with rfl | rfl | rfl | rfl <;>
-  · simp (config := { decide := true }) only [assert_of_true, pure_bind]
+  · simp (config := { decide := true }) only [assert_of_true, pure_bind, bitSlice_get_bits_self]
     rw [specM_bind_run _ _ (get_run t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (rsiSlice_run t)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
     refine (specM_bind_run _ _ hread).trans ?_
     refine (specM_bind_run _ _ (hrax _ _)).trans ?_
@@ -189,7 +189,7 @@ theorem load_string_operation_down_seg [Bindings] (t : RamState) (h : DataReady 
     refine (specM_bind_run _ _ (directionFlagSet_run _ ?_)).trans ?_
     · exact hdf
     simp (config := { decide := true }) only [↓reduceIte]
-    refine (specM_bind_run _ _ (rsiSlice_run _)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run _)).trans ?_
     refine (specM_bind_run _ _ (addInt64_run _ _ _)).trans ?_
     refine (writeRSI64_run _ _).trans ?_
     simp only [lodsDownSegSpec, Operand.read_reg_dataAccess, ofInt_neg_div8,
@@ -218,10 +218,11 @@ theorem load_string_operation_a32 [Bindings] (t : RamState) (h : DataReady t)
   unfold X86.Instructions.Operations.LOAD_STRING
   simp only [hges]
   rcases hn with rfl | rfl | rfl | rfl <;>
-  · simp (config := { decide := true }) only [assert_of_true, pure_bind]
+  · simp (config := { decide := true }) only [assert_of_true, pure_bind,
+      bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
     rw [specM_bind_run _ _ (get_run t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (rsiSlice32_run t)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend32_run _ _)).trans ?_
     rw [ha]
     refine (specM_bind_run _ _ hread).trans ?_
@@ -230,7 +231,7 @@ theorem load_string_operation_a32 [Bindings] (t : RamState) (h : DataReady t)
     refine (specM_bind_run _ _ (directionFlag_run _ ?_)).trans ?_
     · exact hdf
     simp only [beq_self_eq_true, ↓reduceIte]
-    refine (specM_bind_run _ _ (rsiSlice32_run _)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run _)).trans ?_
     refine (specM_bind_run _ _ (addInt32_run _ _ _)).trans ?_
     refine (writeRSI32_run _ _).trans ?_
     simp only [lodsSpec, Operand.read_reg_dataAccess, ofInt32_div8,

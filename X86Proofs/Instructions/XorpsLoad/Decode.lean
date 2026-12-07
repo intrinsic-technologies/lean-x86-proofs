@@ -54,7 +54,7 @@ theorem decodeLegacy1_run_of_57_memory [Bindings] (s : RamState) (h : ReadyToSte
       BitVec.add s.RIP (BitVec.ofNat 64 (k + 1)) from add_ofNat_add s.RIP k 1]
     exact this
   have hmode (j : Nat) : In64BitMode (afterFetches (beforeFetch s) j) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hst : SameControls s (afterFetches (beforeFetch s) (k + 3)) :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   rw [decodeLegacy1_run_of_opcode57 _ _ _ _ hrex2 (hmode _) f1,

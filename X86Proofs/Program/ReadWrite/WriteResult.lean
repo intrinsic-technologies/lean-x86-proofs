@@ -68,9 +68,23 @@ theorem writeResult_byteReg {σ : Type} [PhysicalMemory σ] (s : X86.State σ) (
   simp only [writeResult, Operand.write_byteReg_eq_reg64]
   rfl
 
+section Model
+
+variable {σ : Type} [PhysicalMemory σ]
+
+/-- A step whose form ends in `writeResult` to a register keeps the fixed part of the state. -/
+theorem fixedPart_afterStep_writeResult (s : X86.State σ) (length : Nat) {n : Nat} (r : BitVec 5)
+    (v : X86.State σ → BitVec n) (nextIP : BitVec 64) :
+    fixedPart (afterStep s length fun t => writeResult t (.reg r) (v t) nextIP) = fixedPart s := by
+  simp only [fixedPart, afterStep, finishStep, writeResult, Operand.write, afterFetches,
+    beforeFetch, resetStepFields]
+
+variable [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+  [Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+
 /-- After a form that ends in `writeResult … nextIP`, RIP is `nextIP`. -/
-theorem afterStep_writeResult_rip [Bindings] {s : RamState} (h : ReadyToStep s) (length : Nat)
-    {n : Nat} (dst : Operand n) (v : RamState → BitVec n) (nextIP : BitVec 64) :
+theorem afterStep_writeResult_rip {s : X86.State σ} (h : ReadyToStep s) (length : Nat)
+    {n : Nat} (dst : Operand n) (v : X86.State σ → BitVec n) (nextIP : BitVec 64) :
     (afterStep s length fun t => writeResult t dst (v t) nextIP).RIP = nextIP := by
   cases dst <;>
   simp [afterStep, finishStep, writeResult, Operand.write, afterFetches, beforeFetch,
@@ -81,29 +95,28 @@ Preservation. If `s` is ready to step and the instruction's form ends in `writeR
 register, the state after the step is ready to step again: only a general-purpose register, the
 oracle, `Next_IP`, RIP and per-step bookkeeping change.
 -/
-theorem ReadyToStep.afterStep_writeResult [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) {n : Nat} (r : BitVec 5) (v : RamState → BitVec n) (nextIP : BitVec 64) :
-    ReadyToStep (afterStep s length fun t => writeResult t (.reg r) (v t) nextIP) := by
-  have hst : SameControls s (afterStep s length fun t => writeResult t (.reg r) (v t) nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass, hc.debug,
-      hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+theorem ReadyToStep.afterStep_writeResult {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) {n : Nat} (r : BitVec 5) (v : X86.State σ → BitVec n) (nextIP : BitVec 64) :
+    ReadyToStep (afterStep s length fun t => writeResult t (.reg r) (v t) nextIP) :=
+  h.of_fixedPart (fixedPart_afterStep_writeResult s length r v nextIP) rfl
+
+/-- Preservation for a form that ends in `writeResult` to a no-REX byte register. -/
+theorem ReadyToStep.afterStep_writeResult_byteReg {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) (r : BitVec 3) (v : X86.State σ → BitVec 8) (nextIP : BitVec 64) :
+    ReadyToStep (afterStep s length fun t => writeResult t (Operand.byteReg r) (v t) nextIP) := by
+  simp only [writeResult_byteReg]
+  exact ReadyToStep.afterStep_writeResult h length _ _ nextIP
+
+end Model
 
 /-- A step whose form ends in `writeResult` to register `r` changes only `r` and RIP (besides the
 per-step bookkeeping). -/
-theorem AgreesExcept.afterStep_writeResult (s : RamState) (length : Nat) {n : Nat} (r : BitVec 5)
-    (v : RamState → BitVec n) (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_writeResult {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
+    (s : X86.State σ) (length : Nat) {n : Nat} (r : BitVec 5)
+    (v : X86.State σ → BitVec n) (nextIP : BitVec 64) :
     AgreesExcept [.reg r, .rip] s
       (afterStep s length fun t => writeResult t (.reg r) (v t) nextIP) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | reg r' =>
       have hne : r ≠ r' := fun h => hc (h ▸ List.mem_cons_self)
@@ -122,19 +135,12 @@ theorem AgreesExcept.afterStep_writeResult (s : RamState) (length : Nat) {n : Na
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => rfl
   · simp only [fixedPart, afterStep, finishStep, writeResult, Operand.write, afterFetches,
       beforeFetch, resetStepFields]
-
-/-! ### No-REX byte registers (AL–BL, AH–BH) -/
-
-/-- Preservation for a form that ends in `writeResult` to a no-REX byte register. -/
-theorem ReadyToStep.afterStep_writeResult_byteReg [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) (r : BitVec 3) (v : RamState → BitVec 8) (nextIP : BitVec 64) :
-    ReadyToStep (afterStep s length fun t => writeResult t (Operand.byteReg r) (v t) nextIP) := by
-  simp only [writeResult_byteReg]
-  exact ReadyToStep.afterStep_writeResult h length _ _ nextIP
 
 /-- `writeResult` (to any operand) leaves the code segment alone. -/
 theorem writeResult_CS {σ : Type} [PhysicalMemory σ] {n : Nat} (s : X86.State σ) (dst : Operand n)

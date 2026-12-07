@@ -40,7 +40,7 @@ theorem ReadyToStep.afterStep_popfq [Bindings] {s : RamState} (h : ReadyToStep s
     (length : Nat) (ip : BitVec 64)
     (hk : PopfKeeps ((Operand.mem (stackPtr s) : Operand 64).read s) s.RFLAGS) :
     ReadyToStep (afterStep s length fun t => popfqState { t with Next_IP := ip }) :=
-  h.of_agreesExcept (AgreesExcept.afterStep_popfq s length ip hk) h.memory.tables
+  h.of_agreesExcept (AgreesExcept.afterStep_popfq s length ip hk) h.ram.memory.tables
 
 theorem popfq_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hlen : pre.length ≤ 13)
@@ -57,13 +57,13 @@ theorem popfq_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UIn
   have hlow' : s.RIP.toNat + (pre ++ [0x9D]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hd : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      rfl rfl rfl rfl rfl h.memory.tables
+      rfl rfl rfl rfl rfl h.ram.memory.tables
   have hdecode := decodeLegacy0_run_of_9D_popfq s h _ hrex2 hosz _ pre.length
     (by omega) (by simp) hcode hlow'
-  rw [popfq_form _ _ _ hlock hd h.cpu.ss (hr.of_external_eq rfl) hiopl] at hdecode
+  rw [popfq_form _ _ _ hlock hd h.ram.cpu.ss (hr.of_external_eq rfl) hiopl] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_scan_legacy0 s _ h pre 0x9D [] hpre
@@ -103,7 +103,7 @@ theorem ReadyToStep.afterStep_popf [Bindings] {s : RamState} (h : ReadyToStep s)
     (length : Nat) (ip : BitVec 64)
     (hk : Popf16Keeps ((Operand.mem (stackPtr s) : Operand 16).read s) s.RFLAGS) :
     ReadyToStep (afterStep s length fun t => popfState { t with Next_IP := ip }) :=
-  h.of_agreesExcept (AgreesExcept.afterStep_popf s length ip hk) h.memory.tables
+  h.of_agreesExcept (AgreesExcept.afterStep_popf s length ip hk) h.ram.memory.tables
 
 theorem popf_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hlen : pre.length ≤ 13)
@@ -121,13 +121,13 @@ theorem popf_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt
   have hlow' : s.RIP.toNat + (pre ++ [0x9D]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hd : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      rfl rfl rfl rfl rfl h.memory.tables
+      rfl rfl rfl rfl rfl h.ram.memory.tables
   have hdecode := decodeLegacy0_run_of_9D_popf s h _ hrex2 hosz hw _ pre.length
     (by omega) (by simp) hcode hlow'
-  rw [popf_form _ _ _ hlock hd h.cpu.ss (hr.of_external_eq rfl) hiopl] at hdecode
+  rw [popf_form _ _ _ hlock hd h.ram.cpu.ss (hr.of_external_eq rfl) hiopl] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_scan_legacy0 s _ h pre 0x9D [] hpre

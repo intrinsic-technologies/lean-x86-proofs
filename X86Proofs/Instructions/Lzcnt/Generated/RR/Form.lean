@@ -7,7 +7,7 @@ namespace X86Proofs
 
 open X86 X86.Helpers X86.Machine X86.UserProcess
 
-theorem lzcnt_r_r_form [Bindings] (s : RamState) (ip : BitVec 64)
+theorem lzcnt_r_r_form {σ : Type} [PhysicalMemory σ] [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (reg rm : BitVec 3) (hmode : In64BitMode s)
     (n : Nat) (hn : n = 64 ∨ n = 32) (hsize : ctx.operand_size = n)
     (hlock : ctx.lock_prefix_present = false)
@@ -41,7 +41,7 @@ theorem lzcnt_r_r_form [Bindings] (s : RamState) (ip : BitVec 64)
       X86.Instructions.Operations.LZCNT => lzcnt_operation _ 32 (by decide) _,
       Write_GPR => writeGPR32_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
 
-theorem lzcnt_r16_r16_form [Bindings] (s : RamState) (ip : BitVec 64)
+theorem lzcnt_r16_r16_form {σ : Type} [PhysicalMemory σ] [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (reg rm : BitVec 3) (hmode : In64BitMode s)
     (hsize : ctx.operand_size = 16)
     (hlock : ctx.lock_prefix_present = false)

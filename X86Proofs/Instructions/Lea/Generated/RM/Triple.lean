@@ -5,9 +5,13 @@ import X86Proofs.Program.Compose
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
 
-def leaR32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s : RamState) :
+variable {τ : Type} [PhysicalMemory τ] {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+def leaR32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
     Effect :=
   let a := am.addr s (p + BitVec.ofNat 64 len)
   { rip := p + BitVec.ofNat 64 len
@@ -15,10 +19,10 @@ def leaR32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s
       (leaSpec 32 a).setWidth 64⟩] }
 
 @[simp] theorem leaR32Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5)
-    (am : AddrMode) (s : RamState) :
+    (am : AddrMode) (s : X86.State τ) :
     (leaR32Effect p len dst am s).components = [.reg dst, .rip] := rfl
 
-def leaR16Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s : RamState) :
+def leaR16Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
     Effect :=
   let a := am.addr s (p + BitVec.ofNat 64 len)
   { rip := p + BitVec.ofNat 64 len
@@ -26,20 +30,20 @@ def leaR16Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s
       mergeGPR 16 (leaSpec 16 a) ((Operand.reg dst : Operand 64).read s)⟩] }
 
 @[simp] theorem leaR16Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5)
-    (am : AddrMode) (s : RamState) :
+    (am : AddrMode) (s : X86.State τ) :
     (leaR16Effect p len dst am s).components = [.reg dst, .rip] := rfl
 
-theorem lea_r32_effect_step [Bindings] (p : BitVec 64)
+theorem lea_r32_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64)
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (0x8D :: am.modrm reg :: am.tail))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (0x8D :: am.modrm reg :: am.tail))
       (leaR32Effect p (2 + am.tail.length) (gprNumber 0 0 reg)
         am) := by
   rintro s h hcode hp
   subst hp
-  have hlow : s.RIP.toNat + (2 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (2 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hstep := lea_r32_m_step s h [] (by simp)
@@ -64,6 +68,28 @@ theorem lea_r32_effect_step [Bindings] (p : BitVec 64)
   simp only [Operand.read_writeResult_self32]
   rfl
 
+theorem lea_r32_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64)
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (0x8D :: am.modrm reg :: am.tail))
+      (leaR32Effect p (2 + am.tail.length) (gprNumber 0 0 reg)
+        am) := by
+  refine StepExact.of_keeps (fun s h hcode hp => ?_) (fun _ _ => by simp [Component.isMem])
+  subst hp
+  have hlow : s.RIP.toNat + (2 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := lea_r32_m_step s h [] (by simp)
+    (by simp) (by exact rfl)
+    (by rfl) (by rfl)
+    (by rfl) reg am hv
+    (by exact AddrContext.legacy _ am hx hb)
+    hcode.bytesAt hlow
+  dsimp only at hstep
+  exact ⟨_, hstep, rfl⟩
+
 theorem lea_r32_triple_of_bytes [Bindings] (p : BitVec 64)
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
@@ -74,18 +100,18 @@ theorem lea_r32_triple_of_bytes [Bindings] (p : BitVec 64)
     (leaR32Effect_components _ _ _ am s) _)
     (lea_r32_effect_step p reg am hv hx hb)
 
-theorem lea_r32_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem lea_r32_rex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (rex :: 0x8D :: am.modrm reg :: am.tail))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (rex :: 0x8D :: am.modrm reg :: am.tail))
       (leaR32Effect p (3 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg)
         am) := by
   have hr := hrex.rexPrefix
   rintro s h hcode hp
   subst hp
-  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hstep := lea_r32_m_step s h [rex] (by simpa using hr.scanPrefix)
@@ -110,6 +136,29 @@ theorem lea_r32_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
   simp only [Operand.read_writeResult_self32]
   rfl
 
+theorem lea_r32_rex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (rex :: 0x8D :: am.modrm reg :: am.tail))
+      (leaR32Effect p (3 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg)
+        am) := by
+  have hr := hrex.rexPrefix
+  refine StepExact.of_keeps (fun s h hcode hp => ?_) (fun _ _ => by simp [Component.isMem])
+  subst hp
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := lea_r32_m_step s h [rex] (by simpa using hr.scanPrefix)
+    (by simp) (by rw [scanContext_rex _ _ hr]; exact hrex.operand_size s.DS)
+    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
+    (by rw [scanContext_rex _ _ hr]; rfl) reg am hv
+    (by rw [scanContext_rex _ _ hr]; exact AddrContext.rex _ _ am hx hb)
+    hcode.bytesAt hlow
+  simp only [scanContext_rex _ _ hr] at hstep
+  exact ⟨_, hstep, rfl⟩
+
 theorem lea_r32_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
@@ -120,17 +169,17 @@ theorem lea_r32_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (leaR32Effect_components _ _ _ am s) _)
     (lea_r32_rex_effect_step p rex hrex reg am hv hx hb)
 
-theorem lea_r16_effect_step [Bindings] (p : BitVec 64)
+theorem lea_r16_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64)
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (0x66 :: 0x8D :: am.modrm reg :: am.tail))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (0x66 :: 0x8D :: am.modrm reg :: am.tail))
       (leaR16Effect p (3 + am.tail.length) (gprNumber 0 0 reg)
         am) := by
   rintro s h hcode hp
   subst hp
-  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hstep := lea_r16_m_step s h [0x66] (by simpa using scanPrefix_66)
@@ -156,6 +205,28 @@ theorem lea_r16_effect_step [Bindings] (p : BitVec 64)
     Operand.read_beforeFetch]
   rfl
 
+theorem lea_r16_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64)
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (0x66 :: 0x8D :: am.modrm reg :: am.tail))
+      (leaR16Effect p (3 + am.tail.length) (gprNumber 0 0 reg)
+        am) := by
+  refine StepExact.of_keeps (fun s h hcode hp => ?_) (fun _ _ => by simp [Component.isMem])
+  subst hp
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := lea_r16_m_step s h [0x66] (by simpa using scanPrefix_66)
+    (by simp) (by exact rfl)
+    (by rfl) (by rfl)
+    (by rfl) reg am hv
+    (by exact AddrContext.osz _ am hx hb)
+    hcode.bytesAt hlow
+  dsimp only at hstep
+  exact ⟨_, hstep, rfl⟩
+
 theorem lea_r16_triple_of_bytes [Bindings] (p : BitVec 64)
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
@@ -166,18 +237,18 @@ theorem lea_r16_triple_of_bytes [Bindings] (p : BitVec 64)
     (leaR16Effect_components _ _ _ am s) _)
     (lea_r16_effect_step p reg am hv hx hb)
 
-theorem lea_r16_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem lea_r16_rex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (0x66 :: rex :: 0x8D :: am.modrm reg :: am.tail))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (0x66 :: rex :: 0x8D :: am.modrm reg :: am.tail))
       (leaR16Effect p (4 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg)
         am) := by
   have hr := hrex.rexPrefix
   rintro s h hcode hp
   subst hp
-  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hstep := lea_r16_m_step s h [0x66, rex] (by simp [scanPrefix_66, hr.scanPrefix])
@@ -202,6 +273,29 @@ theorem lea_r16_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
   simp only [Operand.read_writeResult_self_merge, Operand.read_afterFetches,
     Operand.read_beforeFetch]
   rfl
+
+theorem lea_r16_rex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (0x66 :: rex :: 0x8D :: am.modrm reg :: am.tail))
+      (leaR16Effect p (4 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg)
+        am) := by
+  have hr := hrex.rexPrefix
+  refine StepExact.of_keeps (fun s h hcode hp => ?_) (fun _ _ => by simp [Component.isMem])
+  subst hp
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := lea_r16_m_step s h [0x66, rex] (by simp [scanPrefix_66, hr.scanPrefix])
+    (by simp) (by rw [scanContext_66_rex _ _ hr]; exact hrex.operand_size_osz s.DS)
+    (by rw [scanContext_66_rex _ _ hr]; rfl) (by rw [scanContext_66_rex _ _ hr]; rfl)
+    (by rw [scanContext_66_rex _ _ hr]; rfl) reg am hv
+    (by rw [scanContext_66_rex _ _ hr]; exact AddrContext.oszRex _ _ am hx hb)
+    hcode.bytesAt hlow
+  simp only [scanContext_66_rex _ _ hr] at hstep
+  exact ⟨_, hstep, rfl⟩
 
 theorem lea_r16_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
@@ -253,15 +347,15 @@ attribute [x86_compose] leaR32Effect leaR16Effect
 
 @[x86_local] theorem leaR32Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {am : AddrMode} :
-    Effect.Local (leaR32Effect p len dst am) := by
+    Effect.Local (σ := τ) (leaR32Effect p len dst am) := by
   effect_local [leaR32Effect, leaSpec]
 
 @[x86_local] theorem leaR16Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {am : AddrMode} :
-    Effect.Local (leaR16Effect p len dst am) := by
+    Effect.Local (σ := τ) (leaR16Effect p len dst am) := by
   effect_local [leaR16Effect, leaSpec]
 
-def leaR64A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s : RamState) :
+def leaR64A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
     Effect :=
   let a := am.addr32 s (p + BitVec.ofNat 64 len)
   { rip := p + BitVec.ofNat 64 len
@@ -269,10 +363,10 @@ def leaR64A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
       a⟩] }
 
 @[simp] theorem leaR64A32Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5)
-    (am : AddrMode) (s : RamState) :
+    (am : AddrMode) (s : X86.State τ) :
     (leaR64A32Effect p len dst am s).components = [.reg dst, .rip] := rfl
 
-def leaR32A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s : RamState) :
+def leaR32A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
     Effect :=
   let a := am.addr32 s (p + BitVec.ofNat 64 len)
   { rip := p + BitVec.ofNat 64 len
@@ -280,10 +374,10 @@ def leaR32A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
       (leaSpec 32 a).setWidth 64⟩] }
 
 @[simp] theorem leaR32A32Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5)
-    (am : AddrMode) (s : RamState) :
+    (am : AddrMode) (s : X86.State τ) :
     (leaR32A32Effect p len dst am s).components = [.reg dst, .rip] := rfl
 
-def leaR16A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s : RamState) :
+def leaR16A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
     Effect :=
   let a := am.addr32 s (p + BitVec.ofNat 64 len)
   { rip := p + BitVec.ofNat 64 len
@@ -291,21 +385,21 @@ def leaR16A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
       mergeGPR 16 (leaSpec 16 a) ((Operand.reg dst : Operand 64).read s)⟩] }
 
 @[simp] theorem leaR16A32Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5)
-    (am : AddrMode) (s : RamState) :
+    (am : AddrMode) (s : X86.State τ) :
     (leaR16A32Effect p len dst am s).components = [.reg dst, .rip] := rfl
 
-theorem lea_r64_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem lea_r64_a32_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (0x67 :: rex :: 0x8D :: am.modrm reg :: am.tail))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (0x67 :: rex :: 0x8D :: am.modrm reg :: am.tail))
       (leaR64A32Effect p (4 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg)
         am) := by
   have hr := hrex.rexPrefix
   rintro s h hcode hp
   subst hp
-  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
@@ -333,6 +427,32 @@ theorem lea_r64_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
   simp only [Operand.read_writeResult_self]
   rfl
 
+theorem lea_r64_a32_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (0x67 :: rex :: 0x8D :: am.modrm reg :: am.tail))
+      (leaR64A32Effect p (4 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg)
+        am) := by
+  have hr := hrex.rexPrefix
+  refine StepExact.of_keeps (fun s h hcode hp => ?_) (fun _ _ => by simp [Component.isMem])
+  subst hp
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
+      withAsz (rexContext s.DS rex.toBitVec) := by
+    rw [scanContext_asz_cons, scanContext_rex _ _ hr]
+  have hstep := lea_r64_m_a32_step s h [0x67, rex] (scanPrefix_asz_cons (by simpa using hr.scanPrefix))
+    (by simp) (by rw [hsc]; exact hrex.operand_size s.DS)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) reg am hv
+    (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).withAsz)
+    hcode.bytesAt hlow
+  simp only [hsc] at hstep
+  exact ⟨_, hstep, rfl⟩
+
 theorem lea_r64_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
@@ -343,17 +463,17 @@ theorem lea_r64_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (leaR64A32Effect_components _ _ _ am s) _)
     (lea_r64_a32_effect_step p rex hrex reg am hv hx hb)
 
-theorem lea_r32_a32_effect_step [Bindings] (p : BitVec 64)
+theorem lea_r32_a32_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64)
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (0x67 :: 0x8D :: am.modrm reg :: am.tail))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (0x67 :: 0x8D :: am.modrm reg :: am.tail))
       (leaR32A32Effect p (3 + am.tail.length) (gprNumber 0 0 reg)
         am) := by
   rintro s h hcode hp
   subst hp
-  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67] =
@@ -381,6 +501,31 @@ theorem lea_r32_a32_effect_step [Bindings] (p : BitVec 64)
   simp only [Operand.read_writeResult_self32]
   rfl
 
+theorem lea_r32_a32_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64)
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (0x67 :: 0x8D :: am.modrm reg :: am.tail))
+      (leaR32A32Effect p (3 + am.tail.length) (gprNumber 0 0 reg)
+        am) := by
+  refine StepExact.of_keeps (fun s h hcode hp => ?_) (fun _ _ => by simp [Component.isMem])
+  subst hp
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67] =
+      withAsz (scanContext s.DS (PrefixSegments.ofState s) []) := by
+    rw [scanContext_asz_cons]
+  have hstep := lea_r32_m_a32_step s h [0x67] (scanPrefix_asz_cons (by simp))
+    (by simp) (by rw [hsc]; exact rfl)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) reg am hv
+    (by rw [hsc]; exact (AddrContext.legacy _ am hx hb).withAsz)
+    hcode.bytesAt hlow
+  simp only [hsc] at hstep
+  exact ⟨_, hstep, rfl⟩
+
 theorem lea_r32_a32_triple_of_bytes [Bindings] (p : BitVec 64)
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
@@ -391,18 +536,18 @@ theorem lea_r32_a32_triple_of_bytes [Bindings] (p : BitVec 64)
     (leaR32A32Effect_components _ _ _ am s) _)
     (lea_r32_a32_effect_step p reg am hv hx hb)
 
-theorem lea_r32_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem lea_r32_rex_a32_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (0x67 :: rex :: 0x8D :: am.modrm reg :: am.tail))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (0x67 :: rex :: 0x8D :: am.modrm reg :: am.tail))
       (leaR32A32Effect p (4 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg)
         am) := by
   have hr := hrex.rexPrefix
   rintro s h hcode hp
   subst hp
-  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
@@ -430,6 +575,32 @@ theorem lea_r32_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
   simp only [Operand.read_writeResult_self32]
   rfl
 
+theorem lea_r32_rex_a32_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (0x67 :: rex :: 0x8D :: am.modrm reg :: am.tail))
+      (leaR32A32Effect p (4 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg)
+        am) := by
+  have hr := hrex.rexPrefix
+  refine StepExact.of_keeps (fun s h hcode hp => ?_) (fun _ _ => by simp [Component.isMem])
+  subst hp
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
+      withAsz (rexContext s.DS rex.toBitVec) := by
+    rw [scanContext_asz_cons, scanContext_rex _ _ hr]
+  have hstep := lea_r32_m_a32_step s h [0x67, rex] (scanPrefix_asz_cons (by simpa using hr.scanPrefix))
+    (by simp) (by rw [hsc]; exact hrex.operand_size s.DS)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) reg am hv
+    (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).withAsz)
+    hcode.bytesAt hlow
+  simp only [hsc] at hstep
+  exact ⟨_, hstep, rfl⟩
+
 theorem lea_r32_rex_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
@@ -440,17 +611,17 @@ theorem lea_r32_rex_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (leaR32A32Effect_components _ _ _ am s) _)
     (lea_r32_rex_a32_effect_step p rex hrex reg am hv hx hb)
 
-theorem lea_r16_a32_effect_step [Bindings] (p : BitVec 64)
+theorem lea_r16_a32_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64)
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (0x67 :: 0x66 :: 0x8D :: am.modrm reg :: am.tail))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (0x67 :: 0x66 :: 0x8D :: am.modrm reg :: am.tail))
       (leaR16A32Effect p (4 + am.tail.length) (gprNumber 0 0 reg)
         am) := by
   rintro s h hcode hp
   subst hp
-  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, 0x66] =
@@ -479,6 +650,31 @@ theorem lea_r16_a32_effect_step [Bindings] (p : BitVec 64)
     Operand.read_beforeFetch]
   rfl
 
+theorem lea_r16_a32_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64)
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (0x67 :: 0x66 :: 0x8D :: am.modrm reg :: am.tail))
+      (leaR16A32Effect p (4 + am.tail.length) (gprNumber 0 0 reg)
+        am) := by
+  refine StepExact.of_keeps (fun s h hcode hp => ?_) (fun _ _ => by simp [Component.isMem])
+  subst hp
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, 0x66] =
+      withAsz (scanContext s.DS (PrefixSegments.ofState s) [0x66]) := by
+    rw [scanContext_asz_cons]
+  have hstep := lea_r16_m_a32_step s h [0x67, 0x66] (scanPrefix_asz_cons (by simpa using scanPrefix_66))
+    (by simp) (by rw [hsc]; exact rfl)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) reg am hv
+    (by rw [hsc]; exact (AddrContext.osz _ am hx hb).withAsz)
+    hcode.bytesAt hlow
+  simp only [hsc] at hstep
+  exact ⟨_, hstep, rfl⟩
+
 theorem lea_r16_a32_triple_of_bytes [Bindings] (p : BitVec 64)
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
@@ -489,18 +685,18 @@ theorem lea_r16_a32_triple_of_bytes [Bindings] (p : BitVec 64)
     (leaR16A32Effect_components _ _ _ am s) _)
     (lea_r16_a32_effect_step p reg am hv hx hb)
 
-theorem lea_r16_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem lea_r16_rex_a32_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (0x67 :: 0x66 :: rex :: 0x8D :: am.modrm reg :: am.tail))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (0x67 :: 0x66 :: rex :: 0x8D :: am.modrm reg :: am.tail))
       (leaR16A32Effect p (5 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg)
         am) := by
   have hr := hrex.rexPrefix
   rintro s h hcode hp
   subst hp
-  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, 0x66, rex] =
@@ -528,6 +724,32 @@ theorem lea_r16_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
   simp only [Operand.read_writeResult_self_merge, Operand.read_afterFetches,
     Operand.read_beforeFetch]
   rfl
+
+theorem lea_r16_rex_a32_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (0x67 :: 0x66 :: rex :: 0x8D :: am.modrm reg :: am.tail))
+      (leaR16A32Effect p (5 + am.tail.length) (gprNumber 0 (rexR rex.toBitVec) reg)
+        am) := by
+  have hr := hrex.rexPrefix
+  refine StepExact.of_keeps (fun s h hcode hp => ?_) (fun _ _ => by simp [Component.isMem])
+  subst hp
+  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, 0x66, rex] =
+      withAsz (oszRexContext s.DS rex.toBitVec) := by
+    rw [scanContext_asz_cons, scanContext_66_rex _ _ hr]
+  have hstep := lea_r16_m_a32_step s h [0x67, 0x66, rex] (scanPrefix_asz_cons (by simp [scanPrefix_66, hr.scanPrefix]))
+    (by simp) (by rw [hsc]; exact hrex.operand_size_osz s.DS)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) reg am hv
+    (by rw [hsc]; exact (AddrContext.oszRex _ _ am hx hb).withAsz)
+    hcode.bytesAt hlow
+  simp only [hsc] at hstep
+  exact ⟨_, hstep, rfl⟩
 
 theorem lea_r16_rex_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
@@ -590,17 +812,17 @@ attribute [x86_compose] leaR64A32Effect leaR32A32Effect leaR16A32Effect
 
 @[x86_local] theorem leaR64A32Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {am : AddrMode} :
-    Effect.Local (leaR64A32Effect p len dst am) := by
+    Effect.Local (σ := τ) (leaR64A32Effect p len dst am) := by
   effect_local [leaR64A32Effect]
 
 @[x86_local] theorem leaR32A32Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {am : AddrMode} :
-    Effect.Local (leaR32A32Effect p len dst am) := by
+    Effect.Local (σ := τ) (leaR32A32Effect p len dst am) := by
   effect_local [leaR32A32Effect, leaSpec]
 
 @[x86_local] theorem leaR16A32Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {am : AddrMode} :
-    Effect.Local (leaR16A32Effect p len dst am) := by
+    Effect.Local (σ := τ) (leaR16A32Effect p len dst am) := by
   effect_local [leaR16A32Effect, leaSpec]
 
 end X86Proofs

@@ -1,7 +1,5 @@
-import X86Proofs.Step.PrefixScan
-import X86Proofs.Step.FetchImm
+import X86Proofs.Step.DecodeAt
 import X86Proofs.Step.Address
-import X86Proofs.Step.Decode.Legacy0
 
 /-!
 # Instructions with a memory operand: decoding and the address after the prefixes
@@ -40,6 +38,10 @@ immediate bytes).
   changes; `memAlu_lockReady` the same for `LockReady` (a
   locked access).
 - `add_tail_imm`: the address after the ModRM tail and an immediate byte.
+
+For any machine with a memory model and a data model: `memAlu_ea_seg_data`, `memAlu_ea32_seg_data`
+(the segment is `effSegment ctx` of SS or DS), `memAlu_dataReady_data`, and
+`memAlu_segAccess_data` with `SegAccess.eff`: the access through that segment is at `segAddr`.
 -/
 
 namespace X86Proofs
@@ -157,248 +159,6 @@ theorem MoffsContext.withAsz {ctx : Instruction_Context} {ds : X86.Helpers.Segme
     (h : MoffsContext ctx ds) : SegMoffsContext32 (withAsz ctx) ds :=
   ⟨rfl, fun hs => absurd (h.seg.symm.trans hs) Bool.false_ne_true, h.mode64, fun _ => h.segment⟩
 
-/--
-The opcode at offset `j` of the instruction at RIP (`bytes`, below 4 GiB) and the ModRM byte
-after it, for an opcode whose `Decode_Legacy_0` dispatch is `hdisp` and whose decoder, given the
-ModRM fetch, is `hdec`: from the state after `j + 1` fetches, `Decode_Legacy_0` at RIP + `j`
-fetches both bytes and runs `form` from the state after `j + 3` fetches.
--/
-theorem decodeLegacy0_run_of_modrm_at [Bindings] (s : RamState) (h : ReadyToStep s) (bytes : List UInt8)
-    (j : Nat) (op modrm : UInt8) (hcode : BytesAt s s.RIP bytes)
-    (hlow : s.RIP.toNat + bytes.length ≤ 2^32) (hop : bytes[j]? = some op)
-    (hm : bytes[j + 1]? = some modrm) (hj : j + 1 < 15) (ctx : Instruction_Context)
-    (dec form : X86.Runtime.SpecM X86.Exception RamState Unit)
-    (hdisp : ∀ a u : RamState,
-      (Mem_Fetch (BitVec.add s.RIP (BitVec.ofNat 64 j)) 8).run a = (.ok op.toBitVec, u) →
-      In64BitMode u →
-      (Decode_Legacy_0 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run a = some (dec.run u))
-    (hdec : ∀ a u : RamState,
-      (Mem_Fetch (BitVec.add (BitVec.add s.RIP (BitVec.ofNat 64 j)) 1#64) 8).run a =
-        (.ok modrm.toBitVec, u) → In64BitMode u → DecoderFeatures u → dec.run a = form.run u) :
-    (Decode_Legacy_0 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run
-        (afterFetches (beforeFetch s) (j + 1)) =
-      some (form.run (afterFetches (beforeFetch s) (j + 3))) := by
-  have hf := h.fetchReady
-  have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP bytes := hcode
-  obtain ⟨hj0, hop'⟩ := List.getElem?_eq_some_iff.mp hop
-  obtain ⟨hj1, hm'⟩ := List.getElem?_eq_some_iff.mp hm
-  have f1 := memFetch_run_of_bytesAt (beforeFetch s) (j + 1) hf hc hlow j hj0 (by omega)
-  have f2 := memFetch_run_of_bytesAt (beforeFetch s) (j + 2) hf hc hlow (j + 1) hj1 (by omega)
-  rw [hop'] at f1
-  rw [hm', ← add_ofNat_add] at f2
-  have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
-  have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) (j + 3)) :=
-    DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      h.features
-  rw [hdisp _ _ f1 (hmode _), hdec _ _ f2 (hmode _) hfeatures]
-
-/--
-`decodeLegacy0_run_of_modrm_at` for the `0F` map: the second opcode byte at offset `j` of the
-instruction at RIP (`bytes`, below 4 GiB, `j` the number of bytes before it, `0F` included) and
-the ModRM byte after it, for an opcode whose `Decode_Legacy_1` dispatch is `hdisp` and whose
-decoder, given the ModRM fetch, is `hdec`: from the state after `j + 1` fetches,
-`Decode_Legacy_1` at RIP + `j` fetches both bytes and runs `form` from the state after `j + 3`
-fetches.
--/
-theorem decodeLegacy1_run_of_modrm_at [Bindings] (s : RamState) (h : ReadyToStep s) (bytes : List UInt8)
-    (j : Nat) (op modrm : UInt8) (hcode : BytesAt s s.RIP bytes)
-    (hlow : s.RIP.toNat + bytes.length ≤ 2^32) (hop : bytes[j]? = some op)
-    (hm : bytes[j + 1]? = some modrm) (hj : j + 1 < 15) (ctx : Instruction_Context)
-    (dec form : X86.Runtime.SpecM X86.Exception RamState Unit)
-    (hdisp : ∀ a u : RamState,
-      (Mem_Fetch (BitVec.add s.RIP (BitVec.ofNat 64 j)) 8).run a = (.ok op.toBitVec, u) →
-      In64BitMode u →
-      (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run a = some (dec.run u))
-    (hdec : ∀ a u : RamState,
-      (Mem_Fetch (BitVec.add (BitVec.add s.RIP (BitVec.ofNat 64 j)) 1#64) 8).run a =
-        (.ok modrm.toBitVec, u) → In64BitMode u → DecoderFeatures u → dec.run a = form.run u) :
-    (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run
-        (afterFetches (beforeFetch s) (j + 1)) =
-      some (form.run (afterFetches (beforeFetch s) (j + 3))) := by
-  have hf := h.fetchReady
-  have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP bytes := hcode
-  obtain ⟨hj0, hop'⟩ := List.getElem?_eq_some_iff.mp hop
-  obtain ⟨hj1, hm'⟩ := List.getElem?_eq_some_iff.mp hm
-  have f1 := memFetch_run_of_bytesAt (beforeFetch s) (j + 1) hf hc hlow j hj0 (by omega)
-  have f2 := memFetch_run_of_bytesAt (beforeFetch s) (j + 2) hf hc hlow (j + 1) hj1 (by omega)
-  rw [hop'] at f1
-  rw [hm', ← add_ofNat_add] at f2
-  have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
-  have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) (j + 3)) :=
-    DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      h.features
-  rw [hdisp _ _ f1 (hmode _), hdec _ _ f2 (hmode _) hfeatures]
-
-/--
-`Decode_Legacy_1` at the second opcode byte `op` (at offset `j` of `bytes`) of an instruction with
-no ModRM byte (`0F 77`, EMMS): the dispatch (`hdisp`) fetches `op` and runs the opcode decoder
-`dec` from the state after that fetch, which is the state after `j + 2` fetches.
--/
-theorem decodeLegacy1_run_at [Bindings] (s : RamState) (h : ReadyToStep s)
-    (bytes : List UInt8) (j : Nat) (op : UInt8) (hcode : BytesAt s s.RIP bytes)
-    (hlow : s.RIP.toNat + bytes.length ≤ 2^32) (hop : bytes[j]? = some op) (hj : j < 15)
-    (ctx : Instruction_Context) (dec : X86.Runtime.SpecM X86.Exception RamState Unit)
-    (hdisp : ∀ a u : RamState,
-      (Mem_Fetch (BitVec.add s.RIP (BitVec.ofNat 64 j)) 8).run a = (.ok op.toBitVec, u) →
-      In64BitMode u →
-      (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run a = some (dec.run u)) :
-    (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run
-        (afterFetches (beforeFetch s) (j + 1)) =
-      some (dec.run (afterFetches (beforeFetch s) (j + 2))) := by
-  have hf := h.fetchReady
-  have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP bytes := hcode
-  obtain ⟨hj0, hop'⟩ := List.getElem?_eq_some_iff.mp hop
-  have f1 := memFetch_run_of_bytesAt (beforeFetch s) (j + 1) hf hc hlow j hj0 (by omega)
-  rw [hop'] at f1
-  exact hdisp _ _ f1 (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
-
-/--
-`decodeLegacy1_run_of_modrm_at` for an opcode decoder that needs more of the state than
-`DecoderFeatures` (an SSE decoder reads the SSE or SSE2 CPUID feature): `hdec` is also given
-`SameControls s u`, from which any CPUID feature reported at `s` is reported at `u`
-(`reportsCPUFeature_of_sameControls`).
--/
-theorem decodeLegacy1_run_of_modrm_at_controls [Bindings] (s : RamState) (h : ReadyToStep s)
-    (bytes : List UInt8) (j : Nat) (op modrm : UInt8) (hcode : BytesAt s s.RIP bytes)
-    (hlow : s.RIP.toNat + bytes.length ≤ 2^32) (hop : bytes[j]? = some op)
-    (hm : bytes[j + 1]? = some modrm) (hj : j + 1 < 15) (ctx : Instruction_Context)
-    (dec form : X86.Runtime.SpecM X86.Exception RamState Unit)
-    (hdisp : ∀ a u : RamState,
-      (Mem_Fetch (BitVec.add s.RIP (BitVec.ofNat 64 j)) 8).run a = (.ok op.toBitVec, u) →
-      In64BitMode u →
-      (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run a = some (dec.run u))
-    (hdec : ∀ a u : RamState,
-      (Mem_Fetch (BitVec.add (BitVec.add s.RIP (BitVec.ofNat 64 j)) 1#64) 8).run a =
-        (.ok modrm.toBitVec, u) → In64BitMode u → DecoderFeatures u → SameControls s u →
-        dec.run a = form.run u) :
-    (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run
-        (afterFetches (beforeFetch s) (j + 1)) =
-      some (form.run (afterFetches (beforeFetch s) (j + 3))) := by
-  have hf := h.fetchReady
-  have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP bytes := hcode
-  obtain ⟨hj0, hop'⟩ := List.getElem?_eq_some_iff.mp hop
-  obtain ⟨hj1, hm'⟩ := List.getElem?_eq_some_iff.mp hm
-  have f1 := memFetch_run_of_bytesAt (beforeFetch s) (j + 1) hf hc hlow j hj0 (by omega)
-  have f2 := memFetch_run_of_bytesAt (beforeFetch s) (j + 2) hf hc hlow (j + 1) hj1 (by omega)
-  rw [hop'] at f1
-  rw [hm', ← add_ofNat_add] at f2
-  have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
-  have hst : SameControls s (afterFetches (beforeFetch s) (j + 3)) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  rw [hdisp _ _ f1 (hmode _), hdec _ _ f2 (hmode _) (h.features.of_sameControls hst) hst]
-
-/--
-`decodeLegacy1_run_of_modrm_at_controls` for an opcode decoder that may diverge (`PartialSpecM`,
-e.g. `0F 70`): its dispatch arm and the form it calls are `PartialSpecM` programs (a total form
-appears as `liftTotal`).
--/
-theorem decodeLegacy1_run_of_modrm_at_controls_partial [Bindings] (s : RamState)
-    (h : ReadyToStep s) (bytes : List UInt8) (j : Nat) (op modrm : UInt8)
-    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32)
-    (hop : bytes[j]? = some op) (hm : bytes[j + 1]? = some modrm) (hj : j + 1 < 15)
-    (ctx : Instruction_Context) (dec form : X86.Runtime.PartialSpecM X86.Exception RamState Unit)
-    (hdisp : ∀ a u : RamState,
-      (Mem_Fetch (BitVec.add s.RIP (BitVec.ofNat 64 j)) 8).run a = (.ok op.toBitVec, u) →
-      In64BitMode u →
-      (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run a = dec.run u)
-    (hdec : ∀ a u : RamState,
-      (Mem_Fetch (BitVec.add (BitVec.add s.RIP (BitVec.ofNat 64 j)) 1#64) 8).run a =
-        (.ok modrm.toBitVec, u) → In64BitMode u → DecoderFeatures u → SameControls s u →
-        dec.run a = form.run u) :
-    (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run
-        (afterFetches (beforeFetch s) (j + 1)) =
-      form.run (afterFetches (beforeFetch s) (j + 3)) := by
-  have hf := h.fetchReady
-  have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP bytes := hcode
-  obtain ⟨hj0, hop'⟩ := List.getElem?_eq_some_iff.mp hop
-  obtain ⟨hj1, hm'⟩ := List.getElem?_eq_some_iff.mp hm
-  have f1 := memFetch_run_of_bytesAt (beforeFetch s) (j + 1) hf hc hlow j hj0 (by omega)
-  have f2 := memFetch_run_of_bytesAt (beforeFetch s) (j + 2) hf hc hlow (j + 1) hj1 (by omega)
-  rw [hop'] at f1
-  rw [hm', ← add_ofNat_add] at f2
-  have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
-  have hst : SameControls s (afterFetches (beforeFetch s) (j + 3)) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  rw [hdisp _ _ f1 (hmode _), hdec _ _ f2 (hmode _) (h.features.of_sameControls hst) hst]
-
-/--
-`decodeLegacy0_run_of_modrm_at` for an opcode decoder that may diverge (`PartialSpecM`, the x87
-opcodes `D8`–`DF`), whose dispatch arm is the decoder itself (`hdisp`, given the opcode byte).
--/
-theorem decodeLegacy0_run_of_modrm_at_partial [Bindings] (s : RamState) (h : ReadyToStep s)
-    (bytes : List UInt8) (j : Nat) (op modrm : UInt8) (hcode : BytesAt s s.RIP bytes)
-    (hlow : s.RIP.toNat + bytes.length ≤ 2^32) (hop : bytes[j]? = some op)
-    (hm : bytes[j + 1]? = some modrm) (hj : j + 1 < 15) (ctx : Instruction_Context)
-    (dec form : X86.Runtime.PartialSpecM X86.Exception RamState Unit)
-    (hdisp : ∀ a u : RamState,
-      (Mem_Fetch (BitVec.add s.RIP (BitVec.ofNat 64 j)) 8).run a = (.ok op.toBitVec, u) →
-      In64BitMode u →
-      (Decode_Legacy_0 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run a = dec.run u)
-    (hdec : ∀ a u : RamState,
-      (Mem_Fetch (BitVec.add (BitVec.add s.RIP (BitVec.ofNat 64 j)) 1#64) 8).run a =
-        (.ok modrm.toBitVec, u) → In64BitMode u → DecoderFeatures u → dec.run a = form.run u) :
-    (Decode_Legacy_0 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run
-        (afterFetches (beforeFetch s) (j + 1)) =
-      form.run (afterFetches (beforeFetch s) (j + 3)) := by
-  have hf := h.fetchReady
-  have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP bytes := hcode
-  obtain ⟨hj0, hop'⟩ := List.getElem?_eq_some_iff.mp hop
-  obtain ⟨hj1, hm'⟩ := List.getElem?_eq_some_iff.mp hm
-  have f1 := memFetch_run_of_bytesAt (beforeFetch s) (j + 1) hf hc hlow j hj0 (by omega)
-  have f2 := memFetch_run_of_bytesAt (beforeFetch s) (j + 2) hf hc hlow (j + 1) hj1 (by omega)
-  rw [hop'] at f1
-  rw [hm', ← add_ofNat_add] at f2
-  have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
-  have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) (j + 3)) :=
-    DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      h.features
-  rw [hdisp _ _ f1 (hmode _), hdec _ _ f2 (hmode _) hfeatures]
-
-/-- The opcode of `pre ++ op :: m :: l` is at offset `pre.length`. -/
-theorem getElem?_pre_op (pre : List UInt8) (op m : UInt8) (l : List UInt8) :
-    (pre ++ op :: m :: l)[pre.length]? = some op := by simp
-
-/-- The ModRM byte of `pre ++ op :: m :: l` is at offset `pre.length + 1`. -/
-theorem getElem?_pre_modrm (pre : List UInt8) (op m : UInt8) (l : List UInt8) :
-    (pre ++ op :: m :: l)[pre.length + 1]? = some m := by simp
-
-/-- The second opcode byte of `pre ++ 0x0F :: op :: m :: l` is at offset `pre.length + 1`. -/
-theorem getElem?_pre_esc_op (pre : List UInt8) (op m : UInt8) (l : List UInt8) :
-    (pre ++ 0x0F :: op :: m :: l)[pre.length + 1]? = some op := by
-  rw [List.getElem?_append_right (by omega), show pre.length + 1 - pre.length = 0 + 1 by omega]
-  rfl
-
-/-- The ModRM byte of `pre ++ 0x0F :: op :: m :: l` is at offset `pre.length + 2`. -/
-theorem getElem?_pre_esc_modrm (pre : List UInt8) (op m : UInt8) (l : List UInt8) :
-    (pre ++ 0x0F :: op :: m :: l)[pre.length + 1 + 1]? = some m := by
-  rw [List.getElem?_append_right (by omega), show pre.length + 1 + 1 - pre.length = 0 + 1 + 1 by
-    omega]
-  rfl
-
-/-- The bytes after the ModRM byte of `pre ++ op :: m :: l` start at offset `pre.length + 2`. -/
-theorem getElem?_pre_tail (pre : List UInt8) (op m : UInt8) (l : List UInt8) (j : Nat) :
-    (pre ++ op :: m :: l)[pre.length + 2 + j]? = l[j]? := by
-  rw [List.getElem?_append_right (by omega), show pre.length + 2 + j - pre.length = j + 1 + 1 by
-    omega]
-  rfl
-
-/-- The immediate after the address bytes of `pre ++ op :: m :: (tail ++ immBytes n v)`: byte `j`
-of `v` is at offset `pre.length + 2 + tail.length + j`. -/
-theorem getElem?_pre_imm {n : Nat} (pre : List UInt8) (op m : UInt8) (tail : List UInt8)
-    (v : BitVec n) : ∀ j < n / 8,
-      (pre ++ op :: m :: (tail ++ immBytes n v))[pre.length + 2 + tail.length + j]? =
-        some (immByte v j) := by
-  intro j hj
-  have h := immBytes_getElem?_append (pre ++ op :: m :: tail) v j hj
-  rw [show (pre ++ op :: m :: tail).length = pre.length + 2 + tail.length by simp; omega,
-    List.append_assoc, List.cons_append, List.cons_append] at h
-  exact h
-
 /-- The address computation of `am` at offset `pre.length + 2` of the instruction
 `pre ++ op :: am.modrm reg :: (am.tail ++ rest)`, run where the decoder leaves it (after
 `pre.length + 3` fetches): it fetches `am.tail` and returns `am`'s offset, segment, the address
@@ -416,7 +176,7 @@ theorem memAlu_ea [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt
         afterFetches (beforeFetch s) (pre.length + 3 + am.tail.length)) := by
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP
       (pre ++ op :: am.modrm reg :: (am.tail ++ rest)) := hcode
-  refine effectiveAddress_run (beforeFetch s) (pre.length + 3) h.fetchReady h.cpu.ds h.cpu.ss am
+  refine effectiveAddress_run (beforeFetch s) (pre.length + 3) h.fetchReady h.ram.cpu.ds h.ram.cpu.ss am
     hv ctx hctx hc hlow (pre.length + 2) (fun j hj => ?_) (by simp; omega) h15
   rw [getElem?_pre_tail, List.getElem?_append_left hj]
 
@@ -435,7 +195,7 @@ theorem memAlu_ea_seg [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List 
         afterFetches (beforeFetch s) (pre.length + 3 + am.tail.length)) := by
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP
       (pre ++ op :: am.modrm reg :: (am.tail ++ rest)) := hcode
-  refine effectiveAddress_run_seg (beforeFetch s) (pre.length + 3) h.fetchReady h.cpu.ds h.cpu.ss
+  refine effectiveAddress_run_seg (beforeFetch s) (pre.length + 3) h.fetchReady h.ram.cpu.ds h.ram.cpu.ss
     am hv ctx hctx hc hlow (pre.length + 2) (fun j hj => ?_) (by simp; omega) h15
   rw [getElem?_pre_tail, List.getElem?_append_left hj]
 
@@ -454,7 +214,7 @@ theorem memAlu_ea32_seg [Bindings] (s : RamState) (h : ReadyToStep s) (pre : Lis
         afterFetches (beforeFetch s) (pre.length + 3 + am.tail.length)) := by
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP
       (pre ++ op :: am.modrm reg :: (am.tail ++ rest)) := hcode
-  refine effectiveAddress32_run_seg (beforeFetch s) (pre.length + 3) h.fetchReady h.cpu.ds h.cpu.ss
+  refine effectiveAddress32_run_seg (beforeFetch s) (pre.length + 3) h.fetchReady h.ram.cpu.ds h.ram.cpu.ss
     am hv ctx hctx hc hlow (pre.length + 2) (fun j hj => ?_) (by simp; omega) h15
   rw [getElem?_pre_tail, List.getElem?_append_left hj]
 
@@ -463,11 +223,11 @@ the data-access facts. -/
 theorem memAlu_dataReady [Bindings] {s : RamState} (h : ReadyToStep s) (k : Nat) :
     DataReady (afterFetches (beforeFetch s) k) :=
   h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    rfl rfl rfl rfl rfl h.memory.tables
+    rfl rfl rfl rfl rfl h.ram.memory.tables
 
 /-- What a locked access needs (`LockReady`) holds in every state a step passes through before
 memory changes. -/
-theorem memAlu_lockReady [Bindings] {s : RamState} {lin : BitVec 64} {len : Nat}
+theorem memAlu_lockReady {σ : Type} [Bindings] {s : X86.State σ} {lin : BitVec 64} {len : Nat}
     (h : LockReady s lin len) (k : Nat) : LockReady (afterFetches (beforeFetch s) k) lin len :=
   h.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -475,5 +235,104 @@ theorem memAlu_lockReady [Bindings] {s : RamState} {lin : BitVec 64} {len : Nat}
 theorem add_tail_imm (r : BitVec 64) (a : Nat) :
     BitVec.add (BitVec.add r (BitVec.ofNat 64 a)) 1#64 = BitVec.add r (BitVec.ofNat 64 (a + 1)) :=
   add_ofNat_add r a 1
+
+/-! ### For any machine
+
+The same facts for any machine with a memory model and a data model. Without a segment prefix the
+operand goes through the null data segment of SS or DS, which is flat on every machine
+(`SegAccess.nullData`); after an FS or GS prefix, through that segment. `effSegment` is both. -/
+
+section Generic
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+/-- A data access through the segment `Get_Effective_Segment` picks for default segment `seg`
+(`effSegment ctx seg`) is at `segAddr ctx off`, on any machine: through the null data segment of
+`seg` (flat) without a segment prefix, through the ready override segment (FS or GS) with one. -/
+theorem SegAccess.eff {ctx : Instruction_Context}
+    (h : ctx.seg_prefix_present = true → SegReady ctx.segment) (seg : Segment)
+    (hcode : seg.is_code.isSome) (hmode : seg.is_64bit_mode_data_segment.isSome) (off : BitVec 64) :
+    SegAccess (effSegment ctx seg) off (segAddr ctx off) := by
+  unfold effSegment segAddr
+  cases hs : ctx.seg_prefix_present
+  · exact SegAccess.nullData seg hcode hmode off
+  · exact (h hs).access off
+
+/-- `memAlu_ea_seg` for any machine: the segment returned is `effSegment ctx` of SS or DS (the
+override segment after a segment prefix, else the null data segment of SS or DS). -/
+theorem memAlu_ea_seg_data [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s)
+    (pre : List UInt8) (op : UInt8) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (rest : List UInt8) (ctx : Instruction_Context) (hctx : SegAddrContext ctx am)
+    (hcode : BytesAt s s.RIP (pre ++ op :: am.modrm reg :: (am.tail ++ rest)))
+    (hlow : s.RIP.toNat + (pre ++ op :: am.modrm reg :: (am.tail ++ rest)).length ≤
+      memoryLimit σ)
+    (h15 : pre.length + 2 + am.tail.length ≤ 15) :
+    (Effective_Address 64 ctx am.mod am.rm 1
+        (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2)))).run
+        (afterFetches (beforeFetch s) (pre.length + 3)) =
+      (.ok (am.offset (beforeFetch s), effSegment ctx (if am.isStack = true then s.SS else s.DS),
+        BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length)), am.isRip,
+        am.baseUsesRsp),
+        afterFetches (beforeFetch s) (pre.length + 3 + am.tail.length)) := by
+  have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP
+      (pre ++ op :: am.modrm reg :: (am.tail ++ rest)) := hcode
+  refine effectiveAddress_run_of_segment (beforeFetch s) (pre.length + 3) h.fetchReady am hv ctx
+    hctx (fun b => effSegment ctx (if b = true then s.SS else s.DS)) (fun _ => rfl) hc hlow
+    (pre.length + 2) (fun j hj => ?_) (by simp; omega) h15
+  rw [getElem?_pre_tail, List.getElem?_append_left hj]
+
+/-- `memAlu_ea_seg_data` at address size 32 (an address-size prefix): `Effective_Address` returns
+`am.offset32`. -/
+theorem memAlu_ea32_seg_data [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s)
+    (pre : List UInt8) (op : UInt8) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (rest : List UInt8) (ctx : Instruction_Context) (hctx : SegAddrContext ctx am)
+    (hcode : BytesAt s s.RIP (pre ++ op :: am.modrm reg :: (am.tail ++ rest)))
+    (hlow : s.RIP.toNat + (pre ++ op :: am.modrm reg :: (am.tail ++ rest)).length ≤
+      memoryLimit σ)
+    (h15 : pre.length + 2 + am.tail.length ≤ 15) :
+    (Effective_Address 32 ctx am.mod am.rm 1
+        (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2)))).run
+        (afterFetches (beforeFetch s) (pre.length + 3)) =
+      (.ok (am.offset32 (beforeFetch s),
+        effSegment ctx (if am.isStack = true then s.SS else s.DS),
+        BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length)), am.isRip,
+        am.baseUsesRsp),
+        afterFetches (beforeFetch s) (pre.length + 3 + am.tail.length)) := by
+  have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP
+      (pre ++ op :: am.modrm reg :: (am.tail ++ rest)) := hcode
+  refine effectiveAddress32_run_of_segment (beforeFetch s) (pre.length + 3) h.fetchReady am hv
+    ctx hctx (fun b => effSegment ctx (if b = true then s.SS else s.DS)) (fun _ => rfl) hc hlow
+    (pre.length + 2) (fun j hj => ?_) (by simp; omega) h15
+  rw [getElem?_pre_tail, List.getElem?_append_left hj]
+
+/-- `memAlu_dataReady` for any machine: every state a step passes through before memory changes
+(after any number of fetches) is ready for a data access. -/
+theorem memAlu_dataReady_data [Bindings] [MemoryModel σ] [DataModel σ] {s : X86.State σ}
+    (h : ReadyToStep s) (k : Nat) : DataModel.DataReady (afterFetches (beforeFetch s) k) :=
+  DataModel.dataReady_of_fixedPart (DataModel.modelReady_dataReady h.model)
+    (by simp only [fixedPart, afterFetches, beforeFetch, resetStepFields]) rfl
+
+/-- The access through the segment `memAlu_ea_seg_data` returns: at `segAddr ctx off`, on any
+machine (SS and DS can carry a data access in a state ready to step). -/
+theorem memAlu_segAccess_data [Bindings] [MemoryModel σ] [DataModel σ] {s : X86.State σ}
+    (h : ReadyToStep s) {ctx : Instruction_Context} {am : AddrMode}
+    (hctx : SegAddrContext ctx am) (off : BitVec 64) :
+    SegAccess (effSegment ctx (if am.isStack = true then s.SS else s.DS)) off (segAddr ctx off) :=
+  SegAccess.eff hctx.seg _ (DataModel.modelReady_segments h.model am.isStack).1
+    (DataModel.modelReady_segments h.model am.isStack).2 off
+
+/-- `SegAccess.eff` for the segment of an operand's default segment register (SS for a stack
+base, else DS) in a state ready to step. -/
+theorem SegAccess.eff_ready [Bindings] [MemoryModel σ] [DataModel σ] {s : X86.State σ}
+    (h : ReadyToStep s) {ctx : Instruction_Context}
+    (hctx : ctx.seg_prefix_present = true → SegReady ctx.segment) (isStack : Bool)
+    (off : BitVec 64) :
+    SegAccess (effSegment ctx (if isStack = true then s.SS else s.DS)) off (segAddr ctx off) :=
+  SegAccess.eff hctx _ (DataModel.modelReady_segments h.model isStack).1
+    (DataModel.modelReady_segments h.model isStack).2 off
+
+end Generic
 
 end X86Proofs

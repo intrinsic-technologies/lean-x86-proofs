@@ -22,6 +22,8 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
+
 /--
 Layer 2 for `LEA_GPRv_AGEN` (`8D /r`, `mod ≠ 3`) at operand size 64. In 64-bit mode, at
 address size `asz` (64, or 32 after a `67` prefix) and with no LOCK prefix: if the address
@@ -29,7 +31,7 @@ computation returns offset `off` and the address after the displacement `next` a
 `t`, and RIP-relative handling gives `addr`, the form succeeds and equals: set
 `Next_IP := next` and write `addr` to the `reg` register.
 -/
-theorem lea_r_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem lea_r_m_form [Bindings] {asz : Int} (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (hsize : ctx.operand_size = 64)
     (haddr : ctx.address_size = asz) (hlock : ctx.lock_prefix_present = false)
@@ -53,7 +55,7 @@ theorem lea_r_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
   refine (writeGPR64_run _ _ _ (hmode.of_cs_lma_eq (t := {t with Next_IP := next}) rfl rfl)).trans ?_
   have hx : ∀ x : BitVec 64, BitVec.extractLsb' (Int.toNat 0) (Int.toNat 64) x = x := fun x => by
     simp
-  simp only [hx]
+  simp only [bitSlice_get_bitVec, hx]
   rfl
 
 /--
@@ -61,7 +63,7 @@ Layer 2 for `LEA_GPRv_AGEN` at operand size 32 (`8D /r`, `mod ≠ 3`, no `66`, n
 `lea_r_m_form`, with the address's low 32 bits (`leaSpec 32`) written to the `reg` register,
 zero-extended.
 -/
-theorem lea_r32_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem lea_r32_m_form [Bindings] {asz : Int} (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3) (hsize : ctx.operand_size = 32)
     (haddr : ctx.address_size = asz) (hlock : ctx.lock_prefix_present = false)
     (off next addr : BitVec 64) (seg : Segment) (isRip : Bool) {baseUsesRsp : Bool}
@@ -89,7 +91,7 @@ Layer 2 for `LEA_GPRv_AGEN` at operand size 16 (`66 8D /r`, `mod ≠ 3`): as `le
 the address's low 16 bits (`leaSpec 16`) written to the low 16 bits of the `reg` register, its bits
 above kept.
 -/
-theorem lea_r16_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem lea_r16_m_form [Bindings] {asz : Int} (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3) (hsize : ctx.operand_size = 16)
     (haddr : ctx.address_size = asz) (hlock : ctx.lock_prefix_present = false)
     (off next addr : BitVec 64) (seg : Segment) (isRip : Bool) {baseUsesRsp : Bool}

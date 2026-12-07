@@ -46,11 +46,13 @@ theorem fstp_m80_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       (by omega)
   have hwrite (u : RamState) (hu : DataReady u) (hext : u.external = t.external)
       (v : BitVec 64) :=
-    logicalMemWrite_run_seg u hu seg addr lin hseg 64 (by decide) v (by omega)
+    logicalMemWrite_run_seg u hu seg addr lin hseg 64 (by decide) v
+      (by rw [memoryLimit_ram]; omega)
       (by rw [hext]; exact fun i hi => hmem i (by omega))
   have hwrite8 (u : RamState) (hu : DataReady u) (v₀ : BitVec 64)
       (hext : u.external = memStore t.external lin v₀) (v : BitVec 16) :=
-    logicalMemWrite_run_seg u hu seg (addr + 8) (lin + 8) hseg8 16 (by decide) v (by omega)
+    logicalMemWrite_run_seg u hu seg (addr + 8) (lin + 8) hseg8 16 (by decide) v
+      (by rw [memoryLimit_ram]; omega)
       (by
         rw [hext]
         intro i hi
@@ -98,7 +100,8 @@ theorem fstp_m80_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
   · refine hfdp' _ ?_
     simp only [Operand.write, dataAccess]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  simp only [Operand.write, dataAccess, add_zero3', Int.reduceToNat, memStore80,
+  simp only
+      [Operand.write, dataAccess, add_zero3', bitSlice_get_bitVec, Int.reduceToNat, memStore80,
     extractLsb'_hi_append_lo, x87Out]
   rfl
 

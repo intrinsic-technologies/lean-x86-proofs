@@ -10,9 +10,11 @@ import X86Proofs.Program.Compose
 writes `am.addr s (p + len)` (for a RIP-relative operand, relative to the instruction's end
 `p + len`) to the destination register.
 
-- `lea_r64_triple_of_bytes` (`REX.W 8D /r`, any REX.W byte whose X and B bits are `am`'s),
-  `lea_r64_triple` (`encodeLeaR64M dst am`: destination register number `dst`, REX.W with REX.R/X/B
-  from `dst` and `am`); effect `leaR64Effect`.
+- `lea_r64_effect_step` and `lea_r64_effect_exact` (`REX.W 8D /r`, any REX.W byte whose X and B
+  bits are `am`'s), on any memory model: the step's effect, and that it keeps memory itself.
+- `lea_r64_triple_of_bytes`, `lea_r64_triple` (`encodeLeaR64M dst am`: destination register
+  number `dst`, REX.W with REX.R/X/B from `dst` and `am`), on the bare machine; effect
+  `leaR64Effect`.
 
 Precondition: RIP = `p`, nothing about memory (LEA reads none). The effect writes only the
 destination register: memory, flags and other registers are unchanged.
@@ -20,31 +22,35 @@ destination register: memory, flags and other registers are unchanged.
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
+
+variable {τ : Type} [PhysicalMemory τ] {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
 
 /-- The length of `rex 8D modrm tail`. -/
 abbrev leaLen (am : AddrMode) : Nat := 3 + am.tail.length
 
 /-- The effect of `lea dst, [am]` at `p`: RIP = `p + len`, `dst` set to the operand's address in
 the start state. -/
-def leaR64Effect (p : BitVec 64) (dst : BitVec 5) (am : AddrMode) (s : RamState) : Effect :=
+def leaR64Effect (p : BitVec 64) (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) : Effect :=
   { rip := p + BitVec.ofNat 64 (leaLen am)
     writes := [⟨(Operand.reg dst : Operand 64), am.addr s (p + BitVec.ofNat 64 (leaLen am))⟩] }
 
 @[simp] theorem leaR64Effect_components (p : BitVec 64) (dst : BitVec 5) (am : AddrMode)
-    (s : RamState) : (leaR64Effect p dst am s).components = [.reg dst, .rip] := rfl
+    (s : X86.State τ) : (leaR64Effect p dst am s).components = [.reg dst, .rip] := rfl
 
 /-- The step behind `lea_r64_triple_of_bytes`: from a ready state with the instruction in memory and
 the precondition, one `step` reaches a ready state with the effect `leaR64Effect`. -/
-theorem lea_r64_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem lea_r64_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (rex :: 0x8D :: am.modrm reg :: am.tail))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (rex :: 0x8D :: am.modrm reg :: am.tail))
       (leaR64Effect p (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
   rintro s h hcode rfl
-  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   refine ⟨_, lea_r64_step s h rex hrex reg am hv hx hb hcode.bytesAt hlow,
@@ -55,6 +61,23 @@ theorem lea_r64_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
   rw [Operand.read_afterStep]
   simp only [Operand.read_writeResult_self]
   rfl
+
+/-- The step of `lea r64, [mem]` keeps memory, as its effect, which writes none, says: LEA reads
+and writes no memory. -/
+theorem lea_r64_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (rex :: 0x8D :: am.modrm reg :: am.tail))
+      (leaR64Effect p (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain rfl := hpre
+      have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
+        have := am.tail_length_le
+        have := hcode.below (by simp) (by simp; omega)
+        simp only [List.length_cons] at this
+        omega
+      exact ⟨_, lea_r64_step s h rex hrex reg am hv hx hb hcode.bytesAt hlow, rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 /--
 The triple for `lea r64, [mem]` (`REX.W 8D /r`, `mod ≠ 3`) at `p`, for any addressing shape `am`
@@ -131,7 +154,7 @@ example [Bindings] (p : BitVec 64) :
 attribute [x86_compose] leaR64Effect leaLen
 
 @[x86_local] theorem leaR64Effect_local {p : BitVec 64} {dst : BitVec 5} {am : AddrMode} :
-    Effect.Local (leaR64Effect p dst am) := by
+    Effect.Local (σ := τ) (leaR64Effect p dst am) := by
   effect_local [leaR64Effect]
 
 end X86Proofs

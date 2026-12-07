@@ -16,14 +16,13 @@ theorem decodeLegacy1_run_of_E6_f2_memory [Bindings] (s : RamState) (h : ReadyTo
     (hrep : ctx.rep_prefix = 242) :
     (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run
         (afterFetches (beforeFetch s) (j + 1)) =
-      (X86.Instructions.CVTPD2DQ_XMMdq_MEMpd
+      some ((X86.Instructions.CVTPD2DQ_XMMdq_MEMpd
         (BitVec.add s.RIP (BitVec.ofNat 64 (j + 2))) ctx (modrmMod modrm) (modrmReg modrm)
         (modrmRm modrm)).run
-          (afterFetches (beforeFetch s) (j + 3)) := by
+          (afterFetches (beforeFetch s) (j + 3))) := by
   rw [← add_ofNat_add]
-  exact decodeLegacy1_run_of_modrm_at_controls_partial s h bytes j 0xE6 modrm hcode hlow hop
-    hm hj ctx _ _
-    (fun a u hf hmode => decodeLegacy1_run_of_opcodeE6 a u _ ctx hrex2 hmode hf)
+  exact decodeLegacy1_run_of_modrm_at_controls s h bytes j 0xE6 modrm hcode hlow hop hm hj
+    ctx _ _ (fun a u hf hmode => decodeLegacy1_run_of_opcodeE6 a u _ ctx hrex2 hmode hf)
     (fun a u hf hmode hfe hst => decodeLegacy1OpcodeE6_run_of_f2_memory a u _ ctx
       hrep _ hmod hmode hfe
       (reportsCPUFeature_of_sameControls hst hfeat) hf)

@@ -7,27 +7,32 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
 
-def psllwXmmImm8Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 8)
-    (s : RamState) : Effect :=
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
+def psllwXmmImm8Effect {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 8)
+    (s : X86.State τ) : Effect :=
   let a := (Operand.xmm dst : Operand 128).read s
   { rip := p + BitVec.ofNat 64 len
     writes := [⟨(Operand.xmm dst : Operand 128), psllSpec 16 a imm.toNat⟩] }
 
-@[simp] theorem psllwXmmImm8Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5)
-    (imm : BitVec 8) (s : RamState) :
+@[simp] theorem psllwXmmImm8Effect_components {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (dst : BitVec 5)
+    (imm : BitVec 8) (s : X86.State τ) :
     (psllwXmmImm8Effect p len dst imm s).components = [.xmm dst, .rip] := rfl
 
-theorem psllw_xmm_imm8_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
+theorem psllw_xmm_imm8_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 6) (imm : BitVec 8) :
-    StepEffect
+    StepEffect (σ := σ)
       (Sse2Pre p)
       (codeRange p (0x66 :: 0x0F :: 0x71 :: modrm :: immBytes 8 imm))
       (psllwXmmImm8Effect p 5
         (gprNumber 0 0 (modrmRm modrm)) imm) := by
+
   rintro s h hcode ⟨⟨hp, hsse⟩, hfeat⟩
   subst hp
-  have hlow : s.RIP.toNat + 5 ≤ 2^32 := by
-    have := hcode.low (by simp) (by simp)
+  have hlow : s.RIP.toNat + 5 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
     simp only [List.length_cons, immBytes_length] at this
     omega
   have hstep := psllw_xmm_imm8_step s h hsse hfeat [0x66]
@@ -45,6 +50,28 @@ theorem psllw_xmm_imm8_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
   show Operand.read _ _ = _
   rw [Operand.read_afterStep_writeResult_xmm]
 
+
+theorem psllw_xmm_imm8_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 6) (imm : BitVec 8) :
+    StepExact (σ := σ) (Sse2Pre p) (codeRange p (0x66 :: 0x0F :: 0x71 :: modrm :: immBytes 8 imm)) (psllwXmmImm8Effect p 5
+        (gprNumber 0 0 (modrmRm modrm)) imm) := by
+  apply StepExact.of_keeps
+  ·
+    rintro s h hcode ⟨⟨hp, hsse⟩, hfeat⟩
+    subst hp
+    have hlow : s.RIP.toNat + 5 ≤ memoryLimit σ := by
+      have := hcode.below (by simp) (by simp)
+      simp only [List.length_cons, immBytes_length] at this
+      omega
+    have hstep := psllw_xmm_imm8_step s h hsse hfeat [0x66]
+      (by simpa using scanPrefix_66) (by simp)
+      rfl rfl rfl
+      rfl rfl rfl modrm hmod hreg imm hcode.bytesAt hlow
+    dsimp only at hstep
+    exact ⟨_, hstep, rfl⟩
+  · intro s _
+    simp [psllwXmmImm8Effect_components, Component.isMem]
+
 theorem psllw_xmm_imm8_triple_of_bytes [Bindings]
     (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 6) (imm : BitVec 8) :
@@ -57,18 +84,19 @@ theorem psllw_xmm_imm8_triple_of_bytes [Bindings]
     (by rw [psllwXmmImm8Effect_components]; simp [Component.Covers]) _)
     (psllw_xmm_imm8_effect_step p modrm hmod hreg imm)
 
-theorem psllw_xmm_imm8_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem psllw_xmm_imm8_rex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
     (hr : RexPrefix rex.toBitVec) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 6) (imm : BitVec 8) :
-    StepEffect
+    StepEffect (σ := σ)
       (Sse2Pre p)
       (codeRange p (0x66 :: rex :: 0x0F :: 0x71 :: modrm :: immBytes 8 imm))
       (psllwXmmImm8Effect p 6
         (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) imm) := by
+
   rintro s h hcode ⟨⟨hp, hsse⟩, hfeat⟩
   subst hp
-  have hlow : s.RIP.toNat + 6 ≤ 2^32 := by
-    have := hcode.low (by simp) (by simp)
+  have hlow : s.RIP.toNat + 6 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
     simp only [List.length_cons, immBytes_length] at this
     omega
   have hc := scanContext_66_rex s.DS (PrefixSegments.ofState s) hr
@@ -86,6 +114,30 @@ theorem psllw_xmm_imm8_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
       AgreesExcept.afterStep_writeResult_xmm s _ _ _ _⟩⟩
   show Operand.read _ _ = _
   rw [Operand.read_afterStep_writeResult_xmm]
+
+
+theorem psllw_xmm_imm8_rex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hr : RexPrefix rex.toBitVec) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 6) (imm : BitVec 8) :
+    StepExact (σ := σ) (Sse2Pre p) (codeRange p (0x66 :: rex :: 0x0F :: 0x71 :: modrm :: immBytes 8 imm)) (psllwXmmImm8Effect p 6
+        (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) imm) := by
+  apply StepExact.of_keeps
+  ·
+    rintro s h hcode ⟨⟨hp, hsse⟩, hfeat⟩
+    subst hp
+    have hlow : s.RIP.toNat + 6 ≤ memoryLimit σ := by
+      have := hcode.below (by simp) (by simp)
+      simp only [List.length_cons, immBytes_length] at this
+      omega
+    have hc := scanContext_66_rex s.DS (PrefixSegments.ofState s) hr
+    have hstep := psllw_xmm_imm8_step s h hsse hfeat [0x66, rex]
+      (by simp [scanPrefix_66, hr.scanPrefix]) (by simp)
+      (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; rfl)
+      (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; rfl) modrm hmod hreg imm hcode.bytesAt hlow
+    simp only [hc] at hstep
+    exact ⟨_, hstep, rfl⟩
+  · intro s _
+    simp [psllwXmmImm8Effect_components, Component.isMem]
 
 theorem psllw_xmm_imm8_rex_triple_of_bytes [Bindings]
     (p : BitVec 64) (rex : UInt8)
@@ -114,8 +166,8 @@ theorem psllw_xmm_imm8_triple [Bindings] (p : BitVec 64) (dst : BitVec 4) (imm :
 
 attribute [x86_compose] psllwXmmImm8Effect
 
-@[x86_local] theorem psllwXmmImm8Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
-    {imm : BitVec 8} : Effect.Local (psllwXmmImm8Effect p len dst imm) := by
+@[x86_local] theorem psllwXmmImm8Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64} {len : Nat} {dst : BitVec 5}
+    {imm : BitVec 8} : Effect.Local (σ := τ) (psllwXmmImm8Effect p len dst imm) := by
   effect_local [psllwXmmImm8Effect]
 
 end X86Proofs

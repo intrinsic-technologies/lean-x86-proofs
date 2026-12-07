@@ -35,7 +35,7 @@ theorem fscale_operation [Bindings] (s : RamState) (x y : BitVec 80)
   x87_cond [h0', h1', show BitVec.ofInt 3 1 = 1 from rfl]
   spec_run [FP87.Scale => X87BindOk.run_total (by exact hok),
     FP87.Is_Unmasked_Pre_Computation_Exception => isUnmaskedPre_masked _ _ (by exact hm)]
-  simp only [Int.reduceToNat, extractLsb'_zero_self, oracleSkip_oracleSkip, Bool.not_false,
+  simp only [oracleSkip_oracleSkip, Bool.not_false,
     Bool.and_true]
   rfl
 

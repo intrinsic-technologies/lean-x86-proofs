@@ -99,7 +99,7 @@ theorem RepMovsqSegLoop.next [Bindings] {r : SegReg} {base : BitVec 64} {rex : U
   refine ⟨h.ready.repMovsSeg base 64 4 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_, ?_, ?_, ?_, repMovsSegAfter_segReady base 64 4 s h.seg⟩
   · intro i hi
-    rw [hrip, repMovsSegAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repMovsSegAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -269,7 +269,7 @@ theorem rep_movsq_seg_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 4 s) :=
       (AgreesExcept.repZero 4 s).of_clearRep hrep (repZeroAfter_repeat 4 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -397,7 +397,7 @@ theorem RepMovsdLoop.next [Bindings] {s : RamState} {count : Nat}
   refine ⟨h.ready.repMovs 32 2 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repMovsAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repMovsAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -559,7 +559,7 @@ theorem rep_movsd_steps [inst : Bindings] (hstride : Prelude.UnitStringStride in
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 2 s) :=
       (AgreesExcept.repZero 2 s).of_clearRep hrep (repZeroAfter_repeat 2 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -691,7 +691,7 @@ theorem RepMovsdSegLoop.next [Bindings] {r : SegReg} {base : BitVec 64} {s : Ram
   refine ⟨h.ready.repMovsSeg base 32 3 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_, ?_, ?_, ?_, repMovsSegAfter_segReady base 32 3 s h.seg⟩
   · intro i hi
-    rw [hrip, repMovsSegAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repMovsSegAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -861,7 +861,7 @@ theorem rep_movsd_seg_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -984,7 +984,7 @@ theorem RepMovswLoop.next [Bindings] {s : RamState} {count : Nat}
   refine ⟨h.ready.repMovs 16 3 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repMovsAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repMovsAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -1146,7 +1146,7 @@ theorem rep_movsw_steps [inst : Bindings] (hstride : Prelude.UnitStringStride in
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -1278,7 +1278,7 @@ theorem RepMovswSegLoop.next [Bindings] {r : SegReg} {base : BitVec 64} {s : Ram
   refine ⟨h.ready.repMovsSeg base 16 4 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_, ?_, ?_, ?_, repMovsSegAfter_segReady base 16 4 s h.seg⟩
   · intro i hi
-    rw [hrip, repMovsSegAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repMovsSegAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -1448,7 +1448,7 @@ theorem rep_movsw_seg_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 4 s) :=
       (AgreesExcept.repZero 4 s).of_clearRep hrep (repZeroAfter_repeat 4 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -1569,7 +1569,7 @@ theorem RepMovsbLoop.next [Bindings] {s : RamState} {count : Nat}
   refine ⟨h.ready.repMovs 8 2 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repMovsAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repMovsAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -1729,7 +1729,7 @@ theorem rep_movsb_steps [inst : Bindings] (hstride : Prelude.UnitStringStride in
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 2 s) :=
       (AgreesExcept.repZero 2 s).of_clearRep hrep (repZeroAfter_repeat 2 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -1859,7 +1859,7 @@ theorem RepMovsbSegLoop.next [Bindings] {r : SegReg} {base : BitVec 64} {s : Ram
   refine ⟨h.ready.repMovsSeg base 8 3 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_, ?_, ?_, ?_, repMovsSegAfter_segReady base 8 3 s h.seg⟩
   · intro i hi
-    rw [hrip, repMovsSegAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repMovsSegAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -2027,7 +2027,7 @@ theorem rep_movsb_seg_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -2151,7 +2151,7 @@ theorem RepMovsqA32Loop.next [Bindings] {rex : UInt8} {s : RamState} {count : Na
   refine ⟨h.ready.repMovs 64 4 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repMovsAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repMovsAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -2313,7 +2313,7 @@ theorem rep_movsq_a32_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 4 s) :=
       (AgreesExcept.repZero 4 s).of_clearRep hrep (repZeroAfter_repeat 4 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -2440,7 +2440,7 @@ theorem RepMovsdA32Loop.next [Bindings] {s : RamState} {count : Nat}
   refine ⟨h.ready.repMovs 32 3 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repMovsAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repMovsAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -2602,7 +2602,7 @@ theorem rep_movsd_a32_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -2725,7 +2725,7 @@ theorem RepMovswA32Loop.next [Bindings] {s : RamState} {count : Nat}
   refine ⟨h.ready.repMovs 16 4 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repMovsAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repMovsAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -2887,7 +2887,7 @@ theorem rep_movsw_a32_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 4 s) :=
       (AgreesExcept.repZero 4 s).of_clearRep hrep (repZeroAfter_repeat 4 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp
@@ -3008,7 +3008,7 @@ theorem RepMovsbA32Loop.next [Bindings] {s : RamState} {count : Nat}
   refine ⟨h.ready.repMovs 8 3 (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repMovsAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repMovsAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -3168,7 +3168,7 @@ theorem rep_movsb_a32_steps [inst : Bindings] (hstride : Prelude.UnitStringStrid
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp

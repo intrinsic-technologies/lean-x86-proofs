@@ -26,8 +26,8 @@ theorem bsf_r_r_form {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.State 
     spec_run [
       Read_GPR => readGPR64_run _ _ hmode,
       X86.Instructions.Operations.BSF => bsf_operation _ 64 (by decide) _]
-    simp only [gprNumber, Int.reduceAdd, Int.reduceToNat]
-    split
+    simp only [concatBits_gprNumber, gprNumber, Int.reduceToNat]
+    split_ite
     · rename_i h
       simp only [bne_iff_ne, ne_eq] at h
       simp only [h, ↓reduceIte, bitScanDest, mergeGPR_64]
@@ -46,8 +46,8 @@ theorem bsf_r_r_form {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.State 
     spec_run [
       Read_GPR => readGPR32_run _ _ hmode,
       X86.Instructions.Operations.BSF => bsf_operation _ 32 (by decide) _]
-    simp only [gprNumber, Int.reduceAdd, Int.reduceToNat]
-    split
+    simp only [concatBits_gprNumber, gprNumber, Int.reduceToNat]
+    split_ite
     · rename_i h
       simp only [bne_iff_ne, ne_eq] at h
       simp only [h, ↓reduceIte, bitScanDest, mergeGPR_32]
@@ -77,8 +77,8 @@ theorem bsf_r16_r16_form {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.St
   spec_run [
     Read_GPR => readGPR16_run _ _ hmode,
     X86.Instructions.Operations.BSF => bsf_operation _ 16 (by decide) _]
-  simp only [gprNumber, Int.reduceAdd, Int.reduceToNat]
-  split
+  simp only [concatBits_gprNumber, gprNumber, Int.reduceToNat]
+  split_ite
   · rename_i h
     simp only [bne_iff_ne, ne_eq] at h
     simp only [h, ↓reduceIte, bitScanDest]

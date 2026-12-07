@@ -29,7 +29,7 @@ theorem maskmovdqu_xmm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
     X86.CR4.OSFXSR => cr4OSFXSR_run hsse,
     X86.CR0.EM => cr0EM_run hsse,
     X86.CR0.TS => cr0TS_run hsse]
-  simp only [concatBits_xmm_reg]
+  simp only [concatBits_gprNumber]
   exact maskmovdqu_operation _ (h.withNextIP ip) ctx hm64 hds hss hsr _ _ (hw.of_external_eq rfl)
 
 end X86Proofs

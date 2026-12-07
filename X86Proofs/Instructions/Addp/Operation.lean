@@ -33,8 +33,8 @@ def addpFlags (e : Nat) (mx : BitVec 32) (a b : BitVec 128) : BitVec 6 :=
 def addpOk (e : Nat) (mx : BitVec 32) (a b : BitVec 128) : Prop :=
   ∀ i < 128 / e, FpArithOk e .FP_ADD mx (lane e a i) (lane e b i)
 
-theorem addp_operation [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
-    (s : X86.Machine.RamState) (a b : BitVec 128) (ctx : Instruction_Context)
+theorem addp_operation {σ : Type} [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
+    (s : X86.State σ) (a b : BitVec 128) (ctx : Instruction_Context)
     (mod : BitVec 2) (hb : ctx.evex_b = 0) (hm : MxcsrPre s) (hok : addpOk e s.MXCSR a b) :
     (X86.Instructions.Operations.ADDPf e 128 a b ctx mod).run s =
       (.ok (addpSpec e s.MXCSR a b),

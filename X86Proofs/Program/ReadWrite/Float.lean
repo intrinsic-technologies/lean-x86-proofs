@@ -54,7 +54,7 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 /-- The precondition of a floating-point SSE triple: `pre s` (RIP, SSE enabled, the memory
 operand's bytes, …), every SIMD floating-point exception masked (`MxcsrPre`), and `ok s`, that
 lean-x86's float function returns a value on the operands the instruction reads in `s`. -/
-structure FpPre (pre ok : RamState → Prop) (s : RamState) : Prop where
+structure FpPre {σ : Type} (pre ok : X86.State σ → Prop) (s : X86.State σ) : Prop where
   pre : pre s
   mxcsr : MxcsrPre s
   ok : ok s
@@ -66,18 +66,22 @@ structure NumPre (pre ok : RamState → Prop) (s : RamState) : Prop where
   pre : pre s
   ok : ok s
 
-@[simp] theorem afterFetches_MXCSR (s : RamState) (k : Nat) : (afterFetches s k).MXCSR = s.MXCSR :=
+variable {σ : Type}
+
+@[simp] theorem afterFetches_MXCSR (s : X86.State σ) (k : Nat) : (afterFetches s k).MXCSR = s.MXCSR :=
   rfl
 
-@[simp] theorem beforeFetch_MXCSR (s : RamState) : (beforeFetch s).MXCSR = s.MXCSR := rfl
+@[simp] theorem beforeFetch_MXCSR (s : X86.State σ) : (beforeFetch s).MXCSR = s.MXCSR := rfl
 
-@[simp] theorem dataAccess_MXCSR (s : RamState) (event : String) :
+@[simp] theorem dataAccess_MXCSR (s : X86.State σ) (event : String) :
     (dataAccess s event).MXCSR = s.MXCSR := rfl
 
+variable [PhysicalMemory σ]
+
 /-- An MXCSR write changes only MXCSR. -/
-theorem AgreesExcept.write_mxcsr (t : RamState) (m : BitVec 32) :
+theorem AgreesExcept.write_mxcsr [MemoryLayout σ] (t : X86.State σ) (m : BitVec 32) :
     AgreesExcept [.mxcsr] t ((Operand.mxcsr : Operand 32).write t m) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | mxcsr => exact absurd List.mem_cons_self hc
     | mem a len => exact fun _ _ => rfl
@@ -94,13 +98,13 @@ theorem components_xmm_mxcsr_rip (r : BitVec 5) :
 
 /-- A step whose form ends in `writeResult` to XMM register `r` after MXCSR is set to `m` changes
 only `r` (its low 128 bits), MXCSR and RIP (besides the per-step bookkeeping). -/
-theorem AgreesExcept.afterStep_writeResult_xmm_mxcsr (s : RamState) (length : Nat)
-    (r : BitVec 5) (v : RamState → BitVec 128) (m : RamState → BitVec 32) (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_writeResult_xmm_mxcsr [MemoryLayout σ] (s : X86.State σ) (length : Nat)
+    (r : BitVec 5) (v : X86.State σ → BitVec 128) (m : X86.State σ → BitVec 32) (nextIP : BitVec 64) :
     AgreesExcept [.xmm r, .mxcsr, .rip] s
       (afterStep s length fun t =>
         writeResult ((Operand.mxcsr : Operand 32).write t (m t)) (.xmm r) (v t) nextIP) := by
   let t := afterFetches (beforeFetch s) (length + 1)
-  let t0 : RamState := { t with Next_IP := nextIP }
+  let t0 : X86.State σ := { t with Next_IP := nextIP }
   have h1 := AgreesExcept.prepare s (length + 1) nextIP
   have h2 := AgreesExcept.write_mxcsr t0 (m t)
   have h3 := AgreesExcept.write_xmm ((Operand.mxcsr : Operand 32).write t0 (m t)) r (v t)
@@ -110,16 +114,16 @@ theorem AgreesExcept.afterStep_writeResult_xmm_mxcsr (s : RamState) (length : Na
 
 /-- A load into XMM register `r` after which MXCSR is set to `m` changes only `r` (its low 128
 bits), MXCSR and RIP (besides the per-step bookkeeping). -/
-theorem AgreesExcept.afterStep_load_xmm_mxcsr (s : RamState) (length : Nat) (r : BitVec 5)
-    (v : RamState → BitVec 128) (m : RamState → BitVec 32) (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_load_xmm_mxcsr [MemoryLayout σ] (s : X86.State σ) (length : Nat) (r : BitVec 5)
+    (v : X86.State σ → BitVec 128) (m : X86.State σ → BitVec 32) (nextIP : BitVec 64) :
     AgreesExcept [.xmm r, .mxcsr, .rip] s
       (afterStep s length fun t =>
         writeResult ((Operand.mxcsr : Operand 32).write (dataAccess t "load") (m t)) (.xmm r)
           (v t) nextIP) := by
   let t := afterFetches (beforeFetch s) (length + 1)
-  let t0 : RamState := { dataAccess t "load" with Next_IP := nextIP }
+  let t0 : X86.State σ := { dataAccess t "load" with Next_IP := nextIP }
   have h1 : AgreesExcept [] s t0 := by
-    refine ⟨fun c _ _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+    refine ⟨fun c _ _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
     · cases c with
       | mem a l => exact fun _ _ => rfl
       | xmm x => exact Component.agrees_xmm_of_zmm rfl x
@@ -133,8 +137,9 @@ theorem AgreesExcept.afterStep_load_xmm_mxcsr (s : RamState) (length : Nat) (r :
 
 /-- After a step whose form ends in `writeResult … nextIP` after an MXCSR write, RIP is
 `nextIP`. -/
-theorem afterStep_writeResult_xmm_mxcsr_rip [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) (r : BitVec 5) (v : RamState → BitVec 128) (m : RamState → BitVec 32)
+theorem afterStep_writeResult_xmm_mxcsr_rip [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+    [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) (r : BitVec 5) (v : X86.State σ → BitVec 128) (m : X86.State σ → BitVec 32)
     (nextIP : BitVec 64) :
     (afterStep s length fun t =>
       writeResult ((Operand.mxcsr : Operand 32).write t (m t)) (.xmm r) (v t) nextIP).RIP =
@@ -142,8 +147,9 @@ theorem afterStep_writeResult_xmm_mxcsr_rip [Bindings] {s : RamState} (h : Ready
   simp [afterStep, finishStep, writeResult, Operand.write, afterFetches, beforeFetch,
     resetStepFields, h.ready.repeatClear, h.ready.msr]
 
-theorem afterStep_load_xmm_mxcsr_rip [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) (r : BitVec 5) (v : RamState → BitVec 128) (m : RamState → BitVec 32)
+theorem afterStep_load_xmm_mxcsr_rip [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+    [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) (r : BitVec 5) (v : X86.State σ → BitVec 128) (m : X86.State σ → BitVec 32)
     (nextIP : BitVec 64) :
     (afterStep s length fun t =>
       writeResult ((Operand.mxcsr : Operand 32).write (dataAccess t "load") (m t)) (.xmm r) (v t)
@@ -152,8 +158,8 @@ theorem afterStep_load_xmm_mxcsr_rip [Bindings] {s : RamState} (h : ReadyToStep 
     resetStepFields, h.ready.repeatClear, h.ready.msr]
 
 /-- After the step, XMM register `r` reads the value written. -/
-theorem Operand.read_afterStep_writeResult_xmm_mxcsr (s : RamState) (length : Nat) (r : BitVec 5)
-    (v : RamState → BitVec 128) (m : RamState → BitVec 32) (nextIP : BitVec 64) :
+theorem Operand.read_afterStep_writeResult_xmm_mxcsr (s : X86.State σ) (length : Nat) (r : BitVec 5)
+    (v : X86.State σ → BitVec 128) (m : X86.State σ → BitVec 32) (nextIP : BitVec 64) :
     (Operand.xmm r : Operand 128).read
         (afterStep s length fun t =>
           writeResult ((Operand.mxcsr : Operand 32).write t (m t)) (.xmm r) (v t) nextIP) =
@@ -161,8 +167,8 @@ theorem Operand.read_afterStep_writeResult_xmm_mxcsr (s : RamState) (length : Na
   rw [Operand.read_afterStep]
   exact Operand.read_write_xmm_self _ _ _
 
-theorem Operand.read_afterStep_load_xmm_mxcsr (s : RamState) (length : Nat) (r : BitVec 5)
-    (v : RamState → BitVec 128) (m : RamState → BitVec 32) (nextIP : BitVec 64) :
+theorem Operand.read_afterStep_load_xmm_mxcsr (s : X86.State σ) (length : Nat) (r : BitVec 5)
+    (v : X86.State σ → BitVec 128) (m : X86.State σ → BitVec 32) (nextIP : BitVec 64) :
     (Operand.xmm r : Operand 128).read
         (afterStep s length fun t =>
           writeResult ((Operand.mxcsr : Operand 32).write (dataAccess t "load") (m t)) (.xmm r)
@@ -172,15 +178,15 @@ theorem Operand.read_afterStep_load_xmm_mxcsr (s : RamState) (length : Nat) (r :
   exact Operand.read_write_xmm_self _ _ _
 
 /-- After the step, MXCSR reads the value written. -/
-theorem Operand.read_afterStep_writeResult_mxcsr (s : RamState) (length : Nat) (r : BitVec 5)
-    (v : RamState → BitVec 128) (m : RamState → BitVec 32) (nextIP : BitVec 64) :
+theorem Operand.read_afterStep_writeResult_mxcsr (s : X86.State σ) (length : Nat) (r : BitVec 5)
+    (v : X86.State σ → BitVec 128) (m : X86.State σ → BitVec 32) (nextIP : BitVec 64) :
     (Operand.mxcsr : Operand 32).read
         (afterStep s length fun t =>
           writeResult ((Operand.mxcsr : Operand 32).write t (m t)) (.xmm r) (v t) nextIP) =
       m (afterFetches (beforeFetch s) (length + 1)) := rfl
 
-theorem Operand.read_afterStep_load_mxcsr (s : RamState) (length : Nat) (r : BitVec 5)
-    (v : RamState → BitVec 128) (m : RamState → BitVec 32) (nextIP : BitVec 64) :
+theorem Operand.read_afterStep_load_mxcsr (s : X86.State σ) (length : Nat) (r : BitVec 5)
+    (v : X86.State σ → BitVec 128) (m : X86.State σ → BitVec 32) (nextIP : BitVec 64) :
     (Operand.mxcsr : Operand 32).read
         (afterStep s length fun t =>
           writeResult ((Operand.mxcsr : Operand 32).write (dataAccess t "load") (m t)) (.xmm r)
@@ -188,45 +194,22 @@ theorem Operand.read_afterStep_load_mxcsr (s : RamState) (length : Nat) (r : Bit
       m (afterFetches (beforeFetch s) (length + 1)) := rfl
 
 /-- Preservation for a form ending in `writeResult` to an XMM register after an MXCSR write. -/
-theorem ReadyToStep.afterStep_writeResult_xmm_mxcsr [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) (r : BitVec 5) (v : RamState → BitVec 128) (m : RamState → BitVec 32)
+theorem ReadyToStep.afterStep_writeResult_xmm_mxcsr [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+    [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) (r : BitVec 5) (v : X86.State σ → BitVec 128) (m : X86.State σ → BitVec 32)
     (nextIP : BitVec 64) :
     ReadyToStep (afterStep s length fun t =>
-      writeResult ((Operand.mxcsr : Operand 32).write t (m t)) (.xmm r) (v t) nextIP) := by
-  have hst : SameControls s (afterStep s length fun t =>
       writeResult ((Operand.mxcsr : Operand 32).write t (m t)) (.xmm r) (v t) nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass,
-      hc.debug, hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+  h.of_fixedPart (AgreesExcept.afterStep_writeResult_xmm_mxcsr s length r v m nextIP).rest rfl
 
-theorem ReadyToStep.afterStep_load_xmm_mxcsr [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) (r : BitVec 5) (v : RamState → BitVec 128) (m : RamState → BitVec 32)
+theorem ReadyToStep.afterStep_load_xmm_mxcsr [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+    [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) (r : BitVec 5) (v : X86.State σ → BitVec 128) (m : X86.State σ → BitVec 32)
     (nextIP : BitVec 64) :
     ReadyToStep (afterStep s length fun t =>
-      writeResult ((Operand.mxcsr : Operand 32).write (dataAccess t "load") (m t)) (.xmm r) (v t)
-        nextIP) := by
-  have hst : SameControls s (afterStep s length fun t =>
       writeResult ((Operand.mxcsr : Operand 32).write (dataAccess t "load") (m t)) (.xmm r) (v t)
         nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass,
-      hc.debug, hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+  h.of_fixedPart (AgreesExcept.afterStep_load_xmm_mxcsr s length r v m nextIP).rest rfl
 
 /-! ### A general-purpose register and MXCSR: CVTSS2SI, … -/
 
@@ -240,13 +223,13 @@ theorem components_reg_mxcsr_rip (r : BitVec 5) :
 
 /-- A step whose form ends in `writeResult` to register `r` (`n` bits) after MXCSR is set to `m`
 changes only `r`, MXCSR and RIP (besides the per-step bookkeeping). -/
-theorem AgreesExcept.afterStep_writeResult_reg_mxcsr (s : RamState) (length : Nat) {n : Nat}
-    (r : BitVec 5) (v : RamState → BitVec n) (m : RamState → BitVec 32) (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_writeResult_reg_mxcsr [MemoryLayout σ] (s : X86.State σ) (length : Nat) {n : Nat}
+    (r : BitVec 5) (v : X86.State σ → BitVec n) (m : X86.State σ → BitVec 32) (nextIP : BitVec 64) :
     AgreesExcept [.reg r, .mxcsr, .rip] s
       (afterStep s length fun t =>
         writeResult ((Operand.mxcsr : Operand 32).write t (m t)) (.reg r) (v t) nextIP) := by
   let t := afterFetches (beforeFetch s) (length + 1)
-  let t0 : RamState := { t with Next_IP := nextIP }
+  let t0 : X86.State σ := { t with Next_IP := nextIP }
   have h1 := AgreesExcept.prepare s (length + 1) nextIP
   have h2 := AgreesExcept.write_mxcsr t0 (m t)
   have h3 := AgreesExcept.write_reg ((Operand.mxcsr : Operand 32).write t0 (m t)) r (v t)
@@ -278,8 +261,9 @@ theorem AgreesExcept.afterStep_load_reg_mxcsr (s : RamState) (length : Nat) {n :
 
 /-- After a step whose form ends in `writeResult … nextIP` to a register after an MXCSR write,
 RIP is `nextIP`. -/
-theorem afterStep_writeResult_reg_mxcsr_rip [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) {n : Nat} (r : BitVec 5) (v : RamState → BitVec n) (m : RamState → BitVec 32)
+theorem afterStep_writeResult_reg_mxcsr_rip [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+    [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) {n : Nat} (r : BitVec 5) (v : X86.State σ → BitVec n) (m : X86.State σ → BitVec 32)
     (nextIP : BitVec 64) :
     (afterStep s length fun t =>
       writeResult ((Operand.mxcsr : Operand 32).write t (m t)) (.reg r) (v t) nextIP).RIP =
@@ -298,24 +282,13 @@ theorem afterStep_load_reg_mxcsr_rip [Bindings] {s : RamState} (h : ReadyToStep 
     resetStepFields, h.ready.repeatClear, h.ready.msr]
 
 /-- Preservation for a form ending in `writeResult` to a register after an MXCSR write. -/
-theorem ReadyToStep.afterStep_writeResult_reg_mxcsr [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) {n : Nat} (r : BitVec 5) (v : RamState → BitVec n) (m : RamState → BitVec 32)
+theorem ReadyToStep.afterStep_writeResult_reg_mxcsr [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+    [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) {n : Nat} (r : BitVec 5) (v : X86.State σ → BitVec n) (m : X86.State σ → BitVec 32)
     (nextIP : BitVec 64) :
     ReadyToStep (afterStep s length fun t =>
-      writeResult ((Operand.mxcsr : Operand 32).write t (m t)) (.reg r) (v t) nextIP) := by
-  have hst : SameControls s (afterStep s length fun t =>
       writeResult ((Operand.mxcsr : Operand 32).write t (m t)) (.reg r) (v t) nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass,
-      hc.debug, hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+  h.of_fixedPart (AgreesExcept.afterStep_writeResult_reg_mxcsr s length r v m nextIP).rest rfl
 
 /-- The same with a memory source. -/
 theorem ReadyToStep.afterStep_load_reg_mxcsr [Bindings] {s : RamState} (h : ReadyToStep s)
@@ -328,24 +301,26 @@ theorem ReadyToStep.afterStep_load_reg_mxcsr [Bindings] {s : RamState} (h : Read
       writeResult ((Operand.mxcsr : Operand 32).write (dataAccess t "load") (m t)) (.reg r) (v t)
         nextIP) :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
+  have hc := h.ram.cpu
   have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
+  exact ReadyToStep.ofRam
+    (⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
       reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass,
-      hc.debug, hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+      hc.debug, hc.aet⟩)
+    (⟨h.ram.memory.cr3, h.ram.memory.tables⟩)
+    (⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
+      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩)
+    (smrrUnblocked_of_sameControls hst h.ram.smrr)
+    (writeBackMemoryType_of_sameControls hst h.ram.memoryType)
+    (h.features.of_sameControls hst)
 
 /-! ### Flags and MXCSR: COMISS, UCOMISS, … -/
 
 /-- The form-level result of a floating-point comparison into the status flags (COMISS, UCOMISS):
 `t` with `Next_IP` set, MXCSR set to `m` (the exception flags ORed in) and the status flags `f`
 stored. -/
-def writeFpFlags (t : RamState) (m : BitVec 32) (f : StatusFlags) (nextIP : BitVec 64) :
-    RamState :=
+def writeFpFlags (t : X86.State σ) (m : BitVec 32) (f : StatusFlags) (nextIP : BitVec 64) :
+    X86.State σ :=
   setFlags { t with Next_IP := nextIP, MXCSR := m } f
 
 theorem components_mxcsr_flags_rip :
@@ -355,9 +330,9 @@ theorem components_mxcsr_flags_rip :
   simpa using hc
 
 /-- Storing status flags changes only the flags. -/
-theorem AgreesExcept.setFlags (t : RamState) (f : StatusFlags) :
+theorem AgreesExcept.setFlags [MemoryLayout σ] (t : X86.State σ) (f : StatusFlags) :
     AgreesExcept [.flags] t (X86Proofs.setFlags t f) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | flags => exact absurd List.mem_cons_self hc
     | mem a len => exact fun _ _ => rfl
@@ -368,12 +343,12 @@ theorem AgreesExcept.setFlags (t : RamState) (f : StatusFlags) :
 
 /-- A step whose form ends in `writeFpFlags` (register operands) changes only MXCSR, the status
 flags and RIP (besides the per-step bookkeeping). -/
-theorem AgreesExcept.afterStep_writeFpFlags (s : RamState) (length : Nat)
-    (m : RamState → BitVec 32) (f : RamState → StatusFlags) (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_writeFpFlags [MemoryLayout σ] (s : X86.State σ) (length : Nat)
+    (m : X86.State σ → BitVec 32) (f : X86.State σ → StatusFlags) (nextIP : BitVec 64) :
     AgreesExcept [.mxcsr, .flags, .rip] s
       (afterStep s length fun t => writeFpFlags t (m t) (f t) nextIP) := by
   let t := afterFetches (beforeFetch s) (length + 1)
-  let t0 : RamState := { t with Next_IP := nextIP }
+  let t0 : X86.State σ := { t with Next_IP := nextIP }
   have h1 := AgreesExcept.prepare s (length + 1) nextIP
   have h2 := AgreesExcept.write_mxcsr t0 (m t)
   have h3 := AgreesExcept.setFlags ((Operand.mxcsr : Operand 32).write t0 (m t)) (f t)
@@ -382,14 +357,14 @@ theorem AgreesExcept.afterStep_writeFpFlags (s : RamState) (length : Nat)
   exact (((h1.trans h2).trans h3).trans h4).mono components_mxcsr_flags_rip
 
 /-- The same with a memory operand (`dataAccess t "load"` first). -/
-theorem AgreesExcept.afterStep_load_writeFpFlags (s : RamState) (length : Nat)
-    (m : RamState → BitVec 32) (f : RamState → StatusFlags) (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_load_writeFpFlags [MemoryLayout σ] (s : X86.State σ) (length : Nat)
+    (m : X86.State σ → BitVec 32) (f : X86.State σ → StatusFlags) (nextIP : BitVec 64) :
     AgreesExcept [.mxcsr, .flags, .rip] s
       (afterStep s length fun t => writeFpFlags (dataAccess t "load") (m t) (f t) nextIP) := by
   let t := afterFetches (beforeFetch s) (length + 1)
-  let t0 : RamState := { dataAccess t "load" with Next_IP := nextIP }
+  let t0 : X86.State σ := { dataAccess t "load" with Next_IP := nextIP }
   have h1 : AgreesExcept [] s t0 := by
-    refine ⟨fun c _ _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+    refine ⟨fun c _ _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
     · cases c with
       | mem a l => exact fun _ _ => rfl
       | xmm x => exact Component.agrees_xmm_of_zmm rfl x
@@ -401,84 +376,65 @@ theorem AgreesExcept.afterStep_load_writeFpFlags (s : RamState) (length : Nat)
     (X86Proofs.setFlags ((Operand.mxcsr : Operand 32).write t0 (m t)) (f t))
   exact (((h1.trans h2).trans h3).trans h4).mono components_mxcsr_flags_rip
 
-theorem afterStep_writeFpFlags_rip [Bindings] {s : RamState} (h : ReadyToStep s) (length : Nat)
-    (m : RamState → BitVec 32) (f : RamState → StatusFlags) (nextIP : BitVec 64) :
+theorem afterStep_writeFpFlags_rip [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+    [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s) (length : Nat)
+    (m : X86.State σ → BitVec 32) (f : X86.State σ → StatusFlags) (nextIP : BitVec 64) :
     (afterStep s length fun t => writeFpFlags t (m t) (f t) nextIP).RIP = nextIP := by
   simp [afterStep, finishStep, writeFpFlags, X86Proofs.setFlags, afterFetches, beforeFetch,
     resetStepFields, h.ready.repeatClear, h.ready.msr]
 
-theorem afterStep_load_writeFpFlags_rip [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) (m : RamState → BitVec 32) (f : RamState → StatusFlags) (nextIP : BitVec 64) :
+theorem afterStep_load_writeFpFlags_rip [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+    [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) (m : X86.State σ → BitVec 32) (f : X86.State σ → StatusFlags) (nextIP : BitVec 64) :
     (afterStep s length fun t => writeFpFlags (dataAccess t "load") (m t) (f t) nextIP).RIP =
       nextIP := by
   simp [afterStep, finishStep, writeFpFlags, X86Proofs.setFlags, dataAccess, afterFetches,
     beforeFetch, resetStepFields, h.ready.repeatClear, h.ready.msr]
 
 /-- After the step, MXCSR reads the value written. -/
-theorem Operand.read_afterStep_writeFpFlags_mxcsr (s : RamState) (length : Nat)
-    (m : RamState → BitVec 32) (f : RamState → StatusFlags) (nextIP : BitVec 64) :
+theorem Operand.read_afterStep_writeFpFlags_mxcsr (s : X86.State σ) (length : Nat)
+    (m : X86.State σ → BitVec 32) (f : X86.State σ → StatusFlags) (nextIP : BitVec 64) :
     (Operand.mxcsr : Operand 32).read
         (afterStep s length fun t => writeFpFlags t (m t) (f t) nextIP) =
       m (afterFetches (beforeFetch s) (length + 1)) := by
   simp [Operand.read, afterStep, finishStep, writeFpFlags, X86Proofs.setFlags]
 
-theorem Operand.read_afterStep_load_writeFpFlags_mxcsr (s : RamState) (length : Nat)
-    (m : RamState → BitVec 32) (f : RamState → StatusFlags) (nextIP : BitVec 64) :
+theorem Operand.read_afterStep_load_writeFpFlags_mxcsr (s : X86.State σ) (length : Nat)
+    (m : X86.State σ → BitVec 32) (f : X86.State σ → StatusFlags) (nextIP : BitVec 64) :
     (Operand.mxcsr : Operand 32).read
         (afterStep s length fun t => writeFpFlags (dataAccess t "load") (m t) (f t) nextIP) =
       m (afterFetches (beforeFetch s) (length + 1)) := by
   simp [Operand.read, afterStep, finishStep, writeFpFlags, X86Proofs.setFlags]
 
+omit [PhysicalMemory σ] in
 /-- After the step, the status flags are those stored. -/
-theorem ofRFLAGS_afterStep_writeFpFlags (s : RamState) (length : Nat)
-    (m : RamState → BitVec 32) (f : RamState → StatusFlags) (nextIP : BitVec 64) :
+theorem ofRFLAGS_afterStep_writeFpFlags (s : X86.State σ) (length : Nat)
+    (m : X86.State σ → BitVec 32) (f : X86.State σ → StatusFlags) (nextIP : BitVec 64) :
     StatusFlags.ofRFLAGS (afterStep s length fun t => writeFpFlags t (m t) (f t) nextIP).RFLAGS =
       f (afterFetches (beforeFetch s) (length + 1)) := by
   simp [afterStep, finishStep, writeFpFlags, X86Proofs.setFlags, StatusFlags.ofRFLAGS_store]
 
-theorem ofRFLAGS_afterStep_load_writeFpFlags (s : RamState) (length : Nat)
-    (m : RamState → BitVec 32) (f : RamState → StatusFlags) (nextIP : BitVec 64) :
+omit [PhysicalMemory σ] in
+theorem ofRFLAGS_afterStep_load_writeFpFlags (s : X86.State σ) (length : Nat)
+    (m : X86.State σ → BitVec 32) (f : X86.State σ → StatusFlags) (nextIP : BitVec 64) :
     StatusFlags.ofRFLAGS (afterStep s length fun t =>
       writeFpFlags (dataAccess t "load") (m t) (f t) nextIP).RFLAGS =
       f (afterFetches (beforeFetch s) (length + 1)) := by
   simp [afterStep, finishStep, writeFpFlags, X86Proofs.setFlags, StatusFlags.ofRFLAGS_store]
 
 /-- Preservation for a form ending in `writeFpFlags`. -/
-theorem ReadyToStep.afterStep_writeFpFlags [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) (m : RamState → BitVec 32) (f : RamState → StatusFlags) (nextIP : BitVec 64) :
-    ReadyToStep (afterStep s length fun t => writeFpFlags t (m t) (f t) nextIP) := by
-  have hst : SameControls s (afterStep s length fun t => writeFpFlags t (m t) (f t) nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass,
-      hc.debug, hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, StatusFlags.trapFlagClear_store _ hr.tf,
-      StatusFlags.resumeFlagClear_store _ hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+theorem ReadyToStep.afterStep_writeFpFlags [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+    [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) (m : X86.State σ → BitVec 32) (f : X86.State σ → StatusFlags) (nextIP : BitVec 64) :
+    ReadyToStep (afterStep s length fun t => writeFpFlags t (m t) (f t) nextIP) :=
+  h.of_fixedPart (AgreesExcept.afterStep_writeFpFlags s length m f nextIP).rest rfl
 
-theorem ReadyToStep.afterStep_load_writeFpFlags [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) (m : RamState → BitVec 32) (f : RamState → StatusFlags) (nextIP : BitVec 64) :
+theorem ReadyToStep.afterStep_load_writeFpFlags [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+    [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) (m : X86.State σ → BitVec 32) (f : X86.State σ → StatusFlags) (nextIP : BitVec 64) :
     ReadyToStep
-      (afterStep s length fun t => writeFpFlags (dataAccess t "load") (m t) (f t) nextIP) := by
-  have hst : SameControls s
       (afterStep s length fun t => writeFpFlags (dataAccess t "load") (m t) (f t) nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass,
-      hc.debug, hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, StatusFlags.trapFlagClear_store _ hr.tf,
-      StatusFlags.resumeFlagClear_store _ hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+  h.of_fixedPart (AgreesExcept.afterStep_load_writeFpFlags s length m f nextIP).rest rfl
 
 /-! ### LDMXCSR: a load into MXCSR -/
 
@@ -525,16 +481,18 @@ theorem ReadyToStep.afterStep_ldmxcsr [Bindings] {s : RamState} (h : ReadyToStep
   have hst : SameControls s (afterStep s length fun t =>
       writeResult (dataAccess t "load") (.mxcsr : Operand 32) (v t) nextIP) :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
+  have hc := h.ram.cpu
   have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
+  exact ReadyToStep.ofRam
+    (⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
       reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass,
-      hc.debug, hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+      hc.debug, hc.aet⟩)
+    (⟨h.ram.memory.cr3, h.ram.memory.tables⟩)
+    (⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
+      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩)
+    (smrrUnblocked_of_sameControls hst h.ram.smrr)
+    (writeBackMemoryType_of_sameControls hst h.ram.memoryType)
+    (h.features.of_sameControls hst)
 
 /-! ### Preconditions after a block
 
@@ -545,12 +503,7 @@ section Carry
 
 variable {e : Effect} {s s' : RamState}
 
-@[x86_pre_simp] theorem mxOr_extractLsb'_masks (m : BitVec 32) (f : BitVec 6) :
-    (mxOr m f).extractLsb' 7 6 = m.extractLsb' 7 6 := by
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  simp only [mxOr, BitVec.getLsbD_extractLsb', hi, decide_true, Bool.true_and, BitVec.getLsbD_or]
-  simp [BitVec.getLsbD_of_ge f (7 + i) (by omega)]
+attribute [x86_pre_simp] mxOr_extractLsb'_masks
 
 @[x86_pre_simp] theorem mxcsrPre_iff (t : RamState) :
     MxcsrPre t ↔ ((Operand.mxcsr : Operand 32).read t).extractLsb' 7 6 = 63#6 := by

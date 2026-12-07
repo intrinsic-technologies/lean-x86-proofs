@@ -32,7 +32,7 @@ def cvtsd2ssFlags (mx : BitVec 32) (_a : BitVec 128) (b : BitVec 64) : BitVec 6 
 def cvtsd2ssOk (mx : BitVec 32) (_a : BitVec 128) (b : BitVec 64) : Prop :=
   FpConvertOk 64 32 (rcMode (mxRc mx)) (mxFtz mx) mx b
 
-theorem cvtsd2ss_operation [X86.Machine.Bindings] (s : X86.Machine.RamState) (a : BitVec 128)
+theorem cvtsd2ss_operation {σ : Type} [X86.Machine.Bindings] (s : X86.State σ) (a : BitVec 128)
     (b : BitVec 64) (ctx : Instruction_Context) (mod : BitVec 2) (hb : ctx.evex_b = 0)
     (hm : MxcsrPre s) (hok : cvtsd2ssOk s.MXCSR a b) :
     (X86.Instructions.Operations.CVTSg2Sf 64 128 32 64 a b ctx mod).run s =

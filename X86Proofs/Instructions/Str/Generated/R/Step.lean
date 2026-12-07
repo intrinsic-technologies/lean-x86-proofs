@@ -27,9 +27,9 @@ theorem str_r_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UIn
   have hlow' : s.RIP.toNat + (pre ++ [0x0F, 0x00, modrm]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hcr0 (k : Nat) : Prelude.SupportedIntegerCR0 (afterFetches (beforeFetch s) k).CR0 :=
-    h.cpu.cr0
+    h.ram.cpu.cr0
   have hlma (k : Nat) : (afterFetches (beforeFetch s) k).IA32_EFER.LMA = 1 := h.cpu.efer.lma
   have hsys' (k : Nat) : SysRegReadable (afterFetches (beforeFetch s) k) := hsys.of_eq rfl rfl
   have hdecode := decodeLegacy1_run_of_00_str_register s h _ hrex2 modrm hmod hreg _

@@ -152,7 +152,7 @@ theorem ReadyToStep.afterStep_popMemAt [Bindings] {s : RamState} (h : ReadyToSte
     ReadyToStep (afterStep s length fun t => popMemAtState t n f am nextIP) :=
   h.of_agreesExcept (AgreesExcept.afterStep_popMemAt s length n f am nextIP) (by
     rw [afterStep_popMemAt_external]
-    exact IdentityPageTableMemory.memStore h.memory.tables _ _ hlow htables)
+    exact IdentityPageTableMemory.memStore h.ram.memory.tables _ _ hlow htables)
 
 /-- After a POP-to-memory step, RIP is `nextIP`. -/
 theorem afterStep_popMem_rip [Bindings] {s : RamState} (h : ReadyToStep s) (length n : Nat)

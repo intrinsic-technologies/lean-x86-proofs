@@ -96,7 +96,7 @@ theorem ReadyRepLoop.next [Bindings] {rex : UInt8} {s : RamState} {count : Nat}
   refine ⟨h.ready.repMovsq (by omega) (by have := h.dstTables; omega), h.df, ?_, ?_,
     h.rcx_after, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
-    rw [hrip, repMovsqAfter_external, memStore_getElem?_of_ne]
+    rw [hrip, repMovsqAfter_external, codeByte_ram, memStore_getElem?_of_ne]
     · exact h.code i hi
     · intro j hj he
       exact h.dstCode j (by omega) i (by simpa using hi) he
@@ -281,7 +281,7 @@ theorem rep_movsq_steps [inst : Bindings] (hstride : Prelude.UnitStringStride in
     rw [ht]
     have hag : AgreesExcept [.rip] s (repMovsqZeroAfter s) :=
       (AgreesExcept.repMovsqZero s).of_clearRep hrep (repMovsqZeroAfter_repeat s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables, ?_, ?_, trivial, ?_⟩
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables, ?_, ?_, trivial, ?_⟩
     · rw [repMovsqZeroAfter_rip s h.ready.msr, hpre.rip]; rfl
     · refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hag.read (by simp), hn]; simp

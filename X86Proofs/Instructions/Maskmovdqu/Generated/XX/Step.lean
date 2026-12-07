@@ -35,7 +35,7 @@ theorem maskmovdqu_xmm_xmm_step [Bindings] (s : RamState) (h : ReadyToStep s)
   have hlow' : s.RIP.toNat + (pre ++ [0x0F, 0xF7, modrm]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hsse' (k : Nat) :
       Prelude.SupportedSSE Bindings.processor (afterFetches (beforeFetch s) k) :=
     SupportedSSE.of_sameControls (s := s)
@@ -45,7 +45,7 @@ theorem maskmovdqu_xmm_xmm_step [Bindings] (s : RamState) (h : ReadyToStep s)
     hrex2 hosz
   rw [show modrmMod modrm = 3 from hmod,
     maskmovdqu_xmm_xmm_form _ _ _ _ _ (hmode _) (hsse' _) hrep hlock hevex haddr hm64 hsr
-      (memAlu_dataReady h _) h.cpu.ds h.cpu.ss (hw.of_external_eq rfl),
+      (memAlu_dataReady h _) h.ram.cpu.ds h.ram.cpu.ss (hw.of_external_eq rfl),
     show pre.length + 1 + 2 = pre.length + 3 by omega] at hdecode
   simp only [Operand.read_afterFetches, Operand.read_beforeFetch] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))

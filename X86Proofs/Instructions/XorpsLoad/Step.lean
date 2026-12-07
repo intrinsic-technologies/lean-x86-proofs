@@ -8,7 +8,7 @@ import X86Proofs.Instructions.XorpsLoad.Form
 `0F 57 /r` with a memory operand given by an `AddrMode` `am`, optionally after a REX prefix, laid
 out as MOVUPS (`Movups/Step.lean`); the operand's address is `am.addrAt s len`:
 
-- `xorps_xmm_m128_step`: `0F 57 modrm tail` (e.g. `0F 57 44 24 10`, `0F 57 44 0C 10`),
+- `xorps_xmm_m128_step`: `0F 57 modrm tail` (keccak's `0F 57 44 24 10`, `0F 57 44 0C 10`, …),
   registers 0–7 and an address needing no REX bit, `len = 3 + am.tail.length`.
 - `xorps_xmm_m128_rex_step`: `rex 0F 57 modrm tail`, any of the 16 registers and any address,
   `len = 4 + am.tail.length`.
@@ -123,7 +123,7 @@ theorem xorps_xmm_m128_step [Bindings] (s : RamState) (h : ReadyToStep s)
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_none_legacy1 s _ h 0x57 _ ⟨by decide, by decide⟩ hcode hlow' hdecode
-    (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+    (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
 
 /--
 Layer 3 for `xorps xmm, m128` after a REX prefix (`rex 0F 57 /r`, `mod ≠ 3`), any of the 16
@@ -153,7 +153,7 @@ theorem xorps_xmm_m128_rex_step [Bindings] (s : RamState) (h : ReadyToStep s)
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_rex_legacy1 s _ h rex 0x57 _ hrex ⟨by decide, by decide⟩ hcode hlow' hdecode
-    (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+    (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
 
 /--
 Layer 3 for `xorps xmm, m128` behind an FS/GS segment-override prefix (`64`/`65 0F 57 /r`,
@@ -191,7 +191,7 @@ theorem xorps_xmm_m128_seg_step [Bindings] (s : RamState) (h : ReadyToStep s)
   · exact h.ready.repeatClear
   have hstep := step_scan_legacy1 s _ h [r.prefixByte] 0x57 _ (scanPrefix_seg_cons r (by simp))
     ⟨by decide, by decide⟩ (by simp) hcode hlow' hdecode
-    (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+    (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
   simp only [hsc, segAddr_withSeg] at hstep
   exact hstep
 
@@ -235,7 +235,7 @@ theorem xorps_xmm_m128_rex_seg_step [Bindings] (s : RamState) (h : ReadyToStep s
   · exact h.ready.repeatClear
   have hstep := step_scan_legacy1 s _ h [r.prefixByte, rex] 0x57 _
     (scanPrefix_seg_cons r (by simpa using hrex.scanPrefix)) ⟨by decide, by decide⟩ (by simp) hcode
-    hlow' hdecode (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+    hlow' hdecode (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
   simp only [hsc, segAddr_withSeg] at hstep
   exact hstep
 

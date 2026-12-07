@@ -48,13 +48,14 @@ theorem cmpxchg8b_operation {σ : Type} (s : X86.State σ) (m : BitVec 64) :
           (gprIndex 0) ((m.setWidth 32).setWidth 64) } out.2) := by
   unfold X86.Instructions.Operations.CMPXCHG8B
   spec_run [EDX => edx_run _, EAX => eax_run _]
-  simp only [Int.reduceAdd, Int.reduceToNat, ofNat_concat32, beq_iff_eq]
+  simp only [concatBits_eq, sliceInclusive_eq, bitSlice_get_bitVec, Int.reduceAdd, Int.reduceSub,
+    Int.reduceToNat, ofNat_concat32, beq_iff_eq]
   rw [show ∀ a b : BitVec 64, a.setWidth 32 ++ b.setWidth 32 = concat32 a b from fun _ _ => rfl]
   generalize concat32 s.GPR[gprIndex 2] s.GPR[gprIndex 0] = acc
   by_cases h : acc = m
   · simp only [h, ↓reduceIte, cmpxchg8bSpec, decide_true]
     spec_run [ECX => ecx_run _, EBX => ebx_run _]
-    simp only [Int.reduceAdd, Int.reduceToNat, ofNat_concat32]
+    simp only [Int.reduceToNat]
     rw [setFlags_eq_of_store]
     · rfl
     · rflags_ext

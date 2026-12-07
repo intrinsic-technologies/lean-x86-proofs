@@ -45,6 +45,6 @@ theorem rcpps_xmm_m128_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec
   have hm' : In64BitMode { dataAccess t "load" with Next_IP := next } :=
     hmode.of_cs_lma_eq rfl rfl
   refine (writeXMM128_run _ _ _ hm').trans ?_
-  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_xmm_reg]
+  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_gprNumber]
 
 end X86Proofs

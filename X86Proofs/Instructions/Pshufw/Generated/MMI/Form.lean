@@ -20,8 +20,8 @@ theorem pshufw_mm_mm_imm8_form [Bindings] (s t : RamState) (ip : BitVec 64)
   unfold X86.Instructions.PSHUFW_MMXq_MMXq_IMMb
   simp only [hrep, hlock, hosz]
   simp only [writeResult, mmxEnter, Operand.write_mmx, Operand.read_mmx]
+  try simp only [bitSlice_get_bits_self]
   pspec_run [    Read_MMX => readMMX_run _ _,
-    X86.Runtime.CheckedSlice.read => checkedSliceRead_mmx_prun _ _,
     Mem_Fetch => hfetch,
     X86.CR0.EM => cr0EM_run_of_cr0 hcr0,
     X86.CR0.TS => cr0TS_run_of_cr0 hcr0,

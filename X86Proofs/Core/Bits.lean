@@ -117,7 +117,7 @@ theorem countTrailingZeroBits_run (n : Nat) (x : BitVec n) :
       forIn (m := Except (X86.Runtime.Error Empty)) (List.map (fun i : Nat => (i : Int)) l)
         ((none, ()) : Option Int × Unit)
         (fun i (_ : Option Int × Unit) => do
-          let b ← X86.Runtime.CheckedSlice.read x i 1
+          let b ← X86.Runtime.requireSliceLow x i 1
           if (b == 1) = true then pure (ForInStep.done (some i, ()))
           else pure (ForInStep.yield (none, ()))) =
         .ok ((l.find? x.getLsbD).map (fun i : Nat => (i : Int)), ()) := by
@@ -128,7 +128,7 @@ theorem countTrailingZeroBits_run (n : Nat) (x : BitVec n) :
       have ha := hl a (by simp)
       have ih' := ih (fun i hi => hl i (by simp [hi]))
       simp only [List.map_cons, List.forIn_cons]
-      rw [checkedSliceRead_eq_pure x (by omega) (by omega) (by omega)]
+      rw [requireSliceLow_bitVec_eq_pure x (by omega) (by omega) (by omega) (by omega)]
       simp only [beq_iff_eq] at ih' ⊢
       simp only [pure_bind, Int.toNat_natCast, Int.reduceToNat, extractLsb'_width_one]
       cases h : x.getLsbD a
@@ -148,7 +148,7 @@ theorem countLeadingZeroBits_run (n : Nat) (x : BitVec n) :
         (List.map (fun i : Nat => (n : Int) - 1 - (i : Int)) l)
         ((none, ()) : Option Int × Unit)
         (fun i (_ : Option Int × Unit) => do
-          let b ← X86.Runtime.CheckedSlice.read x i 1
+          let b ← X86.Runtime.requireSliceLow x i 1
           if (b == 1) = true then pure (ForInStep.done (some ((n : Int) - i - 1), ()))
           else pure (ForInStep.yield (none, ()))) =
         .ok ((l.find? (fun i => x.getLsbD (n - 1 - i))).map (fun i : Nat => (i : Int)), ()) := by
@@ -159,7 +159,7 @@ theorem countLeadingZeroBits_run (n : Nat) (x : BitVec n) :
       have ha := hl a (by simp)
       have ih' := ih (fun i hi => hl i (by simp [hi]))
       simp only [List.map_cons, List.forIn_cons]
-      rw [checkedSliceRead_eq_pure x (by omega) (by omega) (by omega)]
+      rw [requireSliceLow_bitVec_eq_pure x (by omega) (by omega) (by omega) (by omega)]
       simp only [beq_iff_eq] at ih' ⊢
       simp only [pure_bind, Int.reduceToNat, extractLsb'_width_one]
       rw [show ((n : Int) - 1 - (a : Int)).toNat = n - 1 - a by omega]
@@ -190,7 +190,7 @@ theorem isParityOdd_run (n : Nat) (x : BitVec n) :
       forIn (m := Except (X86.Runtime.Error Empty)) (List.map (fun i : Nat => (i : Int)) l)
         (BitVec.ofBool b : X86.Runtime.Bit)
         (fun i (r : X86.Runtime.Bit) => do
-          let c ← X86.Runtime.CheckedSlice.read x i 1
+          let c ← X86.Runtime.requireSliceLow x i 1
           pure (ForInStep.yield (r ^^^ c))) =
         .ok (BitVec.ofBool (l.foldl (fun r i => r ^^ x.getLsbD i) b)) := by
     intro l
@@ -200,7 +200,7 @@ theorem isParityOdd_run (n : Nat) (x : BitVec n) :
       intro b hl
       have ha := hl a (by simp)
       simp only [List.map_cons, List.forIn_cons]
-      rw [checkedSliceRead_eq_pure x (by omega) (by omega) (by omega)]
+      rw [requireSliceLow_bitVec_eq_pure x (by omega) (by omega) (by omega) (by omega)]
       simp only [pure_bind, Int.toNat_natCast, Int.reduceToNat, extractLsb'_width_one,
         List.foldl_cons]
       rw [← ih (b ^^ x.getLsbD a) (fun i hi => hl i (by simp [hi]))]

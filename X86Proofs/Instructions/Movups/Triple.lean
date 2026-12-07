@@ -1,3 +1,4 @@
+import X86Proofs.Instructions.Movups.Generated.XM.Triple
 import X86Proofs.Instructions.Movups.Step
 import X86Proofs.Instructions.Movups.Encode
 import X86Proofs.Program.Effect
@@ -30,19 +31,6 @@ ZMM register are kept; no flags, no memory written. The precondition is
 namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
-
-/-- The effect of `movups dst, [am]` at `p`, for an encoding of `len` bytes: RIP = `p + len`, the
-XMM register `dst` set to the 16 bytes at the operand's address in the start state. -/
-def movupsXmmM128Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (s : RamState) :
-    Effect where
-  rip := p + BitVec.ofNat 64 len
-  writes := [⟨(Operand.xmm dst : Operand 128),
-    (Operand.mem (am.addr s (p + BitVec.ofNat 64 len)) : Operand 128).read s⟩]
-
-/-- MOVUPS changes the destination XMM register and RIP. -/
-@[simp] theorem movupsXmmM128Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5)
-    (am : AddrMode) (s : RamState) : (movupsXmmM128Effect p len dst am s).components = [.xmm dst, .rip] :=
-  rfl
 
 /-- MOVUPS writes no memory. -/
 theorem movupsXmmM128Effect_avoids (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
@@ -298,8 +286,8 @@ example : encodeMovupsXmmM128 1 (.sib 15 (some 1) 0 (.d8 0x10)) = [0x41, 0x0F, 0
 attribute [x86_compose] movupsXmmM128Effect
 
 @[x86_local] theorem movupsXmmM128Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
-    {am : AddrMode} :
-    Effect.Local (movupsXmmM128Effect p len dst am) := by
+    {am : AddrMode} {τ : Type} [PhysicalMemory τ] :
+    Effect.Local (σ := τ) (movupsXmmM128Effect p len dst am) := by
   effect_local [movupsXmmM128Effect]
 
 attribute [x86_compose] movupsXmmM128SegEffect

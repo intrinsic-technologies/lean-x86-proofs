@@ -7,25 +7,25 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
 
-def pushM64Effect (p : BitVec 64) (len : Nat) (am : AddrMode) : RamState → Effect :=
+def pushM64Effect {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (am : AddrMode) : X86.State τ → Effect :=
   pushEffect (fun _ => p + BitVec.ofNat 64 len)
     fun s => (Operand.mem (am.addr s (p + BitVec.ofNat 64 len)) : Operand 64).read s
 
-@[simp] theorem pushM64Effect_components (p : BitVec 64) (len : Nat) (am : AddrMode)
-    (s : RamState) :
+@[simp] theorem pushM64Effect_components {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (am : AddrMode)
+    (s : X86.State τ) :
     (pushM64Effect p len am s).components = [.reg 4, .mem (pushAddr s) 8, .rip] :=
   pushEffect_components _ _ s
 
 abbrev PushMemPre (p : BitVec 64) (len : Nat) (am : AddrMode) (s : RamState) : Prop :=
   PushPre p len s ∧ MemReadable s (am.addr s (p + BitVec.ofNat 64 len)) 8
 
-def pushM64SegEffect (p : BitVec 64) (len : Nat) (base : BitVec 64) (am : AddrMode) :
-    RamState → Effect :=
+def pushM64SegEffect {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (base : BitVec 64) (am : AddrMode) :
+    X86.State τ → Effect :=
   pushEffect (fun _ => p + BitVec.ofNat 64 len)
     fun s => (Operand.mem (base + am.addr s (p + BitVec.ofNat 64 len)) : Operand 64).read s
 
-@[simp] theorem pushM64SegEffect_components (p : BitVec 64) (len : Nat) (base : BitVec 64)
-    (am : AddrMode) (s : RamState) :
+@[simp] theorem pushM64SegEffect_components {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (base : BitVec 64)
+    (am : AddrMode) (s : X86.State τ) :
     (pushM64SegEffect p len base am s).components = [.reg 4, .mem (pushAddr s) 8, .rip] :=
   pushEffect_components _ _ s
 
@@ -34,28 +34,47 @@ abbrev PushMemSegPre (p : BitVec 64) (len : Nat) (r : SegReg) (base : BitVec 64)
   PushPre p len s ∧ r.Ready base s ∧
     MemReadable s (base + am.addr s (p + BitVec.ofNat 64 len)) 8
 
-def pushM64A32Effect (p : BitVec 64) (len : Nat) (am : AddrMode) : RamState → Effect :=
+def pushM64A32Effect {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (am : AddrMode) : X86.State τ → Effect :=
   pushEffect (fun _ => p + BitVec.ofNat 64 len)
     fun s => (Operand.mem (am.addr32 s (p + BitVec.ofNat 64 len)) : Operand 64).read s
 
-@[simp] theorem pushM64A32Effect_components (p : BitVec 64) (len : Nat) (am : AddrMode)
-    (s : RamState) :
+@[simp] theorem pushM64A32Effect_components {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (am : AddrMode)
+    (s : X86.State τ) :
     (pushM64A32Effect p len am s).components = [.reg 4, .mem (pushAddr s) 8, .rip] :=
   pushEffect_components _ _ s
 
 abbrev PushMemA32Pre (p : BitVec 64) (len : Nat) (am : AddrMode) (s : RamState) : Prop :=
   PushPre p len s ∧ MemReadable s (am.addr32 s (p + BitVec.ofNat 64 len)) 8
 
-theorem push_m64_effect_step [Bindings] (p : BitVec 64)
+section Generic
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
+section Data
+
+variable [Bindings] [MemoryModel σ] [DataModel σ]
+
+abbrev DataPushMemPre (p : BitVec 64) (len : Nat) (am : AddrMode) (s : X86.State σ) : Prop :=
+  DataPushPre p s ∧ DataReadable s (am.addr s (p + BitVec.ofNat 64 len)) 8
+
+abbrev DataPushMemA32Pre (p : BitVec 64) (len : Nat) (am : AddrMode) (s : X86.State σ) : Prop :=
+  DataPushPre p s ∧ DataReadable s (am.addr32 s (p + BitVec.ofNat 64 len)) 8
+
+end Data
+
+theorem push_m64_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64)
     (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
-    StepEffect (PushMemPre p (2 + am.tail.length) am) (codeRange p (0xFF :: am.modrm 6 :: am.tail))
+    StepEffect (σ := σ) (DataPushMemPre p (2 + am.tail.length) am) (codeRange p (0xFF :: am.modrm 6 :: am.tail))
       (pushM64Effect p (2 + am.tail.length) am) := by
-  refine StepEffect.of_pushLoad _ (fun _ h => h.1) fun s h hcode ⟨hpre, hread⟩ => ?_
+  refine StepEffect.of_pushLoad_data _ (fun _ h => h.1) fun s h hcode ⟨hpre, hread⟩ => ?_
   have hp := hpre.rip
   subst hp
-  have hlow : s.RIP.toNat + (2 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (2 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hstep := push_m64_step s h [] (by simp) (by simp)
@@ -64,6 +83,177 @@ theorem push_m64_effect_step [Bindings] (p : BitVec 64)
     am hv (by exact (AddrContext.legacy _ am hx hb).toSeg) hcode.bytesAt hlow
     (by exact hread) hpre.write
   exact hstep
+
+theorem push_m64_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64)
+    (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ) (DataPushMemPre p (2 + am.tail.length) am) (codeRange p (0xFF :: am.modrm 6 :: am.tail))
+      (pushM64Effect p (2 + am.tail.length) am) := by
+  refine StepExact.of_pushLoad_data _ fun s h hcode ⟨hpre, hread⟩ => ?_
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + (2 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := push_m64_step s h [] (by simp) (by simp)
+    (by rfl) (by rfl)
+    (by rfl) (by rfl)
+    am hv (by exact (AddrContext.legacy _ am hx hb).toSeg) hcode.bytesAt hlow
+    (by exact hread) hpre.write
+  exact hstep
+
+theorem push_m64_rex_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (rex : UInt8)
+    (hr : RexPrefix rex.toBitVec)
+    (am : AddrMode) (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (σ := σ) (DataPushMemPre p (3 + am.tail.length) am) (codeRange p (rex :: 0xFF :: am.modrm 6 :: am.tail))
+      (pushM64Effect p (3 + am.tail.length) am) := by
+  refine StepEffect.of_pushLoad_data _ (fun _ h => h.1) fun s h hcode ⟨hpre, hread⟩ => ?_
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := push_m64_step s h [rex] (by simpa using hr.scanPrefix) (by simp)
+    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
+    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
+    am hv (by rw [scanContext_rex _ _ hr]; exact (AddrContext.rex _ _ am hx hb).toSeg) hcode.bytesAt hlow
+    (by rw [scanContext_rex _ _ hr]; exact hread) hpre.write
+  simp only [scanContext_rex _ _ hr] at hstep
+  exact hstep
+
+theorem push_m64_rex_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (rex : UInt8)
+    (hr : RexPrefix rex.toBitVec)
+    (am : AddrMode) (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataPushMemPre p (3 + am.tail.length) am) (codeRange p (rex :: 0xFF :: am.modrm 6 :: am.tail))
+      (pushM64Effect p (3 + am.tail.length) am) := by
+  refine StepExact.of_pushLoad_data _ fun s h hcode ⟨hpre, hread⟩ => ?_
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := push_m64_step s h [rex] (by simpa using hr.scanPrefix) (by simp)
+    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
+    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
+    am hv (by rw [scanContext_rex _ _ hr]; exact (AddrContext.rex _ _ am hx hb).toSeg) hcode.bytesAt hlow
+    (by rw [scanContext_rex _ _ hr]; exact hread) hpre.write
+  simp only [scanContext_rex _ _ hr] at hstep
+  exact hstep
+
+theorem push_m64_a32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64)
+    (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepEffect (σ := σ) (DataPushMemA32Pre p (3 + am.tail.length) am) (codeRange p (0x67 :: 0xFF :: am.modrm 6 :: am.tail))
+      (pushM64A32Effect p (3 + am.tail.length) am) := by
+  refine StepEffect.of_pushLoad_data _ (fun _ h => h.1) fun s h hcode ⟨hpre, hread⟩ => ?_
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67] =
+      withAsz (scanContext s.DS (PrefixSegments.ofState s) []) := by
+    rw [scanContext_asz_cons]
+  have hstep := push_m64_a32_step s h [0x67] (scanPrefix_asz_cons (by simp)) (by simp)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    am hv (by rw [hsc]; exact (AddrContext.legacy _ am hx hb).toSeg.withAsz) hcode.bytesAt hlow
+    (by rw [hsc]; exact hread) hpre.write
+  simp only [hsc] at hstep
+  exact hstep
+
+theorem push_m64_a32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64)
+    (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ) (DataPushMemA32Pre p (3 + am.tail.length) am) (codeRange p (0x67 :: 0xFF :: am.modrm 6 :: am.tail))
+      (pushM64A32Effect p (3 + am.tail.length) am) := by
+  refine StepExact.of_pushLoad_data _ fun s h hcode ⟨hpre, hread⟩ => ?_
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67] =
+      withAsz (scanContext s.DS (PrefixSegments.ofState s) []) := by
+    rw [scanContext_asz_cons]
+  have hstep := push_m64_a32_step s h [0x67] (scanPrefix_asz_cons (by simp)) (by simp)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    am hv (by rw [hsc]; exact (AddrContext.legacy _ am hx hb).toSeg.withAsz) hcode.bytesAt hlow
+    (by rw [hsc]; exact hread) hpre.write
+  simp only [hsc] at hstep
+  exact hstep
+
+theorem push_m64_rex_a32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (rex : UInt8)
+    (hr : RexPrefix rex.toBitVec)
+    (am : AddrMode) (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (σ := σ) (DataPushMemA32Pre p (4 + am.tail.length) am) (codeRange p (0x67 :: rex :: 0xFF :: am.modrm 6 :: am.tail))
+      (pushM64A32Effect p (4 + am.tail.length) am) := by
+  refine StepEffect.of_pushLoad_data _ (fun _ h => h.1) fun s h hcode ⟨hpre, hread⟩ => ?_
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
+      withAsz (rexContext s.DS rex.toBitVec) := by
+    rw [scanContext_asz_cons, scanContext_rex _ _ hr]
+  have hstep := push_m64_a32_step s h [0x67, rex] (scanPrefix_asz_cons (by simpa using hr.scanPrefix)) (by simp)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    am hv (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).toSeg.withAsz) hcode.bytesAt hlow
+    (by rw [hsc]; exact hread) hpre.write
+  simp only [hsc] at hstep
+  exact hstep
+
+theorem push_m64_rex_a32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (rex : UInt8)
+    (hr : RexPrefix rex.toBitVec)
+    (am : AddrMode) (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataPushMemA32Pre p (4 + am.tail.length) am) (codeRange p (0x67 :: rex :: 0xFF :: am.modrm 6 :: am.tail))
+      (pushM64A32Effect p (4 + am.tail.length) am) := by
+  refine StepExact.of_pushLoad_data _ fun s h hcode ⟨hpre, hread⟩ => ?_
+  have hp := hpre.rip
+  subst hp
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
+      withAsz (rexContext s.DS rex.toBitVec) := by
+    rw [scanContext_asz_cons, scanContext_rex _ _ hr]
+  have hstep := push_m64_a32_step s h [0x67, rex] (scanPrefix_asz_cons (by simpa using hr.scanPrefix)) (by simp)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    am hv (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).toSeg.withAsz) hcode.bytesAt hlow
+    (by rw [hsc]; exact hread) hpre.write
+  simp only [hsc] at hstep
+  exact hstep
+
+end Generic
+
+theorem push_m64_effect_step [Bindings] (p : BitVec 64)
+    (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepEffect (PushMemPre p (2 + am.tail.length) am) (codeRange p (0xFF :: am.modrm 6 :: am.tail))
+      (pushM64Effect p (2 + am.tail.length) am) := by
+  exact (push_m64_effect_step_data p am hv hx hb).mono_pre
+    fun _ h => ⟨h.1.data, h.2.readable⟩
 
 theorem push_m64_triple_of_bytes [Bindings] (p : BitVec 64)
     (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
@@ -78,21 +268,8 @@ theorem push_m64_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (am : AddrMode) (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
     StepEffect (PushMemPre p (3 + am.tail.length) am) (codeRange p (rex :: 0xFF :: am.modrm 6 :: am.tail))
       (pushM64Effect p (3 + am.tail.length) am) := by
-  refine StepEffect.of_pushLoad _ (fun _ h => h.1) fun s h hcode ⟨hpre, hread⟩ => ?_
-  have hp := hpre.rip
-  subst hp
-  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ 2^32 := by
-    have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
-    simp only [List.length_cons] at this
-    omega
-  have hstep := push_m64_step s h [rex] (by simpa using hr.scanPrefix) (by simp)
-    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
-    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
-    am hv (by rw [scanContext_rex _ _ hr]; exact (AddrContext.rex _ _ am hx hb).toSeg) hcode.bytesAt hlow
-    (by rw [scanContext_rex _ _ hr]; exact hread) hpre.write
-  simp only [scanContext_rex _ _ hr] at hstep
-  exact hstep
+  exact (push_m64_rex_effect_step_data p rex hr am hv hx hb).mono_pre
+    fun _ h => ⟨h.1.data, h.2.readable⟩
 
 theorem push_m64_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hr : RexPrefix rex.toBitVec)
@@ -125,7 +302,7 @@ theorem push_m64_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     am hv (by rw [hsc]; exact (AddrContext.legacy _ am hx hb).withSeg hseg) hcode.bytesAt hlow
-    (by rw [hsc, segAddr_withSeg]; exact hread) hpre.write
+    (by rw [hsc, segAddr_withSeg]; exact hread.readable) hpre.write.writable
   simp only [hsc, segAddr_withSeg] at hstep
   exact hstep
 
@@ -161,7 +338,7 @@ theorem push_m64_rex_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     am hv (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).withSeg hseg) hcode.bytesAt hlow
-    (by rw [hsc, segAddr_withSeg]; exact hread) hpre.write
+    (by rw [hsc, segAddr_withSeg]; exact hread.readable) hpre.write.writable
   simp only [hsc, segAddr_withSeg] at hstep
   exact hstep
 
@@ -179,24 +356,8 @@ theorem push_m64_a32_effect_step [Bindings] (p : BitVec 64)
     (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
     StepEffect (PushMemA32Pre p (3 + am.tail.length) am) (codeRange p (0x67 :: 0xFF :: am.modrm 6 :: am.tail))
       (pushM64A32Effect p (3 + am.tail.length) am) := by
-  refine StepEffect.of_pushLoad _ (fun _ h => h.1) fun s h hcode ⟨hpre, hread⟩ => ?_
-  have hp := hpre.rip
-  subst hp
-  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ 2^32 := by
-    have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
-    simp only [List.length_cons] at this
-    omega
-  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67] =
-      withAsz (scanContext s.DS (PrefixSegments.ofState s) []) := by
-    rw [scanContext_asz_cons]
-  have hstep := push_m64_a32_step s h [0x67] (scanPrefix_asz_cons (by simp)) (by simp)
-    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
-    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
-    am hv (by rw [hsc]; exact (AddrContext.legacy _ am hx hb).toSeg.withAsz) hcode.bytesAt hlow
-    (by rw [hsc]; exact hread) hpre.write
-  simp only [hsc] at hstep
-  exact hstep
+  exact (push_m64_a32_effect_step_data p am hv hx hb).mono_pre
+    fun _ h => ⟨h.1.data, h.2.readable⟩
 
 theorem push_m64_a32_triple_of_bytes [Bindings] (p : BitVec 64)
     (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
@@ -211,24 +372,8 @@ theorem push_m64_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (am : AddrMode) (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
     StepEffect (PushMemA32Pre p (4 + am.tail.length) am) (codeRange p (0x67 :: rex :: 0xFF :: am.modrm 6 :: am.tail))
       (pushM64A32Effect p (4 + am.tail.length) am) := by
-  refine StepEffect.of_pushLoad _ (fun _ h => h.1) fun s h hcode ⟨hpre, hread⟩ => ?_
-  have hp := hpre.rip
-  subst hp
-  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ 2^32 := by
-    have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
-    simp only [List.length_cons] at this
-    omega
-  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
-      withAsz (rexContext s.DS rex.toBitVec) := by
-    rw [scanContext_asz_cons, scanContext_rex _ _ hr]
-  have hstep := push_m64_a32_step s h [0x67, rex] (scanPrefix_asz_cons (by simpa using hr.scanPrefix)) (by simp)
-    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
-    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
-    am hv (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).toSeg.withAsz) hcode.bytesAt hlow
-    (by rw [hsc]; exact hread) hpre.write
-  simp only [hsc] at hstep
-  exact hstep
+  exact (push_m64_rex_a32_effect_step_data p rex hr am hv hx hb).mono_pre
+    fun _ h => ⟨h.1.data, h.2.readable⟩
 
 theorem push_m64_rex_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hr : RexPrefix rex.toBitVec)
@@ -291,16 +436,16 @@ theorem push_m64_a32_triple [Bindings] (p : BitVec 64) (am : AddrMode) (hv : am.
 
 attribute [x86_compose] pushM64Effect pushM64SegEffect pushM64A32Effect
 
-@[x86_local] theorem pushM64Effect_local {p : BitVec 64} {len : Nat} {am : AddrMode} :
-    Effect.Local (pushM64Effect p len am) := by
+@[x86_local] theorem pushM64Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64} {len : Nat} {am : AddrMode} :
+    Effect.Local (σ := τ) (pushM64Effect p len am) := by
   effect_local [pushM64Effect, pushEffect, pushAddr, stackPtr]
 
-@[x86_local] theorem pushM64SegEffect_local {p : BitVec 64} {len : Nat} {base : BitVec 64}
-    {am : AddrMode} : Effect.Local (pushM64SegEffect p len base am) := by
+@[x86_local] theorem pushM64SegEffect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64} {len : Nat} {base : BitVec 64}
+    {am : AddrMode} : Effect.Local (σ := τ) (pushM64SegEffect p len base am) := by
   effect_local [pushM64SegEffect, pushEffect, pushAddr, stackPtr]
 
-@[x86_local] theorem pushM64A32Effect_local {p : BitVec 64} {len : Nat} {am : AddrMode} :
-    Effect.Local (pushM64A32Effect p len am) := by
+@[x86_local] theorem pushM64A32Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64} {len : Nat} {am : AddrMode} :
+    Effect.Local (σ := τ) (pushM64A32Effect p len am) := by
   effect_local [pushM64A32Effect, pushEffect, pushAddr, stackPtr]
 
 def pushM16Effect (p : BitVec 64) (len : Nat) (am : AddrMode) : RamState → Effect :=

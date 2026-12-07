@@ -7,7 +7,12 @@ namespace X86Proofs
 
 open X86 X86.Helpers X86.Machine X86.UserProcess
 
-theorem setcc_m8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem setcc_m8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (rm : BitVec 3) (op : BitVec 8)
     (haddr : ctx.address_size = asz)
     (hlock : ctx.lock_prefix_present = false) (off next addr : BitVec 64) (seg : Segment) (isRip : Bool) {baseUsesRsp : Bool}
@@ -15,7 +20,7 @@ theorem setcc_m8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hw : MemWritable t lin 1) :
+    (ht : DataModel.DataReady t) (hw : DataWritable t lin 1) :
     (X86.Instructions.SETO_MEMb ip ctx mod rm op).run s =
       (.ok (), writeResult (dataAccess t "store") (.mem lin : Operand 8)
         (setccSpec (condHolds (op.extractLsb' 0 4) (StatusFlags.ofRFLAGS t.RFLAGS))) next) := by
@@ -23,11 +28,12 @@ theorem setcc_m8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     cases ctx
     simp_all
   rw [← hcontext]
-  have hwrite := logicalMemWrite_run_seg _ (ht.withNextIP next) seg addr lin hseg 8 (by decide)
+  have hwrite := logicalMemWrite_run_seg (withNextIP t next)
+    (DataModel.dataReady_of_fixedPart ht rfl rfl)
+    seg addr lin hseg 8 (by decide)
     (setccSpec (condHolds (op.extractLsb' 0 4) (StatusFlags.ofRFLAGS t.RFLAGS))) hw.low
     hw.mem
   unfold X86.Instructions.SETO_MEMb
-  spec_bind_rfl
   refine (specM_bind_run _ _ hea).trans ?_
   refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
   spec_run [

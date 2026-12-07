@@ -29,7 +29,7 @@ theorem mov_m16_sreg_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : L
     rw [hlen']; exact hlow
   have h5 := am.tail_length_le
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hrip := handleRIPRelativeAddress_addrMode_run am (beforeFetch s)
     (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length)))
   rw [AddrMode.addr_of_gpr rfl] at hrip
@@ -77,7 +77,7 @@ theorem mov_m16_sreg_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre
     rw [hlen']; exact hlow
   have h5 := am.tail_length_le
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hrip := handleRIPRelativeAddress_addrMode32_run am (beforeFetch s)
     (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length)))
   rw [AddrMode.addr32_of_gpr rfl] at hrip

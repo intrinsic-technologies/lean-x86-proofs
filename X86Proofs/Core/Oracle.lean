@@ -17,6 +17,19 @@ namespace X86Proofs
 
 open X86
 
+/-- A nonnegative request consumes exactly that many oracle bits. A negative size
+fails its assertion before the processor state changes. -/
+theorem unspecified_run {σ ε : Type} (s : X86.State σ) (size : Int) :
+    (X86.UNSPECIFIED (exception := ε) (size := size)).run s =
+      if 0 ≤ size then (.ok (s.oracle.take size.toNat).1, {s with oracle := (s.oracle.take size.toNat).2})
+      else (.error .assertionFailed, s) := by
+  unfold X86.UNSPECIFIED
+  by_cases h : 0 ≤ size
+  · simp only [Runtime.assert,ite_true,h]
+    rfl
+  · simp only [Runtime.assert,ite_false,h]
+    rfl
+
 /-- The next unspecified bit the oracle supplies: the bit at its position, or false at or after
 its `limit`. -/
 def oracleBit (o : X86.Runtime.Oracle) : Bool :=

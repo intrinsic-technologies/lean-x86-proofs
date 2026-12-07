@@ -35,7 +35,7 @@ theorem pextrw_r32_xmm_imm8_form [Bindings] (s t : RamState) (ip : BitVec 64)
       partialResult_lift_run (pextrw_operation _ _) _]
   refine (partialSpecM_liftTotal_run _ (writeGPR32_run _ _ _ ?hm)).trans ?_
   case hm => exact hmt.of_cs_lma_eq rfl rfl
-  simp only [Operand.read_xmm, concatBits_xmm_reg]
+  simp only [Operand.read_xmm, concatBits_gprNumber]
   rfl
 
 end X86Proofs
