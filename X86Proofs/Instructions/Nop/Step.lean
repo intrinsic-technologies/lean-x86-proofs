@@ -19,34 +19,31 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
 /-- After a form that only sets `Next_IP := nextIP`, RIP is `nextIP`. -/
-theorem afterStep_withNextIP_rip [Bindings] {s : RamState} (h : ReadyToStep s) (length : Nat)
+theorem afterStep_withNextIP_rip [Bindings] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s) (length : Nat)
     (nextIP : BitVec 64) :
     (afterStep s length fun t => withNextIP t nextIP).RIP = nextIP := by
   simp [afterStep, finishStep, withNextIP, afterFetches, beforeFetch, resetStepFields,
     h.ready.repeatClear, h.ready.msr]
 
 /-- Preservation: after a form that only sets `Next_IP`, the state is ready to step again. -/
-theorem ReadyToStep.afterStep_withNextIP [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) (nextIP : BitVec 64) :
-    ReadyToStep (afterStep s length fun t => withNextIP t nextIP) := by
-  have hst : SameControls s (afterStep s length fun t => withNextIP t nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass, hc.debug,
-      hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+theorem ReadyToStep.afterStep_withNextIP [Bindings] [MemoryModel σ] {s : X86.State σ}
+    (h : ReadyToStep s) (length : Nat) (nextIP : BitVec 64) :
+    ReadyToStep (afterStep s length fun t => withNextIP t nextIP) :=
+  h.of_fixedPart (by
+    simp only [fixedPart, afterStep, finishStep, withNextIP, afterFetches, beforeFetch,
+      resetStepFields]) rfl
 
+omit translation events in
 /-- A step whose form only sets `Next_IP` changes only RIP (besides the per-step bookkeeping). -/
-theorem AgreesExcept.afterStep_withNextIP (s : RamState) (length : Nat) (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_withNextIP [MemoryLayout σ] (s : X86.State σ) (length : Nat)
+    (nextIP : BitVec 64) :
     AgreesExcept [.rip] s (afterStep s length fun t => withNextIP t nextIP) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | reg r => rfl
     | flags => rfl
@@ -59,46 +56,48 @@ theorem AgreesExcept.afterStep_withNextIP (s : RamState) (length : Nat) (nextIP 
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => rfl
   · simp only [fixedPart, afterStep, finishStep, withNextIP, afterFetches, beforeFetch, resetStepFields]
 
 /-- Layer 3 for `nop` (`90`): one `step` only moves RIP to RIP + 1. -/
-theorem nop_step [Bindings] (s : RamState) (h : ReadyToStep s)
-    (hcode : BytesAt s s.RIP [0x90]) (hlow : s.RIP.toNat + 1 ≤ 2^32) :
-    X86.Machine.step s =
+theorem nop_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s)
+    (hcode : BytesAt s s.RIP [0x90]) (hlow : s.RIP.toNat + 1 ≤ memoryLimit σ) :
+    X86.Machine.step s translation events =
       some (.next (afterStep s 1 fun t => withNextIP t (BitVec.add s.RIP 1#64))) := by
   have hdecode := decodeLegacy0_run_of_90 s h hcode hlow
   rw [nop_form _ _ _ rfl] at hdecode
-  apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
+  apply eq_of_finishDecoded (fun t : X86.State σ => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_none_legacy0 s _ h 0x90 [] (legacyOpcode_of_check _ ⟨by decide, by decide⟩)
-    hcode hlow hdecode (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+    hcode hlow hdecode (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
 
 /-- Layer 3 for `66 90` (`xchg ax, ax`): one `step` only moves RIP to RIP + 2. -/
-theorem nop_66_step [Bindings] (s : RamState) (h : ReadyToStep s)
-    (hcode : BytesAt s s.RIP [0x66, 0x90]) (hlow : s.RIP.toNat + 2 ≤ 2^32) :
-    X86.Machine.step s =
+theorem nop_66_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s)
+    (hcode : BytesAt s s.RIP [0x66, 0x90]) (hlow : s.RIP.toNat + 2 ≤ memoryLimit σ) :
+    X86.Machine.step s translation events =
       some (.next (afterStep s 2 fun t => withNextIP t (BitVec.add s.RIP 2#64))) := by
   have hdecode := decodeLegacy0_run_of_66_90 s h hcode hlow
   rw [nop_form _ _ _ rfl] at hdecode
-  apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
+  apply eq_of_finishDecoded (fun t : X86.State σ => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_66_legacy0 s _ h 0x90 [] (legacyOpcode_of_check _ ⟨by decide, by decide⟩)
-    hcode hlow hdecode (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+    hcode hlow hdecode (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
 
 /-- Layer 3 for `nop r/m32` with a register operand (`0F 1F /0`, `mod = 3`): one `step` only
 moves RIP to RIP + 3. -/
-theorem nop_r_step [Bindings] (s : RamState) (h : ReadyToStep s) (modrm : UInt8)
+theorem nop_r_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 0)
-    (hcode : BytesAt s s.RIP [0x0F, 0x1F, modrm]) (hlow : s.RIP.toNat + 3 ≤ 2^32) :
-    X86.Machine.step s =
+    (hcode : BytesAt s s.RIP [0x0F, 0x1F, modrm]) (hlow : s.RIP.toNat + 3 ≤ memoryLimit σ) :
+    X86.Machine.step s translation events =
       some (.next (afterStep s 3 fun t => withNextIP t (BitVec.add s.RIP 3#64))) := by
   have hdecode := decodeLegacy1_run_of_0F_1F_register s h modrm hmod hreg hcode hlow
   rw [nop_r_form _ _ _ rfl] at hdecode
-  apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
+  apply eq_of_finishDecoded (fun t : X86.State σ => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_none_legacy1 s _ h 0x1F [modrm] (by decide) hcode hlow hdecode
-    (in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma)
+    (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
 
 end X86Proofs

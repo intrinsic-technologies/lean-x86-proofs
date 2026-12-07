@@ -22,6 +22,11 @@ lean-x86 draws) and the undefined result as `u`; `shldOracleBits` is how many bi
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- `x` shifted left by `c`, the low `c` bits filled from the top of `y` (for `c ≤ n`). -/
 def shldResult {n : Nat} (c : Nat) (x y : BitVec n) : BitVec n := x <<< c ||| y >>> (n - c)
 
@@ -116,8 +121,9 @@ theorem shld_operation {σ : Type} (s : X86.State σ) (n : Nat) (hn : n = 16 ∨
       unfold X86.Instructions.Operations.SHLD
       simp only [isParityEven8_run]
       repeat spec_bind_rfl
-      simp only [Int.cast_ofNat_Int, Int.reduceSub, Int.reduceAdd, Int.reduceToNat,
-        unsigned_extractLsb', Nat.reducePow]
+      simp only [Int.cast_ofNat_Int, Int.reduceBEq, Bool.false_eq_true, ↓reduceIte, sliceInclusive_eq,
+        bitSlice_get_bitVec, Int.reduceSub, Int.reduceAdd, Int.reduceToNat, unsigned_extractLsb',
+        Nat.reducePow]
       first | rw [hc32 (by decide)] | rw [hc64 rfl]
       simp
   have e0 : ((c : Int) == 0) = false := by simp; omega
@@ -131,8 +137,9 @@ theorem shld_operation {σ : Type} (s : X86.State σ) (n : Nat) (hn : n = 16 ∨
     unfold X86.Instructions.Operations.SHLD
     simp only [isParityEven8_run]
     repeat spec_bind_rfl
-    simp only [Int.cast_ofNat_Int, Int.reduceSub, Int.reduceAdd, Int.reduceToNat,
-      unsigned_extractLsb', Nat.reducePow]
+    simp only [Int.cast_ofNat_Int, Int.reduceBEq, Bool.false_eq_true, ↓reduceIte, sliceInclusive_eq,
+      bitSlice_get_bitVec, Int.reduceSub, Int.reduceAdd, Int.reduceToNat, unsigned_extractLsb',
+      Nat.reducePow]
     rw [hc32 (by decide)]
     simp only [e0, e1, h0, hb, Bool.false_eq_true, ↓reduceIte]
     repeat spec_bind_rfl
@@ -145,8 +152,9 @@ theorem shld_operation {σ : Type} (s : X86.State σ) (n : Nat) (hn : n = 16 ∨
     unfold X86.Instructions.Operations.SHLD
     simp only [isParityEven8_run]
     repeat spec_bind_rfl
-    simp only [Int.cast_ofNat_Int, Int.reduceSub, Int.reduceAdd, Int.reduceToNat,
-      unsigned_extractLsb', Nat.reducePow]
+    simp only [Int.cast_ofNat_Int, Int.reduceBEq, Bool.false_eq_true, ↓reduceIte, sliceInclusive_eq,
+      bitSlice_get_bitVec, Int.reduceSub, Int.reduceAdd, Int.reduceToNat, unsigned_extractLsb',
+      Nat.reducePow]
     first | rw [hc32 (by decide)] | rw [hc64 rfl]
     simp only [e0, h0, hb, Bool.false_eq_true, ↓reduceIte]
     simp (disch := omega) only [decide_eq_false, decide_eq_true, Bool.false_eq_true, ↓reduceIte]

@@ -23,7 +23,7 @@ theorem push_fs_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List U
   have hlow' : s.RIP.toNat + (pre ++ [0x0F, 0xA0]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy1_run_of_A0_push s h _ (pre.length + 1) hcode hlow'
     (by simp) (by omega) _ hrex2
   obtain ⟨hd, hss⟩ := call_start h (pre.length + 1 + 2)
@@ -53,7 +53,7 @@ theorem push16_fs_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List
   have hlow' : s.RIP.toNat + (pre ++ [0x0F, 0xA0]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy1_run_of_A0_push s h _ (pre.length + 1) hcode hlow'
     (by simp) (by omega) _ hrex2
   obtain ⟨hd, hss⟩ := call_start h (pre.length + 1 + 2)

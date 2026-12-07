@@ -8,7 +8,11 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem maxpd_xmm_m128_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
+theorem maxpd_xmm_m128_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (haddr : ctx.address_size = asz)
     (hlock : ctx.lock_prefix_present = false)
@@ -20,9 +24,9 @@ theorem maxpd_xmm_m128_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t) (hsse : Prelude.SupportedSSE Bindings.processor t)
-    (halign : lin.toNat % 16 = 0) (hlow : lin.toNat + 16 ≤ 2^32)
-    (hmem : ∀ i, i < 16 → (t.external[lin + BitVec.ofNat 64 i]?).isSome)
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t) (hsse : Prelude.SupportedSSE Bindings.processor t)
+    (halign : lin.toNat % 16 = 0) (hlow : lin.toNat + 16 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin 16)
     (hm : MxcsrPre t)
     (hok : maxpOk 64 t.MXCSR ((Operand.xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 128).read t)
       ((Operand.mem lin : Operand 128).read t)) :
@@ -38,8 +42,6 @@ theorem maxpd_xmm_m128_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec
   unfold X86.Instructions.MAXPD_XMMpd_MEMpd
   simp only [haddr, hlock, hrep, hvex, hevex]
   refine (specM_bind_run _ _ hea).trans ?_
-  spec_bind_rfl
-  spec_bind_rfl
   refine (specM_bind_run _ _ (readXMM128_run _ _ hmode)).trans ?_
   refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
   spec_run [
@@ -55,7 +57,7 @@ theorem maxpd_xmm_m128_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec
     hmode.of_cs_lma_eq rfl rfl
   refine (writeXMM128_run _ _ _ hm').trans ?_
   simp only [writeResult, Operand.write_xmm, Operand.write_mxcsr, Operand.read_xmm,
-    concatBits_xmm_reg]
+    concatBits_gprNumber]
   rfl
 
 end X86Proofs

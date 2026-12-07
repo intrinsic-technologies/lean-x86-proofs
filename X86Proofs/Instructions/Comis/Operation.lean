@@ -29,8 +29,8 @@ def comisExc (e : Nat) (mx : BitVec 32) (a : BitVec 128) (b : BitVec e) : BitVec
 def comisOk (e : Nat) (mx : BitVec 32) (a : BitVec 128) (b : BitVec e) : Prop :=
   FpCompareOk e true mx (a.extractLsb' 0 e) b
 
-theorem comis_operation [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
-    (s : X86.Machine.RamState) (a : BitVec 128) (b : BitVec e) (ctx : Instruction_Context)
+theorem comis_operation {σ : Type} [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
+    (s : X86.State σ) (a : BitVec 128) (b : BitVec e) (ctx : Instruction_Context)
     (mod : BitVec 2) (hb : ctx.evex_b = 0) (hm : MxcsrPre s) (hok : comisOk e s.MXCSR a b) :
     (X86.Instructions.Operations.COMISf e 128 a b ctx mod).run s =
       (.ok (), setFlags { s with MXCSR := mxOr s.MXCSR (comisExc e s.MXCSR a b) }

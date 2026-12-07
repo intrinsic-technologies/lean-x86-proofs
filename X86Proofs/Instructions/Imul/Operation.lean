@@ -24,6 +24,11 @@ product (`ofInt_toInt_mul`, `Core/Bits.lean`).
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- The signed `2n`-bit product of `x` and `y`, as (low half, high half). -/
 def imulWideResult {n : Nat} (x y : BitVec n) : BitVec n × BitVec n :=
   let p := x.toInt * y.toInt
@@ -118,10 +123,9 @@ theorem imul_wide_operation {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86
     unfold X86.Instructions.Operations.IMUL_DOUBLE
     simp only [x86_runtime]
     spec_bind_rfl
-    spec_bind_with raxLow_run s _ (by decide)
+    spec_bind_with rax_run s
+    simp (disch := decide) only [extractLsb'_zero_eq_setWidth]
     simp only [Int.reduceToNat, Int.pow_zero, Int.ediv_one]
-    spec_bind_rfl
-    spec_bind_rfl
     spec_bind_with rax_run _
     spec_bind_with liftM_mergeGPR_run _ _ (by decide) _ _
     spec_bind_with raxWrite_run _ _
@@ -153,10 +157,9 @@ theorem imul_wide_operation8 {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X8
   unfold X86.Instructions.Operations.IMUL_DOUBLE
   simp only [x86_runtime]
   spec_bind_rfl
-  spec_bind_with raxLow_run s _ (by decide)
-  simp only [Int.reduceToNat, sliceInclusive_eq, Int.reduceSub, Int.reduceAdd,
-    x86_runtime, Int.pow_zero, Int.ediv_one]
-  spec_bind_rfl
+  spec_bind_with rax_run s
+  simp (disch := decide) only [extractLsb'_zero_eq_setWidth]
+  simp only [Int.reduceToNat, x86_runtime, Int.pow_zero, Int.ediv_one]
   spec_bind_with axWrite_run _ _
   rw [← Operand.write_reg_eq_set]
   simp only [Operand.write_setFlags]

@@ -35,7 +35,7 @@ def cvtpi2psFlags (mx : BitVec 32) (a : BitVec 128) (b : BitVec 64) : BitVec 6 :
 def cvtpi2psOk (mx : BitVec 32) (_a : BitVec 128) (b : BitVec 64) : Prop :=
   ∀ i < 2, FpFromIntOk 32 32 mx (lane 32 b i)
 
-theorem cvtpi2ps_operation [X86.Machine.Bindings] (s : X86.Machine.RamState) (a : BitVec 128)
+theorem cvtpi2ps_operation {σ : Type} [X86.Machine.Bindings] (s : X86.State σ) (a : BitVec 128)
     (b : BitVec 64) (hm : MxcsrPre s) (hok : cvtpi2psOk s.MXCSR a b) :
     (X86.Instructions.Operations.CVTPI2PS a b).run s =
       (.ok (cvtpi2psSpec s.MXCSR a b),

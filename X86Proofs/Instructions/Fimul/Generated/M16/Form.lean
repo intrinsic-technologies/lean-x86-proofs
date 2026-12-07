@@ -26,7 +26,7 @@ theorem fimul_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (hlow : lin.toNat + 2 ≤ 2^32)
     (hmem : ∀ i, i < 2 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
     (X86.Instructions.FIMUL_ST0_MEMmem16int ip ctx mod reg rm opcode).run s =
-      some (.ok (), x87Out (dataAccess t "load") next 6
+      (.ok (), x87Out (dataAccess t "load") next 6
         (fprSet t.FP87 (fswTop t.FP87_Status)
             (x87Arith .mul t.FP87_Control t.FP87[fprIndex (fswTop t.FP87_Status)]
             (x87FromInt (size := 16) ((Operand.mem lin : Operand 16).read t))).1)
@@ -46,26 +46,26 @@ theorem fimul_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (.inl rfl) hlow hmem
   unfold X86.Instructions.FIMUL_ST0_MEMmem16int
   simp only [haddr, hlock]
-  refine (partialSpecM_liftTotal_bind_run _ _ hea).trans ?_
-  simp only [hrip]
+  refine (specM_bind_run _ _ hea).trans ?_
+  refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
   have h0' : ftwTag t.FP87_Tag_Word (fswTop t.FP87_Status + 0) ≠ 3 := by simpa using h0
-  pspec_run_until [FP87.Is_Enabled => isEnabled_run hcr0,
+  spec_run_until [FP87.Is_Enabled => isEnabled_run hcr0,
     FP87.Check_For_Pending_Unmasked_Floating_Point_Exceptions => checkPending_run _ hes]
-  refine partialSpecM_tryCatch_run _ _ ?_
-  pspec_run_until [FP87.Read_STi => readSTi_run _ _ 0 rfl,
+  refine specM_tryCatch_run _ _ ?_
+  spec_run_until [FP87.Read_STi => readSTi_run _ _ 0 rfl,
     Logical_Mem_Read => hread,
-    FP87.Convert_From_Integer => partialResult_lift_run (fp87ConvertFromInteger_eq16 _) _]
-  refine (partialSpecM_liftTotal_bind_run _ _ (fmul_operation _ _ _ 0 0 _ ?_ ?_ ?_ ?_)).trans ?_
+    FP87.Convert_From_Integer => liftM_run_of_ok (fp87ConvertFromInteger_eq16 _) _]
+  refine (specM_bind_run _ _ (fmul_operation _ _ _ 0 0 _ ?_ ?_ ?_ ?_)).trans ?_
   · exact h0'
   · exact h0'
   · exact hm
   · simpa only [dataAccess_FP87_Control, dataAccess_FP87, add_zero3, add_zero3'] using hok
-  pspec_run_until [FP87.Is_Unmasked_Pre_Computation_Exception =>
+  spec_run_until [FP87.Is_Unmasked_Pre_Computation_Exception =>
       isUnmaskedPre_masked _ _ (by exact hm),
     X86.Helpers.ST_write => stWrite_run _ _ 0 rfl _,
     FP87.Process_Exceptions => processExceptions_run _ _ (by exact hm),
     X86.UNSPECIFIED => unspecified1_run _]
-  refine (partialSpecM_liftTotal_run _ (updateInstructionInfo_run _ _ _ _ _ _ ?_ ?_ ?_)).trans ?_
+  refine (updateInstructionInfo_run _ _ _ _ _ _ ?_ ?_ ?_).trans ?_
   · exact hmode.of_cs_lma_eq rfl rfl
   · show fswES (x87ArithFsw t.FP87_Status t.FP87_Status (dataAccess t "load").oracle _ _) = 0
     simpa using hes

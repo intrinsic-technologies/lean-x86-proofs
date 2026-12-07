@@ -42,7 +42,7 @@ theorem cvtss2si_r64_m32_step [Bindings] (s : RamState) (h : ReadyToStep s)
     rw [hlen']; exact hlow
   have h5 := am.tail_length_le
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hsse' (k : Nat) : Prelude.SupportedSSE Bindings.processor (afterFetches (beforeFetch s) k) :=
     SupportedSSE.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       hsse
@@ -107,7 +107,7 @@ theorem cvtss2si_r64_m32_a32_step [Bindings] (s : RamState) (h : ReadyToStep s)
     rw [hlen']; exact hlow
   have h5 := am.tail_length_le
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hsse' (k : Nat) : Prelude.SupportedSSE Bindings.processor (afterFetches (beforeFetch s) k) :=
     SupportedSSE.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       hsse

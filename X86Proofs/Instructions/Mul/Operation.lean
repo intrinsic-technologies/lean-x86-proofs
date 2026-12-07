@@ -16,6 +16,11 @@ same as a `StatusFlagsOutcome`, the undefined flags `none`.
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- The unsigned `2n`-bit product of `x` and `y`, as (low half, high half). -/
 def mulResult {n : Nat} (x y : BitVec n) : BitVec n × BitVec n :=
   let p := BitVec.ofNat (n + n) (x.toNat * y.toNat)
@@ -88,10 +93,9 @@ theorem mul_operation {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.State
     unfold X86.Instructions.Operations.MUL
     simp only [x86_runtime, liftM_ok]
     spec_bind_rfl
-    spec_bind_with raxLow_run s _ (by decide)
+    spec_bind_with rax_run s
+    simp (disch := decide) only [extractLsb'_zero_eq_setWidth]
     simp only [Int.reduceToNat, ofInt_natMul_lo, ofInt_natMul_hi]
-    spec_bind_rfl
-    spec_bind_rfl
     spec_bind_with rax_run _
     spec_bind_with liftM_mergeGPR_run _ _ (by decide) _ _
     spec_bind_with raxWrite_run _ _
@@ -122,10 +126,9 @@ theorem mul_operation8 {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.Stat
   unfold X86.Instructions.Operations.MUL
   simp only [x86_runtime, liftM_ok]
   spec_bind_rfl
-  spec_bind_with raxLow_run s _ (by decide)
-  simp only [Int.reduceToNat, sliceInclusive_eq, Int.reduceSub, Int.reduceAdd,
-    x86_runtime, ofInt_natMul_hi]
-  spec_bind_rfl
+  spec_bind_with rax_run s
+  simp (disch := decide) only [extractLsb'_zero_eq_setWidth, Int.reduceToNat, x86_runtime,
+    ofInt_natMul_hi]
   rw [ofInt_natMul]
   spec_bind_with axWrite_run _ _
   rw [← Operand.write_reg_eq_set]

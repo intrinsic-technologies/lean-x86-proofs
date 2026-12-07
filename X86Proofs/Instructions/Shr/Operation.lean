@@ -19,6 +19,11 @@ undefined flags are `none`.
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- Result and flags of shifting `x` right (logically) by the masked count `c`. `old` are the
 flags before; `of` and `af` are the unspecified OF (for `c ≥ 2`) and AF bits. -/
 def shrSpec {n : Nat} (old : StatusFlags) (of af : Bool) (c : Nat) (x : BitVec n) : BitVec n × StatusFlags :=
@@ -74,6 +79,7 @@ theorem shr_operation {σ : Type} (s : X86.State σ) (n : Nat)
     simp only [isParityEven8_run]
     repeat spec_bind_rfl
     simp only [Int.cast_ofNat_Int, Int.reduceBEq, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat,
+      bitSlice_get_bitVec,
       unsigned_extractLsb', Nat.reducePow]
     first | rw [hc32 (by decide)] | rw [hc64 rfl]
     by_cases h0 : c = 0

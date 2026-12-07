@@ -29,8 +29,8 @@ def divsFlags (e : Nat) (mx : BitVec 32) (a : BitVec 128) (b : BitVec e) : BitVe
 def divsOk (e : Nat) (mx : BitVec 32) (a : BitVec 128) (b : BitVec e) : Prop :=
   FpArithOk e .FP_DIV mx (a.extractLsb' 0 e) b
 
-theorem divs_operation [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
-    (s : X86.Machine.RamState) (a : BitVec 128) (b : BitVec e) (ctx : Instruction_Context)
+theorem divs_operation {σ : Type} [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
+    (s : X86.State σ) (a : BitVec 128) (b : BitVec e) (ctx : Instruction_Context)
     (mod : BitVec 2) (hb : ctx.evex_b = 0) (hm : MxcsrPre s) (hok : divsOk e s.MXCSR a b) :
     (X86.Instructions.Operations.DIVSf e 128 a b ctx mod).run s =
       (.ok (divsSpec e s.MXCSR a b),

@@ -16,9 +16,10 @@ theorem decodeLegacy0_run_of_fxtract [Bindings] (s : RamState) (h : ReadyToStep 
     (ctx : Instruction_Context) (hrex2 : ctx.rex2_prefix_present = false) :
     (Decode_Legacy_0 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run
         (afterFetches (beforeFetch s) (j + 1)) =
-      (X86.Instructions.FXTRACT (BitVec.add s.RIP (BitVec.ofNat 64 (j + 2))) ctx (modrmMod modrm)
-          (modrmReg modrm) (modrmRm modrm) 0xD9).run
-          (afterFetches (beforeFetch s) (j + 3)) := by
+      some
+          ((X86.Instructions.FXTRACT (BitVec.add s.RIP (BitVec.ofNat 64 (j + 2))) ctx
+          (modrmMod modrm) (modrmReg modrm) (modrmRm modrm) 0xD9).run
+          (afterFetches (beforeFetch s) (j + 3))) := by
   rw [← add_ofNat_add]
   exact decodeLegacy0_run_of_modrm_at_partial s h bytes j 0xD9 modrm hcode hlow hop hm hj
     ctx _ _ (fun a u hf hmode => decodeLegacy0_run_of_opcodeD9 a u _ ctx hrex2 hf hmode)

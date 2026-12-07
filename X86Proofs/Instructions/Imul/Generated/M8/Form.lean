@@ -6,7 +6,12 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem imul_m8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem imul_m8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (rm : BitVec 3) (haddr : ctx.address_size = asz)
     (hlock : ctx.lock_prefix_present = false) (off next addr : BitVec 64) (seg : Segment)
@@ -14,8 +19,8 @@ theorem imul_m8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s = (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hlow : lin.toNat + 1 ≤ 2^32)
-    (hmem : ∀ i, i < 1 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hlow : lin.toNat + 1 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin (1)) :
     (X86.Instructions.IMUL_MEMb ip ctx mod rm).run s =
       let u := dataAccess t "load"
       let r := imulWideSpec (fun i => oracleBit (oracleSkip u.oracle i))

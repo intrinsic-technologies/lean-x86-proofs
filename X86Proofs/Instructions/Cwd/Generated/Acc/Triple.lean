@@ -3,41 +3,45 @@ import X86Proofs.Program.Compose
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
 
-def cqoEffect (p : BitVec 64) (len : Nat) (s : RamState) : Effect :=
+variable {τ : Type} [PhysicalMemory τ] {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+def cqoEffect (p : BitVec 64) (len : Nat) (s : X86.State τ) : Effect :=
   { rip := p + BitVec.ofNat 64 len
     writes := [⟨(Operand.reg 2 : Operand 64),
       cwdSpec ((Operand.reg 0 : Operand 64).read s)⟩] }
 
-@[simp] theorem cqoEffect_components (p : BitVec 64) (len : Nat) (s : RamState) :
+@[simp] theorem cqoEffect_components (p : BitVec 64) (len : Nat) (s : X86.State τ) :
     (cqoEffect p len s).components = [.reg 2, .rip] := rfl
 
-def cdqEffect (p : BitVec 64) (len : Nat) (s : RamState) : Effect :=
+def cdqEffect (p : BitVec 64) (len : Nat) (s : X86.State τ) : Effect :=
   { rip := p + BitVec.ofNat 64 len
     writes := [⟨(Operand.reg 2 : Operand 64),
       (cwdSpec ((Operand.reg 0 : Operand 32).read s)).setWidth 64⟩] }
 
-@[simp] theorem cdqEffect_components (p : BitVec 64) (len : Nat) (s : RamState) :
+@[simp] theorem cdqEffect_components (p : BitVec 64) (len : Nat) (s : X86.State τ) :
     (cdqEffect p len s).components = [.reg 2, .rip] := rfl
 
-def cwdEffect (p : BitVec 64) (len : Nat) (s : RamState) : Effect :=
+def cwdEffect (p : BitVec 64) (len : Nat) (s : X86.State τ) : Effect :=
   { rip := p + BitVec.ofNat 64 len
     writes := [⟨(Operand.reg 2 : Operand 64),
       mergeGPR 16 (cwdSpec ((Operand.reg 0 : Operand 16).read s))
         ((Operand.reg 2 : Operand 64).read s)⟩] }
 
-@[simp] theorem cwdEffect_components (p : BitVec 64) (len : Nat) (s : RamState) :
+@[simp] theorem cwdEffect_components (p : BitVec 64) (len : Nat) (s : X86.State τ) :
     (cwdEffect p len s).components = [.reg 2, .rip] := rfl
 
-theorem cqo_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem cqo_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) :
-    StepEffect (fun s => s.RIP = p) (codeRange p [rex, 0x99]) (cqoEffect p 2) := by
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p [rex, 0x99]) (cqoEffect p 2) := by
   have hr := hrex.rexPrefix
   rintro s h hcode hp
   subst hp
-  have hlow : s.RIP.toNat + 2 ≤ 2^32 := by
-    have := hcode.low (by simp) (by simp)
+  have hlow : s.RIP.toNat + 2 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
     simp only [List.length_cons, List.length_nil] at this
     omega
   have hstep := cqo_step s h [rex] (by simpa using hr.scanPrefix) (by simp)
@@ -50,6 +54,21 @@ theorem cqo_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
   show Operand.read _ _ = _
   rw [Operand.read_afterStep]
   simp only [Operand.read_writeResult_self]
+
+theorem cqo_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p [rex, 0x99]) (cqoEffect p 2) := by
+  have hr := hrex.rexPrefix
+  refine StepExact.of_keeps (fun s h hcode hp => ?_) (fun _ _ => by simp [Component.isMem])
+  subst hp
+  have hlow : s.RIP.toNat + 2 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  exact ⟨_, cqo_step s h [rex] (by simpa using hr.scanPrefix) (by simp)
+    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
+    (by rw [scanContext_rex _ _ hr]; exact hrex.rex_w s.DS)
+    hcode.bytesAt hlow, rfl⟩
 
 theorem cqo_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) :
@@ -64,12 +83,12 @@ theorem cqo_triple [Bindings] (p : BitVec 64) :
       (Effect.post (cqoEffect p 2)) :=
   cqo_triple_of_bytes p 0x48 (by unfold RexWPrefix; decide)
 
-theorem cdq_effect_step [Bindings] (p : BitVec 64) :
-    StepEffect (fun s => s.RIP = p) (codeRange p [0x99]) (cdqEffect p 1) := by
+theorem cdq_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) :
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p [0x99]) (cdqEffect p 1) := by
   rintro s h hcode hp
   subst hp
-  have hlow : s.RIP.toNat + 1 ≤ 2^32 := by
-    have := hcode.low (by simp) (by simp)
+  have hlow : s.RIP.toNat + 1 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
     simp only [List.length_cons, List.length_nil] at this
     omega
   have hstep := cdq_step s h [] (by simp) (by simp)
@@ -84,6 +103,20 @@ theorem cdq_effect_step [Bindings] (p : BitVec 64) :
   rw [Operand.read_afterStep]
   simp only [Operand.read_writeResult_self32]
 
+theorem cdq_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p [0x99]) (cdqEffect p 1) := by
+  refine StepExact.of_keeps (fun s h hcode hp => ?_) (fun _ _ => by simp [Component.isMem])
+  subst hp
+  have hlow : s.RIP.toNat + 1 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  exact ⟨_, cdq_step s h [] (by simp) (by simp)
+    (by rfl) (by rfl)
+    (by rfl)
+    (by rfl)
+    hcode.bytesAt hlow, rfl⟩
+
 theorem cdq_triple [Bindings] (p : BitVec 64) :
     Triple (fun s => s.RIP = p) (codeRange p [0x99])
       (Effect.post (cdqEffect p 1)) :=
@@ -91,12 +124,12 @@ theorem cdq_triple [Bindings] (p : BitVec 64) :
     (by rw [cdqEffect_components]; simp [Component.Covers]) _)
     (cdq_effect_step p)
 
-theorem cwd_effect_step [Bindings] (p : BitVec 64) :
-    StepEffect (fun s => s.RIP = p) (codeRange p [0x66, 0x99]) (cwdEffect p 2) := by
+theorem cwd_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) :
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p [0x66, 0x99]) (cwdEffect p 2) := by
   rintro s h hcode hp
   subst hp
-  have hlow : s.RIP.toNat + 2 ≤ 2^32 := by
-    have := hcode.low (by simp) (by simp)
+  have hlow : s.RIP.toNat + 2 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
     simp only [List.length_cons, List.length_nil] at this
     omega
   have hstep := cwd_step s h [0x66] (by simpa using scanPrefix_66) (by simp)
@@ -112,6 +145,20 @@ theorem cwd_effect_step [Bindings] (p : BitVec 64) :
   simp only [Operand.read_writeResult_self_merge, Operand.read_afterFetches,
     Operand.read_beforeFetch]
 
+theorem cwd_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p [0x66, 0x99]) (cwdEffect p 2) := by
+  refine StepExact.of_keeps (fun s h hcode hp => ?_) (fun _ _ => by simp [Component.isMem])
+  subst hp
+  have hlow : s.RIP.toNat + 2 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  exact ⟨_, cwd_step s h [0x66] (by simpa using scanPrefix_66) (by simp)
+    (by rfl) (by rfl)
+    (by rfl)
+    (by rfl)
+    hcode.bytesAt hlow, rfl⟩
+
 theorem cwd_triple [Bindings] (p : BitVec 64) :
     Triple (fun s => s.RIP = p) (codeRange p [0x66, 0x99])
       (Effect.post (cwdEffect p 2)) :=
@@ -122,15 +169,15 @@ theorem cwd_triple [Bindings] (p : BitVec 64) :
 attribute [x86_compose] cqoEffect cdqEffect cwdEffect
 
 @[x86_local] theorem cqoEffect_local {p : BitVec 64} {len : Nat} :
-    Effect.Local (cqoEffect p len) := by
+    Effect.Local (σ := τ) (cqoEffect p len) := by
   effect_local [cqoEffect]
 
 @[x86_local] theorem cdqEffect_local {p : BitVec 64} {len : Nat} :
-    Effect.Local (cdqEffect p len) := by
+    Effect.Local (σ := τ) (cdqEffect p len) := by
   effect_local [cdqEffect]
 
 @[x86_local] theorem cwdEffect_local {p : BitVec 64} {len : Nat} :
-    Effect.Local (cwdEffect p len) := by
+    Effect.Local (σ := τ) (cwdEffect p len) := by
   effect_local [cwdEffect]
 
 end X86Proofs

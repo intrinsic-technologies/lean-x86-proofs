@@ -7,26 +7,30 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem sub_r8_r8_rev_step [Bindings] (s : RamState) (h : ReadyToStep s) (modrm : UInt8)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem sub_r8_r8_rev_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (modrm : UInt8)
     (hmod : modrmMod modrm = 3)
     (hreg8 : (modrmReg modrm).toNat < 4) (hrm8 : (modrmRm modrm).toNat < 4)
-    (hcode : BytesAt s s.RIP [0x2A, modrm]) (hlow : s.RIP.toNat + 2 ≤ 2^32) :
+    (hcode : BytesAt s s.RIP [0x2A, modrm]) (hlow : s.RIP.toNat + 2 ≤ memoryLimit σ) :
     let dst : Operand 8 := .reg (gprNumber 0 0 (modrmReg modrm))
     let src : Operand 8 := .reg (gprNumber 0 0 (modrmRm modrm))
-    X86.Machine.step s = some (.next (afterStep s 2 fun t =>
+    X86.Machine.step s translation events = some (.next (afterStep s 2 fun t =>
       writeOutputs t dst (subSpec (dst.read t) (src.read t)) 0
         (BitVec.add s.RIP 2#64))) := by
   have hdecode := decodeLegacy0_run_of_2A s h modrm hmod hcode hlow
   have hmode : In64BitMode (afterFetches (beforeFetch s) 3) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   rw [sub_r8_r8_rev_form _ _ (legacyContext s.DS) (modrmReg modrm) (modrmRm modrm) hmode
     (.inr (gprNumber_zero_lt_four hreg8)) (.inr (gprNumber_zero_lt_four hrm8)) rfl] at hdecode
-  apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
+  apply eq_of_finishDecoded (fun t : X86.State σ => some (StepResult.next (finishStep t)))
   · first | exact h.ready.repeatClear | (simp only [writeOutputs, Operand.write_repeat]; exact h.ready.repeatClear)
   exact step_none_legacy0 s _ h 0x2A [modrm]
     (legacyOpcode_of_check _ ⟨by decide, by decide⟩) hcode hlow hdecode (hmode.of_cs_lma_eq rfl rfl)
 
-theorem sub_r8_r8_rev_ready [Bindings] {s : RamState} (h : ReadyToStep s) (modrm : UInt8) :
+theorem sub_r8_r8_rev_ready [Bindings] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s) (modrm : UInt8) :
     let dst : Operand 8 := .reg (gprNumber 0 0 (modrmReg modrm))
     let src : Operand 8 := .reg (gprNumber 0 0 (modrmRm modrm))
     ReadyToStep (afterStep s 2 fun t =>
@@ -34,25 +38,25 @@ theorem sub_r8_r8_rev_ready [Bindings] {s : RamState} (h : ReadyToStep s) (modrm
         (BitVec.add s.RIP 2#64)) :=
   ReadyToStep.afterStep_writeOutputs h 2 _ _ 0 _
 
-theorem sub_r8_r8_rev_rex_step [Bindings] (s : RamState) (h : ReadyToStep s) (rex modrm : UInt8)
+theorem sub_r8_r8_rev_rex_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (rex modrm : UInt8)
     (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3)
-    (hcode : BytesAt s s.RIP [rex, 0x2A, modrm]) (hlow : s.RIP.toNat + 3 ≤ 2^32) :
+    (hcode : BytesAt s s.RIP [rex, 0x2A, modrm]) (hlow : s.RIP.toNat + 3 ≤ memoryLimit σ) :
     let dst : Operand 8 := .reg (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
     let src : Operand 8 := .reg (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))
-    X86.Machine.step s = some (.next (afterStep s 3 fun t =>
+    X86.Machine.step s translation events = some (.next (afterStep s 3 fun t =>
       writeOutputs t dst (subSpec (dst.read t) (src.read t)) 0
         (BitVec.add s.RIP 3#64))) := by
   have hdecode := decodeLegacy0_run_of_rex_2A s h rex modrm hmod hcode hlow
   have hmode : In64BitMode (afterFetches (beforeFetch s) 4) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   rw [sub_r8_r8_rev_form _ _ (rexContext s.DS rex.toBitVec) (modrmReg modrm) (modrmRm modrm) hmode
     (.inl rfl) (.inl rfl) rfl] at hdecode
-  apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
+  apply eq_of_finishDecoded (fun t : X86.State σ => some (StepResult.next (finishStep t)))
   · first | exact h.ready.repeatClear | (simp only [writeOutputs, Operand.write_repeat]; exact h.ready.repeatClear)
   exact step_rex_legacy0 s _ h rex 0x2A [modrm] hrex
     (legacyOpcode_of_check _ ⟨by decide, by decide⟩) hcode hlow hdecode (hmode.of_cs_lma_eq rfl rfl)
 
-theorem sub_r8_r8_rev_rex_ready [Bindings] {s : RamState} (h : ReadyToStep s) (rex modrm : UInt8) :
+theorem sub_r8_r8_rev_rex_ready [Bindings] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s) (rex modrm : UInt8) :
     let dst : Operand 8 := .reg (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
     let src : Operand 8 := .reg (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))
     ReadyToStep (afterStep s 3 fun t =>
@@ -60,26 +64,26 @@ theorem sub_r8_r8_rev_rex_ready [Bindings] {s : RamState} (h : ReadyToStep s) (r
         (BitVec.add s.RIP 3#64)) :=
   ReadyToStep.afterStep_writeOutputs h 3 _ _ 0 _
 
-theorem sub_r8_r8_rev_norex_step [Bindings] (s : RamState) (h : ReadyToStep s) (modrm : UInt8)
+theorem sub_r8_r8_rev_norex_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hcode : BytesAt s s.RIP [0x2A, modrm])
-    (hlow : s.RIP.toNat + 2 ≤ 2^32) :
+    (hlow : s.RIP.toNat + 2 ≤ memoryLimit σ) :
     let dst : Operand 8 := (Operand.byteReg (modrmReg modrm))
     let src : Operand 8 := (Operand.byteReg (modrmRm modrm))
-    X86.Machine.step s = some (.next (afterStep s 2 fun t =>
+    X86.Machine.step s translation events = some (.next (afterStep s 2 fun t =>
       writeOutputs t dst (subSpec (dst.read t) (src.read t)) 0
         (BitVec.add s.RIP 2#64))) := by
   have hdecode := decodeLegacy0_run_of_2A s h modrm hmod hcode hlow
   have hmode : In64BitMode (afterFetches (beforeFetch s) 3) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   rw [sub_r8_r8_rev_gpr8_form _ _ (legacyContext s.DS) (modrmReg modrm) (modrmRm modrm) hmode
     rfl] at hdecode
-  apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
+  apply eq_of_finishDecoded (fun t : X86.State σ => some (StepResult.next (finishStep t)))
   · first | exact h.ready.repeatClear | (simp only [writeOutputs, Operand.write_repeat]; exact h.ready.repeatClear)
   exact step_none_legacy0 s _ h 0x2A [modrm]
     (legacyOpcode_of_check _ ⟨by decide, by decide⟩) hcode hlow hdecode
     (by simp only [writeOutputs_byteReg]; exact hmode.of_cs_lma_eq rfl rfl)
 
-theorem sub_r8_r8_rev_norex_ready [Bindings] {s : RamState} (h : ReadyToStep s) (modrm : UInt8) :
+theorem sub_r8_r8_rev_norex_ready [Bindings] [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s) (modrm : UInt8) :
     let dst : Operand 8 := (Operand.byteReg (modrmReg modrm))
     let src : Operand 8 := (Operand.byteReg (modrmRm modrm))
     ReadyToStep (afterStep s 2 fun t =>

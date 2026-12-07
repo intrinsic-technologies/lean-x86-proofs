@@ -7,7 +7,7 @@ import X86Proofs.Step.Decode.Legacy1Opcode1F
 # Decoding `0F 1F /0` with a memory operand (`NOP_MEMv_0F1F`), after `66` / `2E` prefixes
 
 The multi-byte NOPs compilers emit for padding: `0F 1F /0` with a memory ModRM, possibly after
-operand-size (`66`) and CS (`2E`) prefixes (none, `66`, `66 2E`, `66 66 66 2E`,
+operand-size (`66`) and CS (`2E`) prefixes (keccak: none, `66`, `66 2E`, `66 66 66 2E`,
 `66 66 66 66 2E`).
 
 - `NopPrefix`: `66` or `2E`. `NopContext`: what the decode context after such prefixes satisfies
@@ -23,6 +23,10 @@ operand-size (`66`) and CS (`2E`) prefixes (none, `66`, `66 2E`, `66 66 66 2E`,
 namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
 
 /-- A prefix byte of the multi-byte NOPs: `66` (operand size) or `2E` (CS). -/
 def NopPrefix (p : UInt8) : Prop := p = 0x66 ∨ p = 0x2E
@@ -84,15 +88,16 @@ theorem nopPrefix_scanPrefix {pre : List UInt8} (h : ∀ p ∈ pre, NopPrefix p)
 
 /--
 Decoding `pre 0F 1F modrm rest` (`pre` a run of `66` / `2E` prefixes, `mod ≠ 3`, `reg = 0`) at RIP
-below 4 GiB, from the state `step_scan_legacy1` hands to `Decode_Legacy_1` (`pre.length + 2` fetches):
+below the model's limit, on any memory model, from the state `step_scan_legacy1` hands to `Decode_Legacy_1` (`pre.length + 2` fetches):
 `Decode_Legacy_1` fetches `1F` again and the ModRM byte (two more fetches) and calls
 `NOP_MEMv_0F1F` at RIP + `pre.length + 3` (the address of `rest`).
 -/
-theorem decodeLegacy1_run_of_0F_1F_memory [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
+theorem decodeLegacy1_run_of_0F_1F_memory [Bindings] [MemoryModel σ] (s : X86.State σ)
+    (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, NopPrefix p) (hlen : pre.length + 3 ≤ 15) (modrm : UInt8)
     (hmod : modrmMod modrm ≠ 3) (hreg : modrmReg modrm = 0) (rest : List UInt8)
     (hcode : BytesAt s s.RIP (pre ++ 0x0F :: 0x1F :: modrm :: rest))
-    (hlow : s.RIP.toNat + (pre ++ 0x0F :: 0x1F :: modrm :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (pre ++ 0x0F :: 0x1F :: modrm :: rest).length ≤ memoryLimit σ) :
     (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 1)))
         (scanContext s.DS (PrefixSegments.ofState s) pre)).run (afterFetches (beforeFetch s) (pre.length + 2)) =
       some ((X86.Instructions.NOP_MEMv_0F1F (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 3)))
@@ -112,7 +117,7 @@ theorem decodeLegacy1_run_of_0F_1F_memory [Bindings] (s : RamState) (h : ReadyTo
   rw [show pre.length + 3 + 1 = pre.length + 4 by omega,
     show pre.length + 2 = pre.length + 1 + 1 by omega, ← add_ofNat_add] at f3
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) (pre.length + 4)) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features

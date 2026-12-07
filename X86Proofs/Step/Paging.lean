@@ -199,7 +199,7 @@ theorem translateLinearToPhysical_run_of_split [instBindings : X86.Machine.Bindi
   rfl
 
 theorem smrrBlocked_run [instBindings : X86.Machine.Bindings]
-    (s : RamState) (hsmrr : Prelude.SMRRUnblocked instBindings s) (address : BitVec 64) :
+    {σ : Type} [PhysicalMemory σ] (s : X86.State σ) (hsmrr : Prelude.SMRRUnblocked instBindings s) (address : BitVec 64) :
     Bindings.MemoryType.smrrBlocked s address = .ok false := by
   unfold Bindings.MemoryType.smrrBlocked
   have h : X86.Helpers.Emulate_Memory.SMRR_Matches instBindings.memoryType.mtrrCap
@@ -208,16 +208,16 @@ theorem smrrBlocked_run [instBindings : X86.Machine.Bindings]
   rfl
 
 theorem readPhysicalByte_run [instBindings : X86.Machine.Bindings]
-    {exception : Type} (s : RamState) (hsmrr : Prelude.SMRRUnblocked instBindings s)
-    (address : BitVec 64) (byte : UInt8) (h : s.external[address]? = some byte) :
+    {exception : Type} {σ : Type} [PhysicalMemory σ] (s : X86.State σ) (hsmrr : Prelude.SMRRUnblocked instBindings s)
+    (address : BitVec 64) (byte : UInt8) (h : PhysicalMemory.read s.external address = some byte) :
     (Bindings.PhysicalAccess.readPhysicalByte (exception := exception) address).run s =
       (.ok byte, s) := by
   unfold Bindings.PhysicalAccess.readPhysicalByte
   simp only [smrrBlocked_run s hsmrr, ExceptT.run, bind, ExceptT.bind, ExceptT.mk, StateT.bind, get, getThe, MonadStateOf.get, liftM,
     monadLift, MonadLift.monadLift, ExceptT.lift, Functor.map, StateT.map, StateT.get, pure, ExceptT.bindCont,
-    StateT.pure, Except.mapError, Bool.false_eq_true, ↓reduceIte, PhysicalMemory.read, h, ExceptT.pure]
+    StateT.pure, Except.mapError, Bool.false_eq_true, ↓reduceIte, h, ExceptT.pure]
 
-theorem byteCount_run {exception : Type} (count : Nat) (s : RamState) :
+theorem byteCount_run {exception : Type} (count : Nat) {σ : Type} [PhysicalMemory σ] (s : X86.State σ) :
     (Bindings.PhysicalAccess.byteCount (exception := exception) (8 * count)).run s =
       (.ok count, s) := by
   have hnonneg : ¬ (8 * (count : Int) < 0) := by omega
@@ -229,8 +229,8 @@ noncomputable def assembleBytes (size : Int) (count : Nat) (bytes : Nat → UInt
 
 theorem readBytes_run [instBindings : X86.Machine.Bindings]
     {exception : Type} (count : Nat) (address : Nat → BitVec 64)
-    (bytes : Nat → UInt8) (s : RamState) (hsmrr : Prelude.SMRRUnblocked instBindings s)
-    (h : ∀ i, i < count → s.external[address i]? = some (bytes i)) :
+    (bytes : Nat → UInt8) {σ : Type} [PhysicalMemory σ] (s : X86.State σ) (hsmrr : Prelude.SMRRUnblocked instBindings s)
+    (h : ∀ i, i < count → PhysicalMemory.read s.external (address i) = some (bytes i)) :
     (Bindings.PhysicalAccess.readBytes (exception := exception) (8 * count) address).run s =
       (.ok (assembleBytes (8 * count) count bytes), s) := by
   unfold Bindings.PhysicalAccess.readBytes
@@ -238,7 +238,7 @@ theorem readBytes_run [instBindings : X86.Machine.Bindings]
   simp only [Std.Legacy.Range.forIn_eq_forIn_range']
   have hloop := specM_forIn_run (exception := exception) (List.range count)
     (fun i acc => do
-      let byte ← Bindings.PhysicalAccess.readPhysicalByte (σ := Ram) (exception := exception) (address i)
+      let byte ← Bindings.PhysicalAccess.readPhysicalByte (σ := σ) (exception := exception) (address i)
       pure (.yield (acc ||| (BitVec.ofNat (8 * (count : Int)).toNat byte.toNat <<< (8 * i)))))
     (fun i acc => acc ||| (BitVec.ofNat (8 * (count : Int)).toNat (bytes i).toNat <<< (8 * i))) s 0
     (by
@@ -250,8 +250,8 @@ theorem readBytes_run [instBindings : X86.Machine.Bindings]
   rfl
 
 /-- `byteCount n` for a whole number of bytes, `n` as a `Nat` cast. -/
-theorem byteCount_run_nat {exception : Type} (n : Nat) (hn : n % 8 = 0) (s : RamState) :
-    (Bindings.PhysicalAccess.byteCount (σ := Ram) (exception := exception) (n : Int)).run s =
+theorem byteCount_run_nat {exception : Type} (n : Nat) (hn : n % 8 = 0) {σ : Type} [PhysicalMemory σ] (s : X86.State σ) :
+    (Bindings.PhysicalAccess.byteCount (σ := σ) (exception := exception) (n : Int)).run s =
       (.ok (n / 8), s) := by
   have h1 : (decide ((n : Int) < 0) || ((n : Int) % 8 != 0)) = false := by
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, bne_eq_false_iff_eq]
@@ -263,17 +263,17 @@ theorem byteCount_run_nat {exception : Type} (n : Nat) (hn : n % 8 = 0) (s : Ram
 
 /-- `readBytes_run` with the size as a `Nat` cast (a multiple of 8). -/
 theorem readBytes_run_nat [instBindings : Bindings] {exception : Type} (n : Nat) (hn : n % 8 = 0)
-    (address : Nat → BitVec 64) (bytes : Nat → UInt8) (s : RamState)
+    (address : Nat → BitVec 64) (bytes : Nat → UInt8) {σ : Type} [PhysicalMemory σ] (s : X86.State σ)
     (hsmrr : Prelude.SMRRUnblocked instBindings s)
-    (h : ∀ i, i < n / 8 → s.external[address i]? = some (bytes i)) :
-    (Bindings.PhysicalAccess.readBytes (σ := Ram) (exception := exception) (n : Int) address).run s =
+    (h : ∀ i, i < n / 8 → PhysicalMemory.read s.external (address i) = some (bytes i)) :
+    (Bindings.PhysicalAccess.readBytes (σ := σ) (exception := exception) (n : Int) address).run s =
       (.ok (assembleBytes n (n / 8) bytes), s) := by
   unfold Bindings.PhysicalAccess.readBytes
   rw [specM_bind_run _ _ (byteCount_run_nat n hn s)]
   simp only [Std.Legacy.Range.forIn_eq_forIn_range']
   have hloop := specM_forIn_run (exception := exception) (List.range (n / 8))
     (fun i acc => do
-      let byte ← Bindings.PhysicalAccess.readPhysicalByte (σ := Ram) (exception := exception)
+      let byte ← Bindings.PhysicalAccess.readPhysicalByte (σ := σ) (exception := exception)
         (address i)
       pure (.yield (acc ||| (BitVec.ofNat (n : Int).toNat byte.toNat <<< (8 * i)))))
     (fun i acc => acc ||| (BitVec.ofNat (n : Int).toNat (bytes i).toNat <<< (8 * i))) s 0
@@ -438,6 +438,62 @@ theorem getMemoryType_run [instBindings : X86.Machine.Bindings]
     (Get_Memory_Type address 0).run s = (.ok .Memory_Type_Write_Back, s) :=
   (getMemoryType_readOnly address 0).run_of_result (hmt address haddr)
 
+/-- Page-fault bits used by the fragment translator, with PAE and NXE enabled. -/
+private def accessFaultCode (linear : Address_Translation) (mode : Memory_Access_Type)
+    (absent : Bool) : Page_Fault_Error_Code :=
+  let bit (b : Bool) : BitVec 1 := if b then 1 else 0
+  let code := Page_Fault_Error_Code.setP 0 (if absent then 0 else 1)
+  let code := code.setW_R (bit (mode == .Memory_Write || mode == .Memory_Read_Modify_Write))
+  let code := code.setU_S (bit (linear.translation_cpl == 3 && !linear.is_implicit_supervisor_mode_access))
+  let code := code.setRSVD 0
+  let code := if mode == .Memory_Execute then code.setI_D 1 else code
+  ((((code.setPK 0).setSS (bit linear.is_shadow_stack_access)).setHLAT 0).setSGX 0)
+
+open X86.Runtime in
+private theorem accessFaultCode_run {σ : Type} (s : X86.State σ)
+    (linear : Address_Translation) (mode : Memory_Access_Type) (absent : Bool)
+    (pae : s.CR4.PAE = 1) (nxe : s.IA32_EFER.NXE = 1) :
+    (Calculate_Page_Fault_Error_Code linear mode absent).run s = (.ok (accessFaultCode linear mode absent), s) := by
+  unfold Calculate_Page_Fault_Error_Code
+  by_cases execute : (mode == Memory_Access_Type.Memory_Execute) = true
+  · have enabled : ((BitSlice.get s.CR4 20 1 == 1) || (BitSlice.get s.CR4 5 1 == 1) && (s.IA32_EFER.NXE == 1)) = true := by
+      rw [show BitSlice.get s.CR4 5 1 = 1 from pae, nxe]
+      simp
+    simp only [execute, ite_true]
+    spec_run_until []
+    simp only [HOr.hOr, OrOp.or, strictOr, HAnd.hAnd, AndOp.and, strictAnd]
+    change (if ((BitSlice.get s.CR4 20 1 == 1) || (BitSlice.get s.CR4 5 1 == 1) && (s.IA32_EFER.NXE == 1)) then _ else _ : SpecM X86.Exception (X86.State σ) Page_Fault_Error_Code).run s = _
+    rw [ite_eq_left enabled]
+    simp only [accessFaultCode, execute, ite_true]
+    rfl
+  · simp only [execute, accessFaultCode]
+    rfl
+
+/-- The same translation and access produce the same fault code and preserve both CPUs. -/
+theorem calculatePageFaultErrorCode_pair {σ τ : Type} (j : X86.State σ) (s : X86.State τ)
+    (linear : Address_Translation) (mode : Memory_Access_Type) (absent : Bool)
+    (jp : j.CR4.PAE = 1) (sp : s.CR4.PAE = 1) (jn : j.IA32_EFER.NXE = 1) (sn : s.IA32_EFER.NXE = 1) :
+    ∃ code, (Calculate_Page_Fault_Error_Code linear mode absent).run j = (.ok code,j) ∧
+      (Calculate_Page_Fault_Error_Code linear mode absent).run s = (.ok code,s) :=
+  ⟨_, accessFaultCode_run j linear mode absent jp jn, accessFaultCode_run s linear mode absent sp sn⟩
+
+/-- A page fault on a user write sets the U/S and W/R bits. Its code is 6 or 7
+according to the hardware present bit. Computing the code preserves the state. -/
+theorem calculatePageFaultErrorCode_run_user_write_at {σ : Type} (s : X86.State σ)
+    (linear : Address_Translation) (present : Bool) (huser : linear.translation_cpl = 3)
+    (himplicit : linear.is_implicit_supervisor_mode_access = false)
+    (hshadow : linear.is_shadow_stack_access = false) :
+    (Calculate_Page_Fault_Error_Code linear .Memory_Write (!present)).run s = (.ok (if present then 7 else 6), s) := by
+  simp only [Calculate_Page_Fault_Error_Code, Is_User_Mode_Access, huser, himplicit, hshadow]
+  cases present <;> rfl
+
+theorem calculatePageFaultErrorCode_run_user_write {σ : Type} (s : X86.State σ)
+    (linear : Address_Translation) (huser : linear.translation_cpl = 3)
+    (himplicit : linear.is_implicit_supervisor_mode_access = false)
+    (hshadow : linear.is_shadow_stack_access = false) :
+    (Calculate_Page_Fault_Error_Code linear .Memory_Write true).run s = (.ok 6, s) :=
+  calculatePageFaultErrorCode_run_user_write_at s linear false huser himplicit hshadow
+
 theorem checkAccessRightsPermission_run (s : RamState) (linear : Address_Translation)
     (access : Memory_Access_Type) (hcr4 : Prelude.SupportedIntegerCR4 s.CR4)
     (hshadow : linear.is_shadow_stack_access = false) :
@@ -504,6 +560,14 @@ theorem cpuidCETSS_run [X86.Machine.Bindings] {s : RamState} {cet : Bool}
   unfold CPUID_CET_SS
   exact readCPUIDFeature_run h
 
+/-- `cpuidCETSS_run` for a state of any machine. -/
+theorem cpuidCETSS_run_any [X86.Machine.Bindings] {σ : Type} [PhysicalMemory σ]
+    [Translate_Linear_To_Physical.Semantics σ] {s : X86.State σ} {cet : Bool}
+    (h : Prelude.ReportsCPUFeature Bindings.processor s CPUID_CET_SS_Encoding cet) :
+    (CPUID_CET_SS : X86.Runtime.SpecM X86.Exception (X86.State σ) Bool).run s = (.ok cet, s) := by
+  unfold CPUID_CET_SS
+  exact readCPUIDFeature_run h
+
 /--
 The 4-level page walk on the identity map, for any access type: a linear address below 4 GiB
 (a non-shadow-stack access) maps to itself through the 1 GiB page entry, and the state is
@@ -532,7 +596,8 @@ theorem translateWith4LevelPaging_run [instBindings : X86.Machine.Bindings]
   rw [Translate_With_4Level_Paging]
   refine (specM_bind_run _ _ hguard).trans ?_
   refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception RamState RamState) _ (s := s) rfl).trans ?_
-  have hslice3 : (X86.Runtime.sliceInclusive s.CR3 51 12 : X86.Runtime.SpecM X86.Exception RamState (BitVec 40)).run s = (.ok 1, s) := by
+  have hslice3 : (pure (X86.Runtime.sliceInclusive s.CR3 51 12) :
+      X86.Runtime.SpecM X86.Exception RamState (BitVec 40)).run s = (.ok 1, s) := by
     rw [hcr3]
     rfl
   refine (specM_bind_run _ _ hslice3).trans ?_
@@ -542,15 +607,9 @@ theorem translateWith4LevelPaging_run [instBindings : X86.Machine.Bindings]
     simp only [BitVec.extractLsb', BitVec.toNat_ofNat]
     have hz : linear.linear_address.toNat / 2^39 = 0 := Nat.div_eq_of_lt (by omega)
     simp [Nat.shiftRight_eq_div_pow, hz]
-  have hslice47 : (X86.Runtime.sliceInclusive linear.linear_address 47 39 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 9)).run s = (.ok 0, s) := by
-    change (Except.ok (BitVec.extractLsb' 39 9 linear.linear_address), s) = _
-    rw [h47]
-  refine (specM_bind_run _ _ hslice47).trans ?_
+  rw [show X86.Runtime.sliceInclusive linear.linear_address 47 39 =
+      (0 : X86.Runtime.Bits (47 - 39 + 1)) from h47]
   refine (specM_bind_run (Std.Bits.Zero 3) _ (s := s) rfl).trans ?_
-  refine (specM_bind_run (X86.Runtime.concatBits (leftSize := 9) (rightSize := 3) 0 0) _ (s := s) rfl).trans ?_
-  refine (specM_bind_run (X86.Runtime.concatBits (leftSize := 40) (rightSize := 12) 1 0) _ (s := s) rfl).trans ?_
-  refine (specM_bind_run (X86.Runtime.concatBits (leftSize := 12) (rightSize := 52) 0 0x1000) _ (s := s) rfl).trans ?_
   have hpcd : (X86.CR3.PCD : X86.Runtime.SpecM X86.Exception RamState (BitVec 1)).run s = (.ok 0, s) := by
     change (Except.ok (BitVec.extractLsb' 4 1 s.CR3), s) = _
     rw [hcr3]
@@ -560,9 +619,8 @@ theorem translateWith4LevelPaging_run [instBindings : X86.Machine.Bindings]
     rw [hcr3]
     rfl
   refine (specM_bind_run _ _ hpcd).trans ?_
-  refine (specM_bind_run (X86.Runtime.concatBits (leftSize := 1) (rightSize := 1) 0 0) _ (s := s) rfl).trans ?_
   refine (specM_bind_run _ _ hpwt).trans ?_
-  refine (specM_bind_run (X86.Runtime.concatBits (leftSize := 2) (rightSize := 1) 0 0) _ (s := s) rfl).trans ?_
+  refine (specM_bind_run _ _ (value := 0) (t := s) rfl).trans ?_
   refine (specM_bind_run _ _ (physicalMemReadPTW_pml4e_run s hsmrr hpt linear.linear_address 0)).trans ?_
   refine (specM_bind_run (liftM (Std.Bits.Is_Zero (size := 1) (0 : BitVec 1))) _ (s := s) rfl).trans ?_
   refine (specM_bind_run (get : X86.Runtime.SpecM X86.Exception RamState RamState) _ (s := s) rfl).trans ?_
@@ -591,17 +649,9 @@ theorem translateWith4LevelPaging_run [instBindings : X86.Machine.Bindings]
     apply BitVec.eq_of_toNat_eq
     simp only [BitVec.extractLsb', BitVec.toNat_ofNat, Nat.shiftRight_eq_div_pow]
     rfl
-  have hslice38 : (X86.Runtime.sliceInclusive linear.linear_address 38 30 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 9)).run s = (.ok (BitVec.ofNat 9 page.val), s) := by
-    change (Except.ok (BitVec.extractLsb' 30 9 linear.linear_address), s) = _
-    rw [hindex]
-  refine (specM_bind_run _ _ hslice38).trans ?_
+  rw [show X86.Runtime.sliceInclusive linear.linear_address 38 30 =
+      (BitVec.ofNat 9 page.val : X86.Runtime.Bits (38 - 30 + 1)) from hindex]
   refine (specM_bind_run (Std.Bits.Zero 3) _ (s := s) rfl).trans ?_
-  refine (specM_bind_run (X86.Runtime.concatBits (leftSize := 9) (rightSize := 3) (BitVec.ofNat 9 page.val) 0) _ (s := s) rfl).trans ?_
-  refine (specM_bind_run (X86.Runtime.concatBits (leftSize := 40) (rightSize := 12) 2 _) _ (s := s) rfl).trans ?_
-  refine (specM_bind_run (X86.Runtime.concatBits (leftSize := 12) (rightSize := 52) 0 _) _ (s := s) rfl).trans ?_
-  refine (specM_bind_run (X86.Runtime.concatBits (leftSize := 1) (rightSize := 1) 0 0) _ (s := s) rfl).trans ?_
-  refine (specM_bind_run (X86.Runtime.concatBits (leftSize := 2) (rightSize := 1) 0 0) _ (s := s) rfl).trans ?_
   refine (specM_bind_run _ _ (value := BitVec.ofNat 64 (page.val <<< 30 ||| 0xe7)) (t := s) ?_).trans ?_
   · have hp : page = 0 ∨ page = 1 ∨ page = 2 ∨ page = 3 := by omega
     rcases hp with hp | hp | hp | hp

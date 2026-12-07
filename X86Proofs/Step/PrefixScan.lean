@@ -35,7 +35,7 @@ It is the one file that unfolds `Fetch_And_Execute`, `Decode_Prefixes`, `Decode_
 `Step/LegacyStep.lean` (no prefix, REX, `F3`, `F3` + REX) are instances of
 `fetchAndExecute_scan_legacy0`.
 
-Common compiled shapes are instances: `66 C7` and `66 90` (`pre = [66]`), `0F xx`
+The keccak binary's shapes are instances: `66 C7` and `66 90` (`pre = [66]`), `0F xx`
 (`pre = []`), `41 0F 10` (`pre = [rex]`), `66 0F 1F`, `66 2E 0F 1F`, `66 66 66 2E 0F 1F` and
 `66 66 66 66 2E 0F 1F` (multi-byte NOPs). `scanContext` reduces by `rfl` on a concrete prefix list;
 `scanContext_nil`, `scanContext_rex`, `scanContext_66`, `scanContext_f2`, … name the results, and
@@ -56,11 +56,13 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type}
+
 /-- A byte the scan lemmas cover as a prefix: REX (`40`–`4F`), `66`, `2E`, `F3`, `64`, `65`,
 `F0` (LOCK), `F2` (REPNE) or `67` (address size). -/
 def ScanPrefix (p : UInt8) : Prop :=
   RexPrefix p.toBitVec ∨ p = 0x66 ∨ p = 0x2E ∨ p = 0xF3 ∨ p = 0x64 ∨ p = 0x65 ∨ p = 0xF0 ∨
-    p = 0xF2 ∨ p = 0x67
+    p = 0xF2 ∨ p = 0x67 ∨ p = 0x3E
 
 /-- The segment registers the scan's segment prefixes select: FS (`64`), GS (`65`). -/
 structure PrefixSegments where
@@ -79,7 +81,7 @@ def clearRex (ctx : Instruction_Context) : Instruction_Context :=
 What the prefix scan does to the decode context on the prefix byte `p` (one of `ScanPrefix`), in
 64-bit mode: `66` sets `osz_prefix_present`; `2E` (CS) is not a segment override in 64-bit mode
 and leaves the segment and `seg_prefix_present` alone, so it keeps an earlier FS or GS override
-(lean-x86's `Decode_Segment_Prefix`); `F3` sets
+(lean-x86's `Decode_Segment_Prefix` since #420); `F3` sets
 `rep_prefix = 243` and `F2` sets `rep_prefix = 242` (so the last of `F2`/`F3` wins, as in
 lean-x86); `64` and `65` set the segment to FS or GS (`segs.fs`, `segs.gs`), a segment override
 (`seg_prefix_present` becomes true), and clear `no_track_prefix`; `F0` sets
@@ -98,6 +100,8 @@ def prefixUpdate (segs : PrefixSegments) (ctx : Instruction_Context) (p : UInt8)
   else if p = 0xF0 then clearRex {ctx with lock_prefix_present := true}
   else if p = 0xF2 then clearRex {ctx with rep_prefix := 242}
   else if p = 0x67 then clearRex {ctx with asz_prefix_present := true}
+  else if p = 0x3E then clearRex {ctx with
+    no_track_prefix := !ctx.seg_prefix_present || ctx.no_track_prefix}
   else
     {ctx with
       rex_prefix_present := true, rex_w := BitVec.extractLsb' 3 1 p.toBitVec,
@@ -168,7 +172,10 @@ local macro "prefix_cases " p:term:max " => " tac:tactic : tactic => `(tactic| (
   simp only [hf2, ↓reduceIte]
   by_cases h67 : $p = 0x67
   · simp only [h67, ↓reduceIte] <;> $tac
-  simp only [h67, ↓reduceIte] <;> $tac))
+  simp only [h67, ↓reduceIte]
+  by_cases h3e : $p = 0x3E
+  · simp only [h3e, ↓reduceIte] <;> $tac
+  simp only [h3e, ↓reduceIte] <;> $tac))
 
 theorem prefixUpdate_address_size (segs : PrefixSegments) (ctx : Instruction_Context) (p : UInt8)
     (a : Int) :
@@ -197,7 +204,7 @@ theorem foldl_prefixUpdate_address_size' (segs : PrefixSegments) (pre : List UIn
 
 /-- `Operand_Size` on a context the scan builds is `scanOperandSize`. -/
 theorem operandSize_scan [X86.Machine.Bindings] (ctx : Instruction_Context) (h : ScanInv ctx)
-    (s : RamState) (hmode : In64BitMode s) :
+    (s : X86.State σ) (hmode : In64BitMode s) :
     (Operand_Size ctx).run s = (.ok (scanOperandSize ctx), s) := by
   unfold Operand_Size
   refine (specM_bind_run _ _ hmode).trans ?_
@@ -207,8 +214,8 @@ theorem operandSize_scan [X86.Machine.Bindings] (ctx : Instruction_Context) (h :
     simp [h3, h4, h5, h6, HOr.hOr, OrOp.or, strictOr] <;> (try split) <;> rfl
 
 /-- `Address_Size` in 64-bit mode is `scanAddressSize`. -/
-theorem addressSize_scan (ctx : Instruction_Context) (h : ctx.is_mode64 = true) (s : RamState) :
-    (Address_Size ctx : X86.Runtime.SpecM X86.Exception RamState Int).run s =
+theorem addressSize_scan (ctx : Instruction_Context) (h : ctx.is_mode64 = true) (s : X86.State σ) :
+    (Address_Size ctx : X86.Runtime.SpecM X86.Exception (X86.State σ) Int).run s =
       (.ok (scanAddressSize ctx), s) := by
   rw [addressSize_mode64_run ctx h]
   rfl
@@ -257,9 +264,9 @@ theorem partialSpecM_loop_scan_run {exception σ : Type}
     rw [List.drop_eq_getElem_cons hk, List.foldl_cons]
     exact ih (j + 1) _ _ (by omega) (hinv c _ hc)
 
-theorem initializedBitsRead_ofValue_run (byte : BitVec 8) (s : RamState) :
+theorem initializedBitsRead_ofValue_run (byte : BitVec 8) (s : X86.State σ) :
     (X86.Runtime.InitializedBits.read (X86.Runtime.InitializedBits.ofValue (size := 8) byte) :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 8)).run s = some (.ok byte, s) := by
+      X86.Runtime.PartialSpecM X86.Exception (X86.State σ) (BitVec 8)).run s = some (.ok byte, s) := by
   simp [x86_runtime, pure, ExceptT.pure, StateT.pure, ExceptT.run, ExceptT.mk]
 
 /-- A byte that ends the prefix scan without a VEX/EVEX/REX2 escape: `0F` or a `LegacyOpcode`. -/
@@ -275,8 +282,53 @@ theorem LegacyOpcode.scanOpcode {byte : BitVec 8} (h : LegacyOpcode byte) : Scan
 theorem scanOpcode_0F : ScanOpcode 0x0F :=
   ⟨by decide, by decide⟩
 
-theorem scanByte_noExtendedPrefix [instBindings : X86.Machine.Bindings]
-    (byte : BitVec 8) (hb : ScanOpcode byte) (s : RamState) (ip : BitVec 64) :
+/-- A byte that ends the scan (`ScanOpcode`) is not a legacy prefix: `Decode_Legacy_Prefix` (and
+the `Decode_Segment_Prefix` it starts with) answers `false` and leaves the context alone. -/
+theorem decodeLegacyPrefix_run_of_scanOpcode (byte : BitVec 8) (hb : ScanOpcode byte)
+    (c : Instruction_Context) (s : X86.State σ) :
+    (Decode_Legacy_Prefix byte c).run s = (.ok (false, c), s) := by
+  have hn := hb.2
+  unfold Decode_Legacy_Prefix Decode_Segment_Prefix
+  simp only [hn 38 (by decide), hn 46 (by decide), hn 54 (by decide), hn 62 (by decide),
+    hn 100 (by decide), hn 101 (by decide), hn 102 (by decide), hn 103 (by decide),
+    hn 240 (by decide), hn 242 (by decide), hn 243 (by decide), Bool.false_eq_true, ↓reduceIte]
+  rfl
+
+/-- The scan never sets REX2's B4 bit. -/
+theorem scanContext_rex_b4 (seg : Segment) (segs : PrefixSegments) (pre : List UInt8) :
+    (scanContext seg segs pre).rex_b4 = 0 := by
+  have hfold : ∀ (pre : List UInt8) (ctx : Instruction_Context), ctx.rex_b4 = 0 →
+      (pre.foldl (prefixUpdate segs) ctx).rex_b4 = 0 := by
+    intro pre
+    induction pre with
+    | nil => exact fun _ h => h
+    | cons p pre ih =>
+      intro ctx h
+      refine ih _ ?_
+      unfold prefixUpdate
+      repeat' split
+      all_goals exact h
+  exact hfold pre (legacyContext seg) rfl
+
+/-- Without an address-size prefix among the scanned prefixes the address size is 64. -/
+theorem scanContext_address_size (seg : Segment) (segs : PrefixSegments) (pre : List UInt8)
+    (hasz : (scanContext seg segs pre).asz_prefix_present = false) :
+    (scanContext seg segs pre).address_size = 64 := by
+  have h : (pre.foldl (prefixUpdate segs) (legacyContext seg)).asz_prefix_present = false := hasz
+  show scanAddressSize (pre.foldl (prefixUpdate segs) (legacyContext seg)) = 64
+  simp [scanAddressSize, h]
+
+/-- The scan's context has no REX2 prefix. -/
+theorem scanContext_rex2_prefix_present (seg : Segment) (segs : PrefixSegments)
+    (pre : List UInt8) : (scanContext seg segs pre).rex2_prefix_present = false :=
+  (ScanInv.foldl (segs := segs) (ctx := legacyContext seg) ⟨rfl, rfl, rfl, rfl, rfl⟩ pre).2.1
+
+section Scan
+
+variable [PhysicalMemory σ] [Bindings] [translation : Translate_Linear_To_Physical.Semantics σ]
+
+theorem scanByte_noExtendedPrefix
+    (byte : BitVec 8) (hb : ScanOpcode byte) (s : X86.State σ) (ip : BitVec 64) :
     (Fetch_Extended_Prefix_Bytes byte ip true).run s = (.ok (false,0,0,0), s) := by
   have h98 := hb.2 98 (by decide)
   have h196 := hb.2 196 (by decide)
@@ -287,41 +339,55 @@ theorem scanByte_noExtendedPrefix [instBindings : X86.Machine.Bindings]
     HAnd.hAnd, AndOp.and, strictAnd, Bool.false_and]
   rfl
 
-/-- `Initial_Instruction_Context` in 64-bit mode: the default context with the state's DS, before
-the scan sets its address size. -/
-theorem initialInstructionContext_run [X86.Machine.Bindings] (s : RamState) (hf : FetchReady s) :
-    Initial_Instruction_Context.run s =
-      (.ok {legacyContext s.DS with address_size := 32, operand_size := 32}, s) := by
-  have hg : (get : X86.Runtime.SpecM X86.Exception RamState RamState).run s = (.ok s, s) := rfl
-  unfold Initial_Instruction_Context
-  refine (specM_bind_run _ _ hg).trans ?_
-  refine (specM_bind_run _ _ (currentMode_run s hf.cr0 hf.efer.lma)).trans ?_
-  refine (specM_bind_run _ _ (in64BitMode_of_userCodeSegment hf.cs hf.efer.lma)).trans ?_
+/-- `Decode_Legacy_Map` at a one-byte opcode (not `0F`): the one-byte map, at the opcode. -/
+theorem decodeLegacyMap_run_legacy0 (ip : BitVec 64) (byte : BitVec 8)
+    (h15 : (byte == 15) = false) (s : X86.State σ) :
+    (Decode_Legacy_Map ip byte).run s = (.ok (.Map_Legacy_0, ip), s) := by
+  unfold Decode_Legacy_Map
+  simp only [h15, Bool.false_eq_true, ↓reduceIte]
   rfl
 
-/-- A byte that ends the scan (`ScanOpcode`) is not a legacy prefix: `Decode_Legacy_Prefix` (and
-the `Decode_Segment_Prefix` it starts with) answers `false` and leaves the context alone. -/
-theorem decodeLegacyPrefix_run_of_scanOpcode (byte : BitVec 8) (hb : ScanOpcode byte)
-    (c : Instruction_Context) (s : RamState) :
-    (Decode_Legacy_Prefix byte c).run s = (.ok (false, c), s) := by
-  have hn := hb.2
-  unfold Decode_Legacy_Prefix Decode_Segment_Prefix
-  simp only [hn 38 (by decide), hn 46 (by decide), hn 54 (by decide), hn 62 (by decide),
-    hn 100 (by decide), hn 101 (by decide), hn 102 (by decide), hn 103 (by decide),
-    hn 240 (by decide), hn 242 (by decide), hn 243 (by decide), Bool.false_eq_true, ↓reduceIte]
+/-- `Decode_Legacy_Map` at the `0F` escape, followed by a byte `op2` other than `38` and `3A` (the
+three-byte maps): one more fetch, then the two-byte map at `op2`. -/
+theorem decodeLegacyMap_run_legacy1 (ip : BitVec 64) (op2 : BitVec 8)
+    (s t : X86.State σ) (hfetch : (Mem_Fetch (BitVec.add ip 1#64) 8).run s = (.ok op2, t))
+    (h56 : (op2 == 56) = false) (h58 : (op2 == 58) = false) :
+    (Decode_Legacy_Map ip 15).run s = (.ok (.Map_Legacy_1, BitVec.add ip 1#64), t) := by
+  unfold Decode_Legacy_Map
+  simp only [beq_self_eq_true, ↓reduceIte]
+  refine (specM_bind_run (liftM (Std.Bits.Add_int (n := 64) ip 1)) _
+    (value := BitVec.add ip 1#64) rfl).trans ?_
+  refine (specM_bind_run _ _ hfetch).trans ?_
+  simp only [h56, h58, Bool.false_eq_true, ↓reduceIte]
+  rfl
+
+variable [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+
+/-- `Initial_Instruction_Context` in 64-bit mode: the default context with the state's DS, before
+the scan sets its address size. -/
+theorem initialInstructionContext_run (s : X86.State σ) (hf : MemoryModel.FetchReady s) :
+    Initial_Instruction_Context.run s =
+      (.ok {legacyContext s.DS with address_size := 32, operand_size := 32}, s) := by
+  have hg : (get : X86.Runtime.SpecM X86.Exception (X86.State σ) (X86.State σ)).run s =
+      (.ok s, s) := rfl
+  have hlma := MemoryModel.fetchReady_lma hf
+  unfold Initial_Instruction_Context
+  refine (specM_bind_run _ _ hg).trans ?_
+  refine (specM_bind_run _ _ (currentMode_run s (MemoryModel.fetchReady_cr0 hf) hlma)).trans ?_
+  refine (specM_bind_run _ _ (in64BitMode_of_flatCode64 (MemoryModel.fetchReady_cs hf) hlma)).trans ?_
   rfl
 
 /--
-The legacy-prefix scan for `pre ++ op :: rest` at RIP, below 4 GiB: `pre` is a list of `ScanPrefix`
-bytes and `op` ends the scan (`ScanOpcode`: a one-byte opcode or `0F`). `Decode_Legacy_Prefixes`
-fetches the `pre.length + 1` bytes and returns the initial context with each prefix applied in
-order (`prefixUpdate`), the byte `op` and the offset `pre.length`.
+The legacy-prefix scan for `pre ++ op :: rest` at RIP, below the memory model's limit: `pre` is a
+list of `ScanPrefix` bytes and `op` ends the scan (`ScanOpcode`: a one-byte opcode or `0F`).
+`Decode_Legacy_Prefixes` fetches the `pre.length + 1` bytes and returns the initial context with
+each prefix applied in order (`prefixUpdate`), the byte `op` and the offset `pre.length`.
 -/
-theorem decodeLegacyPrefixes_run [instBindings : X86.Machine.Bindings]
-    (s : RamState) (hf : FetchReady s) (pre : List UInt8) (op : UInt8) (rest : List UInt8)
+theorem decodeLegacyPrefixes_run
+    (s : X86.State σ) (hf : MemoryModel.FetchReady s) (pre : List UInt8) (op : UInt8) (rest : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hop : ScanOpcode op.toBitVec) (hlen : pre.length < 15)
     (hcode : BytesAt s s.RIP (pre ++ op :: rest))
-    (hlow : s.RIP.toNat + (pre ++ op :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (pre ++ op :: rest).length ≤ memoryLimit σ) :
     (Decode_Legacy_Prefixes s.RIP).run s =
       some (.ok (pre.foldl (prefixUpdate (PrefixSegments.ofState s))
           {legacyContext s.DS with address_size := 32, operand_size := 32},
@@ -357,13 +423,14 @@ theorem decodeLegacyPrefixes_run [instBindings : X86.Machine.Bindings]
       have hp := hpre _ (List.getElem_mem hk)
       generalize pre[k] = p at hp ⊢
       obtain ⟨h1, -⟩ := hc
-      cases c
-      cases h1
-      rcases hp with hp | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-      · simp only [RexPrefix, List.mem_cons, List.not_mem_nil, or_false] at hp
-        rcases hp with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;>
-          (obtain rfl : p = _ := UInt8.toBitVec_inj.mp h; rfl)
-      all_goals rfl
+      cases c with
+      | mk segment segPrefix =>
+        cases h1
+        rcases hp with hp | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+        · simp only [RexPrefix, List.mem_cons, List.not_mem_nil, or_false] at hp
+          rcases hp with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;>
+            (obtain rfl : p = _ := UInt8.toBitVec_inj.mp h; rfl)
+        all_goals first | rfl | (cases segPrefix <;> rfl)
     case done =>
       intro c b hc
       refine (partialSpecM_bind_run (liftM (Std.Bits.Add_int (n := 64) s.RIP pre.length)) _
@@ -373,7 +440,7 @@ theorem decodeLegacyPrefixes_run [instBindings : X86.Machine.Bindings]
       have hc' : (do
           let b ← (X86.Runtime.InitializedBits.read
             (X86.Runtime.InitializedBits.ofValue (size := 8) op.toBitVec) :
-            X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 8))
+            X86.Runtime.PartialSpecM X86.Exception (X86.State σ) (BitVec 8))
           pure ((BitVec.and b 240#8) == 64#8)).run (afterFetches s (pre.length + 1)) =
             some (.ok false, afterFetches s (pre.length + 1)) := by
         refine (partialSpecM_bind_run _ _ hr).trans ?_
@@ -387,46 +454,24 @@ theorem decodeLegacyPrefixes_run [instBindings : X86.Machine.Bindings]
       rfl
   exact (partialSpecM_bind_run _ _ (initializedBitsRead_ofValue_run op.toBitVec _)).trans rfl
 
-/-- `Decode_Legacy_Map` at a one-byte opcode (not `0F`): the one-byte map, at the opcode. -/
-theorem decodeLegacyMap_run_legacy0 [X86.Machine.Bindings] (ip : BitVec 64) (byte : BitVec 8)
-    (h15 : (byte == 15) = false) (s : RamState) :
-    (Decode_Legacy_Map ip byte).run s = (.ok (.Map_Legacy_0, ip), s) := by
-  unfold Decode_Legacy_Map
-  simp only [h15, Bool.false_eq_true, ↓reduceIte]
-  rfl
-
-/-- `Decode_Legacy_Map` at the `0F` escape, followed by a byte `op2` other than `38` and `3A` (the
-three-byte maps): one more fetch, then the two-byte map at `op2`. -/
-theorem decodeLegacyMap_run_legacy1 [X86.Machine.Bindings] (ip : BitVec 64) (op2 : BitVec 8)
-    (s t : RamState) (hfetch : (Mem_Fetch (BitVec.add ip 1#64) 8).run s = (.ok op2, t))
-    (h56 : (op2 == 56) = false) (h58 : (op2 == 58) = false) :
-    (Decode_Legacy_Map ip 15).run s = (.ok (.Map_Legacy_1, BitVec.add ip 1#64), t) := by
-  unfold Decode_Legacy_Map
-  simp only [beq_self_eq_true, ↓reduceIte]
-  refine (specM_bind_run (liftM (Std.Bits.Add_int (n := 64) ip 1)) _
-    (value := BitVec.add ip 1#64) rfl).trans ?_
-  refine (specM_bind_run _ _ hfetch).trans ?_
-  simp only [h56, h58, Bool.false_eq_true, ↓reduceIte]
-  rfl
-
 /--
 `Decode_Prefixes` for `pre ++ op :: rest` at RIP (as `decodeLegacyPrefixes_run`), given what
 `Decode_Legacy_Map` answers at the opcode byte (`hmap`: the opcode map and the address the map's
 decoder starts at). It returns the context `scanContext s.DS (PrefixSegments.ofState s) pre`, that
 map and address, and the byte `op`.
 -/
-theorem decodePrefixes_run [instBindings : X86.Machine.Bindings]
-    (s t : RamState) (hf : FetchReady s) (pre : List UInt8) (op : UInt8) (rest : List UInt8)
+theorem decodePrefixes_run
+    (s t : X86.State σ) (hf : MemoryModel.FetchReady s) (pre : List UInt8) (op : UInt8) (rest : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hop : ScanOpcode op.toBitVec) (hlen : pre.length < 15)
     (hcode : BytesAt s s.RIP (pre ++ op :: rest))
-    (hlow : s.RIP.toNat + (pre ++ op :: rest).length ≤ 2^32)
+    (hlow : s.RIP.toNat + (pre ++ op :: rest).length ≤ memoryLimit σ)
     (map : Instruction_Map) (opcodeIp : BitVec 64)
     (hmap : (Decode_Legacy_Map (BitVec.add s.RIP (BitVec.ofNat 64 pre.length)) op.toBitVec).run
       (afterFetches s (pre.length + 1)) = (.ok (map, opcodeIp), t)) :
     (Decode_Prefixes s.RIP).run s =
       some (.ok (scanContext s.DS (PrefixSegments.ofState s) pre, map, opcodeIp, op.toBitVec), t) := by
-  have hcs := hf.cs
-  have hlma := hf.efer.lma
+  have hcs := MemoryModel.fetchReady_cs hf
+  have hlma := MemoryModel.fetchReady_lma hf
   unfold Decode_Prefixes
   refine (partialSpecM_bind_run _ _
     (decodeLegacyPrefixes_run s hf pre op rest hpre hop hlen hcode hlow)).trans ?_
@@ -444,12 +489,12 @@ theorem decodePrefixes_run [instBindings : X86.Machine.Bindings]
     ScanInv.foldl ⟨rfl, rfl, rfl, rfl, rfl⟩ pre
   have haddr := foldl_prefixUpdate_address_size' (PrefixSegments.ofState s) pre (legacyContext s.DS)
   generalize pre.foldl (prefixUpdate (PrefixSegments.ofState s)) (legacyContext s.DS) = c at hinv haddr ⊢
-  have hasz : ∀ v : RamState, (Address_Size c).run v = (.ok (scanAddressSize c), v) :=
+  have hasz : ∀ v : X86.State σ, (Address_Size c).run v = (.ok (scanAddressSize c), v) :=
     addressSize_scan c hinv.1
   obtain ⟨h1, h3, h4, h5, h6⟩ := hinv
   cases c
   cases h1; cases h3; cases h4; cases h5; cases h6; cases haddr
-  have hmode : In64BitMode (afterFetches s (pre.length + 1)) := in64BitMode_of_userCodeSegment hcs hlma
+  have hmode : In64BitMode (afterFetches s (pre.length + 1)) := in64BitMode_of_flatCode64 hcs hlma
   generalize afterFetches s (pre.length + 1) = v at hmode hmap ⊢
   refine (partialSpecM_bind_run _ _ (partialSpecM_liftTotal_run _ (hasz v))).trans ?_
   refine (partialSpecM_bind_run (liftM (Std.Bits.Add_int (n := 64) s.RIP pre.length)) _
@@ -464,44 +509,15 @@ theorem decodePrefixes_run [instBindings : X86.Machine.Bindings]
   refine (partialSpecM_bind_run _ _ (partialSpecM_liftTotal_run _ hmap)).trans ?_
   rfl
 
-/-- The scan never sets REX2's B4 bit. -/
-theorem scanContext_rex_b4 (seg : Segment) (segs : PrefixSegments) (pre : List UInt8) :
-    (scanContext seg segs pre).rex_b4 = 0 := by
-  have hfold : ∀ (pre : List UInt8) (ctx : Instruction_Context), ctx.rex_b4 = 0 →
-      (pre.foldl (prefixUpdate segs) ctx).rex_b4 = 0 := by
-    intro pre
-    induction pre with
-    | nil => exact fun _ h => h
-    | cons p pre ih =>
-      intro ctx h
-      refine ih _ ?_
-      unfold prefixUpdate
-      repeat' split
-      all_goals exact h
-  exact hfold pre (legacyContext seg) rfl
-
-/-- Without an address-size prefix among the scanned prefixes the address size is 64. -/
-theorem scanContext_address_size (seg : Segment) (segs : PrefixSegments) (pre : List UInt8)
-    (hasz : (scanContext seg segs pre).asz_prefix_present = false) :
-    (scanContext seg segs pre).address_size = 64 := by
-  have h : (pre.foldl (prefixUpdate segs) (legacyContext seg)).asz_prefix_present = false := hasz
-  show scanAddressSize (pre.foldl (prefixUpdate segs) (legacyContext seg)) = 64
-  simp [scanAddressSize, h]
-
-/-- The scan's context has no REX2 prefix. -/
-theorem scanContext_rex2_prefix_present (seg : Segment) (segs : PrefixSegments)
-    (pre : List UInt8) : (scanContext seg segs pre).rex2_prefix_present = false :=
-  (ScanInv.foldl (segs := segs) (ctx := legacyContext seg) ⟨rfl, rfl, rfl, rfl, rfl⟩ pre).2.1
-
 /--
 The prefix scan for `pre ++ op :: rest` with a one-byte legacy opcode `op`: `pre.length + 1`
 fetches, then `Decode_Legacy_0` at the opcode (RIP + `pre.length`) in `scanContext`.
 -/
-theorem fetchAndExecute_scan_legacy0_of_fetchReady [X86.Machine.Bindings]
-    (s : RamState) (hf : FetchReady s) (pre : List UInt8) (op : UInt8) (rest : List UInt8)
+theorem fetchAndExecute_scan_legacy0_of_fetchReady
+    (s : X86.State σ) (hf : MemoryModel.FetchReady s) (pre : List UInt8) (op : UInt8) (rest : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hop : LegacyOpcode op.toBitVec) (hlen : pre.length < 15)
     (hcode : BytesAt s s.RIP (pre ++ op :: rest))
-    (hlow : s.RIP.toNat + (pre ++ op :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (pre ++ op :: rest).length ≤ memoryLimit σ) :
     Fetch_And_Execute.run s =
       (completeDecoded (scanPreservesRepeat op.toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre)) (Decode_Legacy_0 (BitVec.add s.RIP (BitVec.ofNat 64 pre.length))
         (scanContext s.DS (PrefixSegments.ofState s) pre))).run (afterFetches s (pre.length + 1)) := by
@@ -523,11 +539,11 @@ then `op2` (one more), and runs `Decode_Legacy_1` at `op2` (RIP + `pre.length + 
 `scanContext`. `Decode_Legacy_1` fetches `op2` again, so as for one-byte opcodes the fetch count
 is the instruction length plus one.
 -/
-theorem fetchAndExecute_scan_legacy1_of_fetchReady [X86.Machine.Bindings]
-    (s : RamState) (hf : FetchReady s) (pre : List UInt8) (op2 : UInt8) (rest : List UInt8)
+theorem fetchAndExecute_scan_legacy1_of_fetchReady
+    (s : X86.State σ) (hf : MemoryModel.FetchReady s) (pre : List UInt8) (op2 : UInt8) (rest : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hop2 : op2 ≠ 0x38 ∧ op2 ≠ 0x3A)
     (hlen : pre.length + 1 < 15) (hcode : BytesAt s s.RIP (pre ++ 0x0F :: op2 :: rest))
-    (hlow : s.RIP.toNat + (pre ++ 0x0F :: op2 :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (pre ++ 0x0F :: op2 :: rest).length ≤ memoryLimit σ) :
     Fetch_And_Execute.run s =
       (completeDecoded false (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 1)))
         (scanContext s.DS (PrefixSegments.ofState s) pre))).run (afterFetches s (pre.length + 2)) := by
@@ -558,11 +574,11 @@ theorem fetchAndExecute_scan_legacy1_of_fetchReady [X86.Machine.Bindings]
 /-! ### Step wrappers -/
 
 /-- `fetchAndExecute_scan_legacy0_of_fetchReady` from the state `Fetch_And_Execute` starts from, under `ReadyToStep`. -/
-theorem fetchAndExecute_scan_legacy0 [Bindings]
-    (s : RamState) (h : ReadyToStep s) (pre : List UInt8) (op : UInt8) (rest : List UInt8)
+theorem fetchAndExecute_scan_legacy0
+    (s : X86.State σ) (h : ReadyToStep s) (pre : List UInt8) (op : UInt8) (rest : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hop : LegacyOpcode op.toBitVec) (hlen : pre.length < 15)
     (hcode : BytesAt s s.RIP (pre ++ op :: rest))
-    (hlow : s.RIP.toNat + (pre ++ op :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (pre ++ op :: rest).length ≤ memoryLimit σ) :
     Fetch_And_Execute.run (beforeFetch s) =
       (completeDecoded (scanPreservesRepeat op.toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre)) (Decode_Legacy_0 (BitVec.add s.RIP (BitVec.ofNat 64 pre.length))
         (scanContext s.DS (PrefixSegments.ofState s) pre))).run (afterFetches (beforeFetch s) (pre.length + 1)) :=
@@ -574,20 +590,54 @@ Step wrapper for prefixes `pre` (any the scan covers, `ScanPrefix`) and a one-by
 `pre.length + 1` prefix-scan fetches, returns normally with state `t` in 64-bit mode, then
 `step s` runs normally and its result is `finishStep` of the decoded-completion state.
 -/
-theorem step_scan_legacy0 [Bindings]
-    (s t : RamState) (h : ReadyToStep s) (pre : List UInt8) (op : UInt8) (rest : List UInt8)
+theorem step_scan_legacy0
+    (s t : X86.State σ) (h : ReadyToStep s) (pre : List UInt8) (op : UInt8) (rest : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hop : LegacyOpcode op.toBitVec) (hlen : pre.length < 15)
     (hcode : BytesAt s s.RIP (pre ++ op :: rest))
-    (hlow : s.RIP.toNat + (pre ++ op :: rest).length ≤ 2^32)
+    (hlow : s.RIP.toNat + (pre ++ op :: rest).length ≤ memoryLimit σ)
     (hdecode : (Decode_Legacy_0 (BitVec.add s.RIP (BitVec.ofNat 64 pre.length))
         (scanContext s.DS (PrefixSegments.ofState s) pre)).run (afterFetches (beforeFetch s) (pre.length + 1)) =
           some (.ok (), t))
     (hmode : In64BitMode t) :
-    X86.Machine.step s = some (.next (finishStep (finishDecoded (scanPreservesRepeat op.toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre)) t))) := by
+    X86.Machine.step s translation events = some (.next (finishStep (finishDecoded (scanPreservesRepeat op.toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre)) t))) := by
   apply step_of_fetchAndExecute s _ h.readyToStepCore _
     (hmode.of_cs_lma_eq (by cases (scanPreservesRepeat op.toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre)) <;> rfl) (by cases (scanPreservesRepeat op.toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre)) <;> rfl))
   rw [fetchAndExecute_scan_legacy0 s h pre op rest hpre hop hlen hcode hlow]
   exact completeDecoded_run_ok _ _ hdecode
+
+/-- `fetchAndExecute_scan_legacy1_of_fetchReady` from the state `Fetch_And_Execute` starts from, under `ReadyToStep`. -/
+theorem fetchAndExecute_scan_legacy1
+    (s : X86.State σ) (h : ReadyToStep s) (pre : List UInt8) (op2 : UInt8) (rest : List UInt8)
+    (hpre : ∀ p ∈ pre, ScanPrefix p) (hop2 : op2 ≠ 0x38 ∧ op2 ≠ 0x3A)
+    (hlen : pre.length + 1 < 15) (hcode : BytesAt s s.RIP (pre ++ 0x0F :: op2 :: rest))
+    (hlow : s.RIP.toNat + (pre ++ 0x0F :: op2 :: rest).length ≤ memoryLimit σ) :
+    Fetch_And_Execute.run (beforeFetch s) =
+      (completeDecoded false (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 1)))
+        (scanContext s.DS (PrefixSegments.ofState s) pre))).run (afterFetches (beforeFetch s) (pre.length + 2)) :=
+  fetchAndExecute_scan_legacy1_of_fetchReady (beforeFetch s) h.fetchReady pre op2 rest hpre hop2 hlen hcode hlow
+
+/--
+Step wrapper for prefixes `pre`, the `0F` escape and a second opcode byte `op2` (not `38`/`3A`):
+if `Decode_Legacy_1`, run at `op2` from the state after the `pre.length + 2` scan fetches, returns
+normally with state `t` in 64-bit mode, then `step s` runs normally after clearing stale
+REP continuation and applying `finishStep`.
+-/
+theorem step_scan_legacy1
+    (s t : X86.State σ) (h : ReadyToStep s) (pre : List UInt8) (op2 : UInt8) (rest : List UInt8)
+    (hpre : ∀ p ∈ pre, ScanPrefix p) (hop2 : op2 ≠ 0x38 ∧ op2 ≠ 0x3A)
+    (hlen : pre.length + 1 < 15) (hcode : BytesAt s s.RIP (pre ++ 0x0F :: op2 :: rest))
+    (hlow : s.RIP.toNat + (pre ++ 0x0F :: op2 :: rest).length ≤ memoryLimit σ)
+    (hdecode : (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 1)))
+        (scanContext s.DS (PrefixSegments.ofState s) pre)).run (afterFetches (beforeFetch s) (pre.length + 2)) =
+          some (.ok (), t))
+    (hmode : In64BitMode t) :
+    X86.Machine.step s translation events = some (.next (finishStep (finishDecoded false t))) := by
+  apply step_of_fetchAndExecute s _ h.readyToStepCore _
+    (hmode.of_cs_lma_eq (by cases false <;> rfl) (by cases false <;> rfl))
+  rw [fetchAndExecute_scan_legacy1 s h pre op2 rest hpre hop2 hlen hcode hlow]
+  exact completeDecoded_run_ok _ _ hdecode
+
+end Scan
 
 /--
 `step_scan_legacy0` under `ReadyMidRep` (the repeat flag may be set): the step wrapper for the
@@ -609,42 +659,10 @@ theorem step_scan_legacy0_midRep [Bindings]
     hlen hcode hlow]
   exact completeDecoded_run_ok _ _ hdecode
 
-/-- `fetchAndExecute_scan_legacy1_of_fetchReady` from the state `Fetch_And_Execute` starts from, under `ReadyToStep`. -/
-theorem fetchAndExecute_scan_legacy1 [Bindings]
-    (s : RamState) (h : ReadyToStep s) (pre : List UInt8) (op2 : UInt8) (rest : List UInt8)
-    (hpre : ∀ p ∈ pre, ScanPrefix p) (hop2 : op2 ≠ 0x38 ∧ op2 ≠ 0x3A)
-    (hlen : pre.length + 1 < 15) (hcode : BytesAt s s.RIP (pre ++ 0x0F :: op2 :: rest))
-    (hlow : s.RIP.toNat + (pre ++ 0x0F :: op2 :: rest).length ≤ 2^32) :
-    Fetch_And_Execute.run (beforeFetch s) =
-      (completeDecoded false (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 1)))
-        (scanContext s.DS (PrefixSegments.ofState s) pre))).run (afterFetches (beforeFetch s) (pre.length + 2)) :=
-  fetchAndExecute_scan_legacy1_of_fetchReady (beforeFetch s) h.fetchReady pre op2 rest hpre hop2 hlen hcode hlow
-
-/--
-Step wrapper for prefixes `pre`, the `0F` escape and a second opcode byte `op2` (not `38`/`3A`):
-if `Decode_Legacy_1`, run at `op2` from the state after the `pre.length + 2` scan fetches, returns
-normally with state `t` in 64-bit mode, then `step s` runs normally after clearing stale
-REP continuation and applying `finishStep`.
--/
-theorem step_scan_legacy1 [Bindings]
-    (s t : RamState) (h : ReadyToStep s) (pre : List UInt8) (op2 : UInt8) (rest : List UInt8)
-    (hpre : ∀ p ∈ pre, ScanPrefix p) (hop2 : op2 ≠ 0x38 ∧ op2 ≠ 0x3A)
-    (hlen : pre.length + 1 < 15) (hcode : BytesAt s s.RIP (pre ++ 0x0F :: op2 :: rest))
-    (hlow : s.RIP.toNat + (pre ++ 0x0F :: op2 :: rest).length ≤ 2^32)
-    (hdecode : (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 1)))
-        (scanContext s.DS (PrefixSegments.ofState s) pre)).run (afterFetches (beforeFetch s) (pre.length + 2)) =
-          some (.ok (), t))
-    (hmode : In64BitMode t) :
-    X86.Machine.step s = some (.next (finishStep (finishDecoded false t))) := by
-  apply step_of_fetchAndExecute s _ h.readyToStepCore _
-    (hmode.of_cs_lma_eq (by cases false <;> rfl) (by cases false <;> rfl))
-  rw [fetchAndExecute_scan_legacy1 s h pre op2 rest hpre hop2 hlen hcode hlow]
-  exact completeDecoded_run_ok _ _ hdecode
-
 /-! ### Contexts for concrete prefix shapes
 
-`scanContext` reduces by `rfl` on a concrete prefix list; these name the results for common
-shapes, and give the operand size each selects. -/
+`scanContext` reduces by `rfl` on a concrete prefix list; these name the results for the shapes
+the keccak binary uses, and give the operand size each selects. -/
 
 theorem scanPrefix_66 : ScanPrefix 0x66 := .inr (.inl rfl)
 theorem scanPrefix_2e : ScanPrefix 0x2E := .inr (.inr (.inl rfl))
@@ -654,8 +672,8 @@ theorem scanPrefix_65 : ScanPrefix 0x65 := .inr (.inr (.inr (.inr (.inr (.inl rf
 theorem scanPrefix_f0 : ScanPrefix 0xF0 := .inr (.inr (.inr (.inr (.inr (.inr (.inl rfl))))))
 theorem scanPrefix_f2 : ScanPrefix 0xF2 :=
   .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl rfl)))))))
-theorem scanPrefix_67 : ScanPrefix 0x67 :=
-  .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr rfl)))))))
+theorem scanPrefix_67 : ScanPrefix 0x67 := by simp [ScanPrefix]
+theorem scanPrefix_3e : ScanPrefix 0x3E := by simp [ScanPrefix]
 theorem RexPrefix.scanPrefix {rex : UInt8} (h : RexPrefix rex.toBitVec) : ScanPrefix rex := .inl h
 
 /-- Any list of `66` and `2E` bytes is a list of scan prefixes. -/
@@ -698,6 +716,13 @@ theorem scanContext_rex (seg : Segment) (segs : PrefixSegments) {rex : UInt8} (h
   rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;>
     (obtain rfl : rex = _ := UInt8.toBitVec_inj.mp h; rfl)
 
+theorem scanContext_notrack_rex (seg : Segment) (segs : PrefixSegments) {rex : UInt8} (h : RexPrefix rex.toBitVec) :
+    scanContext seg segs [0x3E, rex] =
+      { rexContext seg rex.toBitVec with no_track_prefix := true } := by
+  simp only [RexPrefix, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;>
+    (obtain rfl : rex = _ := UInt8.toBitVec_inj.mp h; rfl)
+
 /-- `F3` alone: `repContext`. -/
 theorem scanContext_f3 (seg : Segment) (segs : PrefixSegments) : scanContext seg segs [0xF3] = repContext seg := rfl
 
@@ -736,16 +761,16 @@ theorem scanContext_66_rex (seg : Segment) (segs : PrefixSegments) {rex : UInt8}
   rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;>
     (obtain rfl : rex = _ := UInt8.toBitVec_inj.mp h; rfl)
 
-/-- `66 2E` (the `66 2E 0F 1F …` NOP): `oszContext`, as `66` alone (`2E` does nothing in
+/-- `66 2E` (keccak's `66 2E 0F 1F …` NOP): `oszContext`, as `66` alone (`2E` does nothing in
 64-bit mode). -/
 theorem scanContext_66_2e (seg : Segment) (segs : PrefixSegments) :
     scanContext seg segs [0x66, 0x2E] = oszContext seg := rfl
 
-/-- `66 66 66 2E` (the `66 66 66 2E 0F 1F …` NOP): the same as `66 2E`. -/
+/-- `66 66 66 2E` (keccak's `66 66 66 2E 0F 1F …` NOP): the same as `66 2E`. -/
 theorem scanContext_66x3_2e (seg : Segment) (segs : PrefixSegments) :
     scanContext seg segs [0x66, 0x66, 0x66, 0x2E] = oszContext seg := rfl
 
-/-- `66 66 66 66 2E` (the `66 66 66 66 2E 0F 1F …` NOP): the same as `66 2E`. -/
+/-- `66 66 66 66 2E` (keccak's `66 66 66 66 2E 0F 1F …` NOP): the same as `66 2E`. -/
 theorem scanContext_66x4_2e (seg : Segment) (segs : PrefixSegments) :
     scanContext seg segs [0x66, 0x66, 0x66, 0x66, 0x2E] = oszContext seg := rfl
 
@@ -817,7 +842,7 @@ noncomputable def withSeg (ctx : Instruction_Context) (sr : Segment) : Instructi
 
 /-- A prefix byte that is not a segment prefix (`2E`, `64`, `65`). -/
 abbrev NoSegPrefix (p : UInt8) : Prop :=
-  p ≠ 0x2E ∧ p ≠ 0x64 ∧ p ≠ 0x65
+  p ≠ 0x2E ∧ p ≠ 0x64 ∧ p ≠ 0x65 ∧ p ≠ 0x3E
 
 theorem noSegPrefix_66 : NoSegPrefix 0x66 := by decide
 theorem noSegPrefix_f3 : NoSegPrefix 0xF3 := by decide
@@ -843,7 +868,7 @@ theorem noSegPrefix_cons {p : UInt8} {pre : List UInt8} (hp : NoSegPrefix p)
 theorem prefixUpdate_withSeg (segs : PrefixSegments) (ctx : Instruction_Context) (sr : Segment)
     {p : UInt8} (hp : NoSegPrefix p) :
     prefixUpdate segs (withSeg ctx sr) p = withSeg (prefixUpdate segs ctx p) sr := by
-  obtain ⟨h1, h2, h3⟩ := hp
+  obtain ⟨h1, h2, h3, h4⟩ := hp
   unfold prefixUpdate
   by_cases h66 : p = 0x66
   · simp only [h66, ↓reduceIte]; rfl
@@ -855,7 +880,7 @@ theorem prefixUpdate_withSeg (segs : PrefixSegments) (ctx : Instruction_Context)
   · simp only [hf2, ↓reduceIte]; rfl
   by_cases h67 : p = 0x67
   · simp only [h67, ↓reduceIte]; rfl
-  simp only [h66, h1, hf3, h2, h3, hf0, hf2, h67, ↓reduceIte]
+  simp only [h66, h1, hf3, h2, h3, h4, hf0, hf2, h67, ↓reduceIte]
   rfl
 
 /-- An FS/GS prefix (`64`, `65`) followed by prefixes that are not segment prefixes: the context
@@ -898,9 +923,7 @@ theorem withLock_lock_prefix_present (ctx : Instruction_Context) :
 /-- Every prefix the scan covers commutes with `withLock`. -/
 theorem prefixUpdate_withLock (segs : PrefixSegments) (ctx : Instruction_Context) (p : UInt8) :
     prefixUpdate segs (withLock ctx) p = withLock (prefixUpdate segs ctx p) := by
-  unfold prefixUpdate
-  repeat' split
-  all_goals rfl
+  prefix_cases p => rfl
 
 /-- A LOCK prefix (`F0`) followed by any prefixes: the context of those prefixes with the lock
 flag set (`withLock`). -/
@@ -985,31 +1008,36 @@ theorem noSegPrefix_asz_cons {pre : List UInt8} (h : ∀ q ∈ pre, NoSegPrefix 
 
 /-! ### Step wrappers for single shapes -/
 
+section Shapes
+
+variable [PhysicalMemory σ] [Bindings] [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+
 /-- Step wrapper for `66 op` (an operand-size prefix and a one-byte legacy opcode, e.g. `66 90`,
 `66 C7`): two scan fetches, then the legacy decoder at RIP + 1 in `oszContext`. -/
-theorem step_66_legacy0 [Bindings]
-    (s t : RamState) (h : ReadyToStep s) (op : UInt8) (rest : List UInt8)
+theorem step_66_legacy0
+    (s t : X86.State σ) (h : ReadyToStep s) (op : UInt8) (rest : List UInt8)
     (hop : LegacyOpcode op.toBitVec) (hcode : BytesAt s s.RIP (0x66 :: op :: rest))
-    (hlow : s.RIP.toNat + (0x66 :: op :: rest).length ≤ 2^32)
+    (hlow : s.RIP.toNat + (0x66 :: op :: rest).length ≤ memoryLimit σ)
     (hdecode : (Decode_Legacy_0 (BitVec.add s.RIP 1#64) (oszContext s.DS)).run
         (afterFetches (beforeFetch s) 2) = some (.ok (), t))
     (hmode : In64BitMode t) :
-    X86.Machine.step s = some (.next (finishStep (finishDecoded false t))) :=
+    X86.Machine.step s translation events = some (.next (finishStep (finishDecoded false t))) :=
   step_scan_legacy0 s t h [0x66] op rest (by simp [scanPrefix_66]) hop (by decide) hcode hlow
     hdecode hmode
 
 /-- Step wrapper for `66 rex op` (an operand-size prefix, a REX prefix and a one-byte legacy
 opcode, e.g. `66 41 01 C0`, `add r8w, ax`): three scan fetches, then the legacy decoder at RIP + 2
 in `oszRexContext`. -/
-theorem step_66_rex_legacy0 [Bindings]
-    (s t : RamState) (h : ReadyToStep s) (rex op : UInt8) (rest : List UInt8)
+theorem step_66_rex_legacy0
+    (s t : X86.State σ) (h : ReadyToStep s) (rex op : UInt8) (rest : List UInt8)
     (hrex : RexPrefix rex.toBitVec) (hop : LegacyOpcode op.toBitVec)
     (hcode : BytesAt s s.RIP (0x66 :: rex :: op :: rest))
-    (hlow : s.RIP.toNat + (0x66 :: rex :: op :: rest).length ≤ 2^32)
+    (hlow : s.RIP.toNat + (0x66 :: rex :: op :: rest).length ≤ memoryLimit σ)
     (hdecode : (Decode_Legacy_0 (BitVec.add s.RIP 2#64) (oszRexContext s.DS rex.toBitVec)).run
         (afterFetches (beforeFetch s) 3) = some (.ok (), t))
     (hmode : In64BitMode t) :
-    X86.Machine.step s = some (.next (finishStep (finishDecoded false t))) := by
+    X86.Machine.step s translation events = some (.next (finishStep (finishDecoded false t))) := by
   have hs := step_scan_legacy0 s t h [0x66, rex] op rest
     (by simpa [scanPrefix_66] using hrex.scanPrefix) hop (by simp) hcode hlow
   rw [scanContext_66_rex _ _ hrex] at hs
@@ -1017,30 +1045,32 @@ theorem step_66_rex_legacy0 [Bindings]
 
 /-- Step wrapper for `0F op2` (the two-byte opcode map, no prefix): two scan fetches (`0F`,
 `op2`), then `Decode_Legacy_1` at `op2` (RIP + 1) in the default context. -/
-theorem step_none_legacy1 [Bindings]
-    (s t : RamState) (h : ReadyToStep s) (op2 : UInt8) (rest : List UInt8)
+theorem step_none_legacy1
+    (s t : X86.State σ) (h : ReadyToStep s) (op2 : UInt8) (rest : List UInt8)
     (hop2 : op2 ≠ 0x38 ∧ op2 ≠ 0x3A) (hcode : BytesAt s s.RIP (0x0F :: op2 :: rest))
-    (hlow : s.RIP.toNat + (0x0F :: op2 :: rest).length ≤ 2^32)
+    (hlow : s.RIP.toNat + (0x0F :: op2 :: rest).length ≤ memoryLimit σ)
     (hdecode : (Decode_Legacy_1 (BitVec.add s.RIP 1#64) (legacyContext s.DS)).run
         (afterFetches (beforeFetch s) 2) = some (.ok (), t))
     (hmode : In64BitMode t) :
-    X86.Machine.step s = some (.next (finishStep (finishDecoded false t))) :=
+    X86.Machine.step s translation events = some (.next (finishStep (finishDecoded false t))) :=
   step_scan_legacy1 s t h [] op2 rest (by simp) hop2 (by decide) hcode hlow hdecode hmode
 
 /-- Step wrapper for `rex 0F op2` (e.g. `41 0F 10`, `movups`): three scan fetches, then
 `Decode_Legacy_1` at `op2` (RIP + 2) in `rexContext`. -/
-theorem step_rex_legacy1 [Bindings]
-    (s t : RamState) (h : ReadyToStep s) (rex op2 : UInt8) (rest : List UInt8)
+theorem step_rex_legacy1
+    (s t : X86.State σ) (h : ReadyToStep s) (rex op2 : UInt8) (rest : List UInt8)
     (hrex : RexPrefix rex.toBitVec) (hop2 : op2 ≠ 0x38 ∧ op2 ≠ 0x3A)
     (hcode : BytesAt s s.RIP (rex :: 0x0F :: op2 :: rest))
-    (hlow : s.RIP.toNat + (rex :: 0x0F :: op2 :: rest).length ≤ 2^32)
+    (hlow : s.RIP.toNat + (rex :: 0x0F :: op2 :: rest).length ≤ memoryLimit σ)
     (hdecode : (Decode_Legacy_1 (BitVec.add s.RIP 2#64) (rexContext s.DS rex.toBitVec)).run
         (afterFetches (beforeFetch s) 3) = some (.ok (), t))
     (hmode : In64BitMode t) :
-    X86.Machine.step s = some (.next (finishStep (finishDecoded false t))) := by
+    X86.Machine.step s translation events = some (.next (finishStep (finishDecoded false t))) := by
   refine step_scan_legacy1 s t h [rex] op2 rest (by simpa using hrex.scanPrefix) hop2 (by simp)
     hcode hlow ?_ hmode
   rw [scanContext_rex _ _ hrex]
   exact hdecode
+
+end Shapes
 
 end X86Proofs

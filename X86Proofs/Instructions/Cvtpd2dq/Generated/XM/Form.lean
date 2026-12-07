@@ -29,7 +29,7 @@ theorem cvtpd2dq_xmm_m128_form [Bindings] {asz : Int} (s t : RamState) (ip : Bit
     (X86.Instructions.CVTPD2DQ_XMMdq_MEMpd ip ctx mod reg rm).run s =
       let dst : Operand 128 := .xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       let x := (Operand.mem lin : Operand 128).read t
-      some (.ok (), writeResult
+      (.ok (), writeResult
         ((Operand.mxcsr : Operand 32).write (dataAccess t "load")
           (mxOr t.MXCSR (cvtpd2dqFlags t.MXCSR (dst.read t) x)))
         dst (cvtpd2dqSpec t.MXCSR (dst.read t) x) next) := by
@@ -37,9 +37,9 @@ theorem cvtpd2dq_xmm_m128_form [Bindings] {asz : Int} (s t : RamState) (ip : Bit
     .Memory_Read (.inl rfl) .Explicitly_Aligned (fun _ => halign) hlow hmem
   unfold X86.Instructions.CVTPD2DQ_XMMdq_MEMpd
   simp only [haddr, hlock, hvex, hevex]
-  refine (partialSpecM_liftTotal_bind_run _ _ hea).trans ?_
-  refine (partialSpecM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
-  pspec_run [
+  refine (specM_bind_run _ _ hea).trans ?_
+  refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
+  spec_run [
     X86.CR4.OSFXSR => cr4OSFXSR_run hsse,
     X86.CR0.EM => cr0EM_run hsse,
     X86.CR0.TS => cr0TS_run hsse,
@@ -50,9 +50,9 @@ theorem cvtpd2dq_xmm_m128_form [Bindings] {asz : Int} (s t : RamState) (ip : Bit
         ((Operand.xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 128).read t)
         ((Operand.mem lin : Operand 128).read t)) } :=
     hmode.of_cs_lma_eq rfl rfl
-  refine (partialSpecM_liftTotal_run _ (writeXMM128_run _ _ _ hm')).trans ?_
+  refine (writeXMM128_run _ _ _ hm').trans ?_
   simp only [writeResult, Operand.write_xmm, Operand.write_mxcsr, Operand.read_xmm,
-    concatBits_xmm_reg]
+    concatBits_gprNumber]
   rfl
 
 end X86Proofs

@@ -25,9 +25,9 @@ theorem maskmovq_mm_mm_form [Bindings] (s : RamState) (ip : BitVec 64)
       h.tables
   unfold X86.Instructions.MASKMOVQ_MMXq_MMXq
   simp only [haddr, hrep, hlock, hosz]
+  try simp only [bitSlice_get_bits_self]
   spec_run [
     Read_MMX => readMMX_run _ _,
-    X86.Runtime.CheckedSlice.read => checkedSliceRead_mmx_run _ _,
     X86.CR0.EM => cr0EM_run_of_cr0 hcr0,
     X86.CR0.TS => cr0TS_run_of_cr0 hcr0,
     FP87.Check_For_Pending_Unmasked_Floating_Point_Exceptions => checkPending_run _ hes,

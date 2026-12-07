@@ -26,14 +26,6 @@ theorem fninitControl_eq (fcw : BitVec 16) : fninitControl fcw = 0x037F#16 := by
     rfl | rfl | rfl | rfl <;>
     simp [fninitControl, getElem_setSlice]
 
-theorem fp87ControlSetSlice_run {σ : Type} (s : X86.State σ) (lo w : Int) (v : Bits w)
-    (hlo : 0 ≤ lo) (hw : 0 ≤ w) (hle : lo + w ≤ 16) :
-    (X86.FP87_Control.setSlice lo w v : SpecM X86.Exception (X86.State σ) Unit).run s =
-      (.ok (), { s with FP87_Control := setSlice s.FP87_Control lo.toNat w.toNat v }) := by
-  unfold X86.FP87_Control.setSlice
-  simp only [setSliceChecked_eq_pure _ _ hlo hw hle]
-  rfl
-
 theorem fninit_operation {σ : Type} (s : X86.State σ) :
     (X86.Instructions.Operations.FNINIT : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok (), { s with
@@ -46,7 +38,7 @@ theorem fninit_operation {σ : Type} (s : X86.State σ) :
         FP87_FDS := 0
         FP87_FOP := 0 }) := by
   unfold X86.Instructions.Operations.FNINIT
-  spec_run [X86.FP87_Control.setSlice => fp87ControlSetSlice_run _ _ _ _ (by decide) (by decide)
-    (by decide)]
+  simp only [specM_get_bind_modify, assignSlice_eq, Int.reduceToNat]
+  spec_run []
 
 end X86Proofs

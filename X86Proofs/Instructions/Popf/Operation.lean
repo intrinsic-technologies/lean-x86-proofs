@@ -14,6 +14,11 @@ instruction runs), so with CPL > IOPL the bits written are CF, PF, AF, ZF, SF, T
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- The RFLAGS bits POPFQ writes with CPL > IOPL: CF (0), PF (2), AF (4), ZF (6), SF (7), TF (8),
 DF (10), OF (11), NT (14), AC (18), ID (21). -/
 def popfMask : BitVec 64 := 0x244DD5#64
@@ -125,7 +130,7 @@ theorem popfq_operation [Bindings] (t : RamState) (h : DataReady t)
     rw [unsigned_eq] at this
     omega
   have hc1 : decide ((dataAccess t "load").CPL ≤ X86.Runtime.Unsigned
-      (BitVec.extractLsb' (Int.toNat 12) (Int.toNat 2) (dataAccess t "load").RFLAGS)) = false :=
+      (X86.Runtime.BitSlice.get (dataAccess t "load").RFLAGS 12 2)) = false :=
     decide_eq_false (Int.not_le.mpr hiopl)
   have hc0 : ((dataAccess t "load").CPL == 0) = false := by
     simp only [dataAccess, beq_eq_false_iff_ne]
@@ -135,15 +140,15 @@ theorem popfq_operation [Bindings] (t : RamState) (h : DataReady t)
   simp only [hc0, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true]
   have hrd (k : Nat) (hk : k < 64) (u : RamState) : (do
       X86.Runtime.assert (decide (k < 64))
-      X86.Runtime.CheckedSlice.read ((Operand.mem (stackPtr t) : Operand 64).read t) k 1 :
+      pure (X86.Runtime.BitSlice.get ((Operand.mem (stackPtr t) : Operand 64).read t) k 1) :
         X86.Runtime.SpecM X86.Exception RamState (BitVec 1)).run u =
       (.ok (((Operand.mem (stackPtr t) : Operand 64).read t).extractLsb' k 1), u) := by
     simp only [hk, decide_true, assert_of_true, pure_bind]
-    rw [checkedSliceRead_eq_pure _ (by omega) (by omega) (by omega)]
     rfl
   refine (specM_bind_run _ _ (hrd 18 (by decide) _)).trans ?_
   refine (specM_bind_run _ _ (hrd 21 (by decide) _)).trans ?_
   refine (specM_bind_run _ _ rfl).trans ?_
+  simp only [bitSlice_get_bitVec]
   rw [writeRSP64_run, popfChain_eq]
   rfl
 
@@ -188,7 +193,7 @@ theorem popf_operation [Bindings] (t : RamState) (h : DataReady t)
     rw [unsigned_eq] at this
     omega
   have hc1 : decide ((dataAccess t "load").CPL ≤ X86.Runtime.Unsigned
-      (BitVec.extractLsb' (Int.toNat 12) (Int.toNat 2) (dataAccess t "load").RFLAGS)) = false :=
+      (X86.Runtime.BitSlice.get (dataAccess t "load").RFLAGS 12 2)) = false :=
     decide_eq_false (Int.not_le.mpr hiopl)
   have hc0 : ((dataAccess t "load").CPL == 0) = false := by
     simp only [dataAccess, beq_eq_false_iff_ne]
@@ -197,6 +202,7 @@ theorem popf_operation [Bindings] (t : RamState) (h : DataReady t)
   refine (specM_bind_run _ _ (get_run _)).trans ?_
   simp only [hc0, Bool.false_eq_true, ↓reduceIte]
   refine (specM_bind_run _ _ rfl).trans ?_
+  simp only [bitSlice_get_bitVec]
   rw [writeRSP64_run, popf16Chain_eq]
   rfl
 
@@ -339,6 +345,8 @@ theorem AgreesExcept.of_popfqState (t : RamState)
     | fcc => show _ = _; simp only [popfqState, Operand.write, dataAccess]
     | ftw => show _ = _; simp only [popfqState, Operand.write, dataAccess]
     | fcw => show _ = _; simp only [popfqState, Operand.write, dataAccess]
+    | fsBase => show _ = _; simp only [popfqState, Operand.write, dataAccess]
+    | gsBase => show _ = _; simp only [popfqState, Operand.write, dataAccess]
     | fpuPtr => show _ = _; simp only [popfqState, Operand.write, dataAccess, fpuPtrOf]
   · simp only [fixedPart, popfqState, Operand.write, dataAccess, beforeFetch, resetStepFields,
       fixed_popfSpec hk]
@@ -368,6 +376,8 @@ theorem AgreesExcept.of_popfState (t : RamState)
     | fcc => show _ = _; simp only [popfState, Operand.write, dataAccess]
     | ftw => show _ = _; simp only [popfState, Operand.write, dataAccess]
     | fcw => show _ = _; simp only [popfState, Operand.write, dataAccess]
+    | fsBase => show _ = _; simp only [popfState, Operand.write, dataAccess]
+    | gsBase => show _ = _; simp only [popfState, Operand.write, dataAccess]
     | fpuPtr => show _ = _; simp only [popfState, Operand.write, dataAccess, fpuPtrOf]
   · simp only [fixedPart, popfState, Operand.write, dataAccess, beforeFetch, resetStepFields,
       fixed_popf16Spec hk]

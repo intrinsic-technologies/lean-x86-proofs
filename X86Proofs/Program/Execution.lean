@@ -44,6 +44,19 @@ theorem runSteps_add (transition : RamState → Option RunStepResult)
       | some result =>
           cases result <;> simp [ih]
 
+/-- Expose the first return-boundary decision while retaining the runner on the tail. -/
+theorem run_succ [Bindings] (b : ReturnBoundary) (n : Nat) (s : RamState) :
+    Runner.run b (n + 1) s = (do
+      match ← Runner.step b s with
+      | .next t => Runner.run b n t
+      | .returned t => pure (.returned t)
+      | .ended ok t => pure (.ended ok t)
+      | .failed f => pure (.failed f)
+      | .reachedOSEntry entry t => pure (.reachedOSEntry entry t)) := by
+  cases h : Runner.step b s with
+  | none => simp [Runner.run, runSteps, h]
+  | some result => cases result <;> simp [Runner.run, runSteps, h]
+
 /-- A run that returned within `m` steps returns the same state with any more fuel. -/
 theorem runSteps_returned_add (transition : RamState → Option RunStepResult)
     {m : Nat} {s t : RamState}
@@ -125,16 +138,20 @@ theorem Advances.of_step [Bindings] {boundary : ReturnBoundary} {s t : RamState}
       RunStepResult.returned t else RunStepResult.next t) = _
     simp [hsp]
 
+/-- The runner recognizes a machine step to the caller's return address and stack pointer. -/
+theorem step_return_of_boundary [Bindings] {boundary : ReturnBoundary} {s t : RamState}
+    (h : Machine.step s = some (.next t)) (hip : t.RIP = boundary.rip)
+    (hsp : t.GPR[4] = boundary.rsp) : Runner.step boundary s = some (.returned t) := by
+  simp only [Runner.step, h, Option.map_some]
+  change some (if t.RIP == boundary.rip && t.GPR[4] == boundary.rsp then _ else _) = _
+  simp [hip, hsp]
+
 /-- A successful architectural step reaches the caller when both RIP and RSP match. -/
 theorem Returns.of_step [Bindings] {boundary : ReturnBoundary} {s t : RamState}
     (h : Machine.step s = some (.next t))
     (hip : t.RIP = boundary.rip) (hsp : t.GPR[4] = boundary.rsp) :
-    Returns boundary 1 s t := by
-  apply returns_one
-  simp only [Runner.step, h, Option.map_some]
-  change some (if t.RIP == boundary.rip && t.GPR[4] == boundary.rsp then
-      RunStepResult.returned t else RunStepResult.next t) = _
-  simp [hip, hsp]
+    Returns boundary 1 s t :=
+  returns_one (step_return_of_boundary h hip hsp)
 
 /-- A runner step that returns does so at the boundary: RIP at its return address, RSP at its
 stack pointer. -/

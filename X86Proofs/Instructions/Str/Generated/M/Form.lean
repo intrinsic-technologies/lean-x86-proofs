@@ -25,7 +25,7 @@ theorem str_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     cases ctx
     simp_all
   rw [← hcontext]
-  have hwrite := logicalMemWrite_run_seg _ (ht.withNextIP next) seg addr lin hseg 16 (by decide)
+  have hwrite := logicalMemWrite_run_seg (σ := Ram) _ (ht.withNextIP next) seg addr lin hseg 16 (by decide)
     (strSpec 16 t.TR.selector) hw.low hw.mem
   unfold X86.Instructions.STR_MEMw
   refine (specM_bind_run _ _ hea).trans ?_

@@ -35,20 +35,20 @@ def cvtts2siFlags (e r : Nat) {n : Nat} (mx : BitVec 32) (b : BitVec n) : BitVec
 def cvtts2siOk (e r : Nat) {n : Nat} (mx : BitVec 32) (b : BitVec n) : Prop :=
   FpToIntOk e r .Rounding_Mode_RTZ mx (b.extractLsb' 0 e)
 
-theorem cvtts2si_operation [X86.Machine.Bindings] (e n r : Nat) (he : e = 32 ∨ e = 64)
-    (hn : n = e ∨ n = 128) (hr : r = 32 ∨ r = 64) (s : X86.Machine.RamState) (b : BitVec n)
+theorem cvtts2si_operation {σ : Type} [X86.Machine.Bindings] (e n r : Nat) (he : e = 32 ∨ e = 64)
+    (hn : n = e ∨ n = 128) (hr : r = 32 ∨ r = 64) (s : X86.State σ) (b : BitVec n)
     (hm : MxcsrPre s) (hok : cvtts2siOk e r s.MXCSR b) :
     (X86.Instructions.Operations.CVTTSf2SI e n r b).run s =
-      some (.ok (cvtts2siSpec e r s.MXCSR b),
+      (.ok (cvtts2siSpec e r s.MXCSR b),
         { s with MXCSR := mxOr s.MXCSR (cvtts2siFlags e r s.MXCSR b) }) := by
   rcases he with rfl | rfl <;> rcases hn with rfl | rfl <;> rcases hr with rfl | rfl <;>
     unfold X86.Instructions.Operations.CVTTSf2SI <;>
     simp (config := { decide := true }) only [x86_runtime, pure_bind] <;>
-    refine (partialSpecM_liftTotal_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_ <;>
-    refine (partialSpecM_liftTotal_bind_run _ _ (mxcsrMasks_run _)).trans ?_ <;>
-    refine (partialSpecM_bind_run _ _ (partialResult_lift_run (fpToInt_run _ _ _ _ _ hok) _)).trans
+    refine (specM_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_ <;>
+    refine (specM_bind_run _ _ (mxcsrMasks_run _)).trans ?_ <;>
+    refine (specM_bind_run _ _ (fpToInt_lift_run _ _ _ _ _ hok _)).trans
       ?_ <;>
-    refine (partialSpecM_liftTotal_bind_run _ _ (checkExceptions_run _ _ hm)).trans ?_ <;>
+    refine (specM_bind_run _ _ (checkExceptions_run _ _ hm)).trans ?_ <;>
     rfl
 
 end X86Proofs

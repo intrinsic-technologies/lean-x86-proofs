@@ -26,7 +26,7 @@ theorem loopne_rel8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : Li
   have hlow' : s.RIP.toNat + (pre ++ 0xE0 :: immBytes 8 disp).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_E0_loopne s h _ hrex2 _ pre.length
     (by omega) (by simp) hcode hlow'
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP (pre ++ 0xE0 :: immBytes 8 disp) := hcode
@@ -68,7 +68,7 @@ theorem loopne_rel8_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre 
   have hlow' : s.RIP.toNat + (pre ++ 0xE0 :: immBytes 8 disp).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_E0_loopne s h _ hrex2 _ pre.length
     (by omega) (by simp) hcode hlow'
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP (pre ++ 0xE0 :: immBytes 8 disp) := hcode

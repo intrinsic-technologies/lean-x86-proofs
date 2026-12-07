@@ -26,11 +26,11 @@ theorem mov_moffs_rax_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : 
   have hlow' : s.RIP.toNat + (pre ++ 0xA3 :: immBytes 64 moffs).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_A3_moffs s h _ hrex2 _ pre.length (by omega) (by simp) hcode
     hlow'
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP (pre ++ 0xA3 :: immBytes 64 moffs) := hcode
-  have hoff := directMemoryOffset_run_seg (beforeFetch s) (pre.length + 2) h.fetchReady h.cpu.ds _ hctx
+  have hoff := directMemoryOffset_run_seg (beforeFetch s) (pre.length + 2) h.fetchReady h.ram.cpu.ds _ hctx
     hc hlow' moffs (pre.length + 1)
     (fun j hj => by
       rw [List.getElem?_append_right (by omega),
@@ -66,11 +66,11 @@ theorem mov_moffs_rax_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pr
   have hlow' : s.RIP.toNat + (pre ++ 0xA3 :: immBytes 32 moffs).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_A3_moffs s h _ hrex2 _ pre.length (by omega) (by simp) hcode
     hlow'
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP (pre ++ 0xA3 :: immBytes 32 moffs) := hcode
-  have hoff := directMemoryOffset32_run_seg (beforeFetch s) (pre.length + 2) h.fetchReady h.cpu.ds _ hctx
+  have hoff := directMemoryOffset32_run_seg (beforeFetch s) (pre.length + 2) h.fetchReady h.ram.cpu.ds _ hctx
     hc hlow' moffs (pre.length + 1)
     (fun j hj => by
       rw [List.getElem?_append_right (by omega),
@@ -104,11 +104,11 @@ theorem mov_moffs8_al_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : 
   have hlow' : s.RIP.toNat + (pre ++ 0xA2 :: immBytes 64 moffs).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_A2_moffs s h _ hrex2 _ pre.length (by omega) (by simp) hcode
     hlow'
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP (pre ++ 0xA2 :: immBytes 64 moffs) := hcode
-  have hoff := directMemoryOffset_run_seg (beforeFetch s) (pre.length + 2) h.fetchReady h.cpu.ds _ hctx
+  have hoff := directMemoryOffset_run_seg (beforeFetch s) (pre.length + 2) h.fetchReady h.ram.cpu.ds _ hctx
     hc hlow' moffs (pre.length + 1)
     (fun j hj => by
       rw [List.getElem?_append_right (by omega),
@@ -142,11 +142,11 @@ theorem mov_moffs8_al_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pr
   have hlow' : s.RIP.toNat + (pre ++ 0xA2 :: immBytes 32 moffs).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_A2_moffs s h _ hrex2 _ pre.length (by omega) (by simp) hcode
     hlow'
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP (pre ++ 0xA2 :: immBytes 32 moffs) := hcode
-  have hoff := directMemoryOffset32_run_seg (beforeFetch s) (pre.length + 2) h.fetchReady h.cpu.ds _ hctx
+  have hoff := directMemoryOffset32_run_seg (beforeFetch s) (pre.length + 2) h.fetchReady h.ram.cpu.ds _ hctx
     hc hlow' moffs (pre.length + 1)
     (fun j hj => by
       rw [List.getElem?_append_right (by omega),

@@ -162,7 +162,7 @@ theorem rep_lodsq_down_steps [inst : Bindings] (hstride : Prelude.UnitStringStri
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -371,7 +371,7 @@ theorem rep_lodsd_down_steps [inst : Bindings] (hstride : Prelude.UnitStringStri
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 2 s) :=
       (AgreesExcept.repZero 2 s).of_clearRep hrep (repZeroAfter_repeat 2 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -577,7 +577,7 @@ theorem rep_lodsw_down_steps [inst : Bindings] (hstride : Prelude.UnitStringStri
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 3 s) :=
       (AgreesExcept.repZero 3 s).of_clearRep hrep (repZeroAfter_repeat 3 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl
@@ -778,7 +778,7 @@ theorem rep_lodsb_down_steps [inst : Bindings] (hstride : Prelude.UnitStringStri
     rw [ht]
     have hag : AgreesExcept [.rip] s (repZeroAfter 2 s) :=
       (AgreesExcept.repZero 2 s).of_clearRep hrep (repZeroAfter_repeat 2 s)
-    refine ⟨ReadyToStep.of_agreesExcept h hag h.memory.tables,
+    refine ⟨ReadyToStep.of_agreesExcept h hag h.ram.memory.tables,
       hag.codeIn (by simp [Component.Covers]) hcode, ?_, ⟨?_, ?_, ?_⟩, trivial,
       hag.mono (by simp)⟩
     · rw [repZeroAfter_rip _ s h.ready.msr, hpre.rip]; rfl

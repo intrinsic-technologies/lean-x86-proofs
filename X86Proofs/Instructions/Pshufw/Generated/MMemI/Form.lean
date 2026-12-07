@@ -30,6 +30,7 @@ theorem pshufw_mm_m_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : Bi
   unfold X86.Instructions.PSHUFW_MMXq_MEMq_IMMb
   simp only [haddr, hrep, hlock, hosz]
   simp only [writeResult, mmxEnter, Operand.write_mmx]
+  try simp only [bitSlice_get_bits_self]
   pspec_run [
     Effective_Address => hea,
     Mem_Fetch => hfetch,

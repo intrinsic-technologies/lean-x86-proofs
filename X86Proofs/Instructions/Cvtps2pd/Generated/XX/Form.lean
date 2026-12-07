@@ -42,7 +42,7 @@ theorem cvtps2pd_xmm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
     X86.Instructions.Operations.CVTPf2Pg => cvtps2pd_operation 128 (by decide) _ _ _ (by exact hm) (by exact hok)]
   refine (writeXMM128_run _ _ _ hm').trans ?_
   simp only [writeResult, Operand.write_xmm, Operand.write_mxcsr, Operand.read_xmm,
-    concatBits_xmm_reg]
+    concatBits_gprNumber]
   rfl
 
 end X86Proofs

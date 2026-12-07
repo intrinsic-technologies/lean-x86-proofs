@@ -87,7 +87,7 @@ theorem fyl2x_effect_step [Bindings] (p : BitVec 64) (top : BitVec 3) :
         rfl)
       (by
         exact fswCC_x87ArithFsw _ _ _ _ _)
-  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩
+  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩
 
 theorem fyl2x_triple [Bindings] (p : BitVec 64) (top : BitVec 3) :
     Triple

@@ -27,7 +27,7 @@ theorem smsw_r_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UI
   have hlow' : s.RIP.toNat + (pre ++ [0x0F, 0x01, modrm]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hsys' (k : Nat) : SysRegReadable (afterFetches (beforeFetch s) k) := hsys.of_eq rfl rfl
   have hdecode := decodeLegacy1_run_of_01_smsw_register s h _ hrex2 modrm hmod hreg _
     (pre.length + 1) (by omega) (getElem?_pre_esc_op _ _ _ _) (getElem?_pre_esc_modrm _ _ _ _)

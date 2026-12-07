@@ -7,7 +7,8 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem mov_r8_imm8_c6_form [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem mov_r8_imm8_c6_form {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ] [Bindings]
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (rm : BitVec 3)
     (hrm : ctx.rex_prefix_present = true ∨
       (gprNumber ctx.rex_b4 ctx.rex_b3 rm).toNat < 4)
@@ -29,7 +30,8 @@ theorem mov_r8_imm8_c6_form [Bindings] (s t : RamState) (ip : BitVec 64)
   rw [hv]
   exact writeGPR8_run_of_lowByte _ _ _ (lowByte_of_rex hrm) _ (hmode.of_cs_lma_eq rfl rfl)
 
-theorem mov_r8_imm8_c6_gpr8_form [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem mov_r8_imm8_c6_gpr8_form {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ] [Bindings]
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (rm : BitVec 3)
     (hlock : ctx.lock_prefix_present = false) (imm : BitVec 8)
     (hfetch : (Mem_Fetch ip 8).run s = (.ok imm, t)) (hmode : In64BitMode t) :

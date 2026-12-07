@@ -16,6 +16,11 @@ addresses stepping down by `n / 8` (`scan_string_operation_down`).
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 open X86 X86.Machine
 
 /--
@@ -119,22 +124,24 @@ theorem scan_string_operation [Bindings] (t : RamState) (h : DataReady t)
     exact logicalMemRead_run t h false (rdi.read t) n hn .Memory_Read (.inl rfl) hr.low hr.mem
   have hcmp := fun (u : RamState) (x y : BitVec n) => cmp_flags_run u n hn x y
   unfold X86.Instructions.Operations.SCAN_STRING
+  have hn64 : (n : Int) ≤ 64 := by rcases hn with rfl | rfl | rfl | rfl <;> decide
+  simp only [bitSliceGet_zero (N := (n : Int)) (by omega) hn64, Int.toNat_natCast,
+    bitSlice_get_bits_self]
   rcases hn with rfl | rfl | rfl | rfl <;>
   · simp (config := { decide := true }) only [assert_of_true, pure_bind]
     refine (specM_bind_run _ _ hmode).trans ?_
     simp only [↓reduceIte]
     rw [specM_bind_run _ _ (get_run t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (rdiSlice_run t)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
     refine (specM_bind_run _ _ (rax_run _)).trans ?_
-    refine (specM_bind_run _ _ (checkedSliceRead_zero_run _ _ _ (by decide) (by decide))).trans ?_
     refine (specM_bind_run _ _ hread).trans ?_
     refine (specM_bind_run _ _ rfl).trans ?_
     refine (specM_bind_run _ _ (directionFlag_run _ ?_)).trans ?_
     · exact hdf
     simp only [beq_self_eq_true, ↓reduceIte]
-    refine (specM_bind_run _ _ (rdiSlice_run _)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run _)).trans ?_
     refine (specM_bind_run _ _ (addInt64_run _ _ _)).trans ?_
     refine (specM_bind_run _ _ (writeRDI64_run _ _)).trans ?_
     refine (hcmp _ _ _).trans ?_
@@ -168,8 +175,7 @@ open scoped X86.Runtime.Syntax in
 theorem repe_scan_after (n : Nat) (u : RamState) (b : Bool) :
     (do
       let x ← X86.Runtime.liftTotal RCX
-      let v ← X86.Runtime.CheckedSlice.read x 0 64
-      let z ← liftM (Std.Bits.Is_Zero (size := 64) v)
+      let z ← liftM (Std.Bits.Is_Zero (size := 64) x)
       let zf ← X86.Runtime.liftTotal RFLAGS.ZF
       X86.Runtime.liftTotal (Repeat_String_Operation.assign ((!z) &&& (zf == 1)))
       let w ← get
@@ -180,14 +186,11 @@ theorem repe_scan_after (n : Nat) (u : RamState) (b : Bool) :
         Repeat_String_Operation := b } =
       some (.ok (), repeScasSpec n u) := by
   rw [rcx_read_scasSpec]
-  have hslice (w : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run w = some (.ok x, w) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hzero (a : RamState) (v : BitVec 64) :
       (liftM (Std.Bits.Is_Zero (size := 64) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#64), a) :=
     rfl
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
     partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -196,7 +199,7 @@ theorem repe_scan_after (n : Nat) (u : RamState) (b : Bool) :
   simp only [Operand.read_reg_of_gpr_eq (show ({ rcx.write (scasSpec n u)
     (rcx.read u - 1) with Repeat_String_Operation := b } : RamState).GPR =
     (rcx.write (scasSpec n u) (rcx.read u - 1)).GPR from rfl)]
-  rw [hC]
+  rw [bitSlice_get_bitVec, hC]
   unfold repeScasSpec
   split
   · rename_i hc
@@ -232,8 +235,7 @@ open scoped X86.Runtime.Syntax in
 theorem repne_scan_after (n : Nat) (u : RamState) (b : Bool) :
     (do
       let x ← X86.Runtime.liftTotal RCX
-      let v ← X86.Runtime.CheckedSlice.read x 0 64
-      let z ← liftM (Std.Bits.Is_Zero (size := 64) v)
+      let z ← liftM (Std.Bits.Is_Zero (size := 64) x)
       let zf ← X86.Runtime.liftTotal RFLAGS.ZF
       X86.Runtime.liftTotal (Repeat_String_Operation.assign ((!z) &&& (zf == 0)))
       let w ← get
@@ -244,14 +246,11 @@ theorem repne_scan_after (n : Nat) (u : RamState) (b : Bool) :
         Repeat_String_Operation := b } =
       some (.ok (), repneScasSpec n u) := by
   rw [rcx_read_scasSpec]
-  have hslice (w : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run w = some (.ok x, w) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hzero (a : RamState) (v : BitVec 64) :
       (liftM (Std.Bits.Is_Zero (size := 64) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#64), a) :=
     rfl
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
     partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -260,7 +259,7 @@ theorem repne_scan_after (n : Nat) (u : RamState) (b : Bool) :
   simp only [Operand.read_reg_of_gpr_eq (show ({ rcx.write (scasSpec n u)
     (rcx.read u - 1) with Repeat_String_Operation := b } : RamState).GPR =
     (rcx.write (scasSpec n u) (rcx.read u - 1)).GPR from rfl)]
-  rw [hC]
+  rw [bitSlice_get_bitVec, hC]
   unfold repneScasSpec
   split
   · rename_i hc
@@ -283,22 +282,24 @@ theorem scan_string_operation_down [Bindings] (t : RamState) (h : DataReady t)
     exact logicalMemRead_run t h false (rdi.read t) n hn .Memory_Read (.inl rfl) hr.low hr.mem
   have hcmp := fun (u : RamState) (x y : BitVec n) => cmp_flags_run u n hn x y
   unfold X86.Instructions.Operations.SCAN_STRING
+  have hn64 : (n : Int) ≤ 64 := by rcases hn with rfl | rfl | rfl | rfl <;> decide
+  simp only [bitSliceGet_zero (N := (n : Int)) (by omega) hn64, Int.toNat_natCast,
+    bitSlice_get_bits_self]
   rcases hn with rfl | rfl | rfl | rfl <;>
   · simp (config := { decide := true }) only [assert_of_true, pure_bind]
     refine (specM_bind_run _ _ hmode).trans ?_
     simp only [↓reduceIte]
     rw [specM_bind_run _ _ (get_run t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (rdiSlice_run t)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
     refine (specM_bind_run _ _ (rax_run _)).trans ?_
-    refine (specM_bind_run _ _ (checkedSliceRead_zero_run _ _ _ (by decide) (by decide))).trans ?_
     refine (specM_bind_run _ _ hread).trans ?_
     refine (specM_bind_run _ _ rfl).trans ?_
     refine (specM_bind_run _ _ (directionFlagSet_run _ ?_)).trans ?_
     · exact hdf
     simp (config := { decide := true }) only [↓reduceIte]
-    refine (specM_bind_run _ _ (rdiSlice_run _)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run _)).trans ?_
     refine (specM_bind_run _ _ (addInt64_run _ _ _)).trans ?_
     refine (specM_bind_run _ _ (writeRDI64_run _ _)).trans ?_
     refine (hcmp _ _ _).trans ?_
@@ -320,23 +321,25 @@ theorem scan_string_operation_a32 [Bindings] (t : RamState) (h : DataReady t)
   have ha : ((rdi.read t).setWidth 32).setWidth 64 = rdi.read t :=
     setWidth32_setWidth64_of_lt (by omega)
   unfold X86.Instructions.Operations.SCAN_STRING
+  have hn64 : (n : Int) ≤ 64 := by rcases hn with rfl | rfl | rfl | rfl <;> decide
+  simp only [bitSliceGet_zero (N := (n : Int)) (by omega) hn64, Int.toNat_natCast,
+    bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
   rcases hn with rfl | rfl | rfl | rfl <;>
   · simp (config := { decide := true }) only [assert_of_true, pure_bind]
     refine (specM_bind_run _ _ hmode).trans ?_
     simp only [↓reduceIte]
     rw [specM_bind_run _ _ (get_run t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (rdiSlice32_run t)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend32_run _ _)).trans ?_
     rw [ha]
     refine (specM_bind_run _ _ (rax_run _)).trans ?_
-    refine (specM_bind_run _ _ (checkedSliceRead_zero_run _ _ _ (by decide) (by decide))).trans ?_
     refine (specM_bind_run _ _ hread).trans ?_
     refine (specM_bind_run _ _ rfl).trans ?_
     refine (specM_bind_run _ _ (directionFlag_run _ ?_)).trans ?_
     · exact hdf
     simp only [beq_self_eq_true, ↓reduceIte]
-    refine (specM_bind_run _ _ (rdiSlice32_run _)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run _)).trans ?_
     refine (specM_bind_run _ _ (addInt32_run _ _ _)).trans ?_
     refine (specM_bind_run _ _ (writeRDI32_run _ _)).trans ?_
     refine (hcmp _ _ _).trans ?_
@@ -349,8 +352,7 @@ theorem repe_scan_after_a32 (n : Nat) (u : RamState) (hcl : (rcx.read u).toNat <
     (h0 : rcx.read u ≠ 0) (b : Bool) :
     (do
       let x ← X86.Runtime.liftTotal RCX
-      let v ← X86.Runtime.CheckedSlice.read x 0 32
-      let z ← liftM (Std.Bits.Is_Zero (size := 32) v)
+      let z ← liftM (Std.Bits.Is_Zero (size := 32) (x.setWidth 32))
       let zf ← X86.Runtime.liftTotal RFLAGS.ZF
       X86.Runtime.liftTotal (Repeat_String_Operation.assign ((!z) &&& (zf == 1)))
       let w ← get
@@ -368,15 +370,11 @@ theorem repe_scan_after_a32 (n : Nat) (u : RamState) (hcl : (rcx.read u).toNat <
   have hz : ((rcx.read u - 1).setWidth 32 == 0#32) = (rcx.read u - 1 == 0#64) :=
     setWidth32_beq_zero_of_lt (toNat_sub_one_lt_of_lt hcl h0)
   rw [rcx_read_scasSpec, setWidth64_sub_one_of_lt hcl h0]
-  have hslice (w : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 32 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 32)).run w =
-        some (.ok (x.setWidth 32), w) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, BitVec.setWidth_eq_extractLsb']
   have hzero (a : RamState) (v : BitVec 32) :
       (liftM (Std.Bits.Is_Zero (size := 32) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#32), a) :=
     rfl
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
     partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -384,7 +382,7 @@ theorem repe_scan_after_a32 (n : Nat) (u : RamState) (hcl : (rcx.read u).toNat <
   simp only [Operand.read_reg_of_gpr_eq (show ({ rcx.write (scasSpec n u)
     (rcx.read u - 1) with Repeat_String_Operation := b } : RamState).GPR =
     (rcx.write (scasSpec n u) (rcx.read u - 1)).GPR from rfl)]
-  rw [rcx_read_write, hz, hC]
+  rw [rcx_read_write, hz, bitSlice_get_bitVec, hC]
   unfold repeScasSpec
   split
   · rename_i hc
@@ -400,8 +398,7 @@ theorem repne_scan_after_a32 (n : Nat) (u : RamState) (hcl : (rcx.read u).toNat 
     (h0 : rcx.read u ≠ 0) (b : Bool) :
     (do
       let x ← X86.Runtime.liftTotal RCX
-      let v ← X86.Runtime.CheckedSlice.read x 0 32
-      let z ← liftM (Std.Bits.Is_Zero (size := 32) v)
+      let z ← liftM (Std.Bits.Is_Zero (size := 32) (x.setWidth 32))
       let zf ← X86.Runtime.liftTotal RFLAGS.ZF
       X86.Runtime.liftTotal (Repeat_String_Operation.assign ((!z) &&& (zf == 0)))
       let w ← get
@@ -419,15 +416,11 @@ theorem repne_scan_after_a32 (n : Nat) (u : RamState) (hcl : (rcx.read u).toNat 
   have hz : ((rcx.read u - 1).setWidth 32 == 0#32) = (rcx.read u - 1 == 0#64) :=
     setWidth32_beq_zero_of_lt (toNat_sub_one_lt_of_lt hcl h0)
   rw [rcx_read_scasSpec, setWidth64_sub_one_of_lt hcl h0]
-  have hslice (w : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 32 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 32)).run w =
-        some (.ok (x.setWidth 32), w) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, BitVec.setWidth_eq_extractLsb']
   have hzero (a : RamState) (v : BitVec 32) :
       (liftM (Std.Bits.Is_Zero (size := 32) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#32), a) :=
     rfl
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
     partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -435,7 +428,7 @@ theorem repne_scan_after_a32 (n : Nat) (u : RamState) (hcl : (rcx.read u).toNat 
   simp only [Operand.read_reg_of_gpr_eq (show ({ rcx.write (scasSpec n u)
     (rcx.read u - 1) with Repeat_String_Operation := b } : RamState).GPR =
     (rcx.write (scasSpec n u) (rcx.read u - 1)).GPR from rfl)]
-  rw [rcx_read_write, hz, hC]
+  rw [rcx_read_write, hz, bitSlice_get_bitVec, hC]
   unfold repneScasSpec
   split
   · rename_i hc
@@ -475,8 +468,7 @@ open scoped X86.Runtime.Syntax in
 theorem repe_scan_after_down (n : Nat) (u : RamState) (b : Bool) :
     (do
       let x ← X86.Runtime.liftTotal RCX
-      let v ← X86.Runtime.CheckedSlice.read x 0 64
-      let z ← liftM (Std.Bits.Is_Zero (size := 64) v)
+      let z ← liftM (Std.Bits.Is_Zero (size := 64) x)
       let zf ← X86.Runtime.liftTotal RFLAGS.ZF
       X86.Runtime.liftTotal (Repeat_String_Operation.assign ((!z) &&& (zf == 1)))
       let w ← get
@@ -487,14 +479,11 @@ theorem repe_scan_after_down (n : Nat) (u : RamState) (b : Bool) :
         Repeat_String_Operation := b } =
       some (.ok (), repeScasDownSpec n u) := by
   rw [rcx_read_scasDownSpec]
-  have hslice (w : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run w = some (.ok x, w) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hzero (a : RamState) (v : BitVec 64) :
       (liftM (Std.Bits.Is_Zero (size := 64) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#64), a) :=
     rfl
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
     partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -503,7 +492,7 @@ theorem repe_scan_after_down (n : Nat) (u : RamState) (b : Bool) :
   simp only [Operand.read_reg_of_gpr_eq (show ({ rcx.write (scasDownSpec n u)
     (rcx.read u - 1) with Repeat_String_Operation := b } : RamState).GPR =
     (rcx.write (scasDownSpec n u) (rcx.read u - 1)).GPR from rfl)]
-  rw [hC]
+  rw [bitSlice_get_bitVec, hC]
   unfold repeScasDownSpec
   split
   · rename_i hc
@@ -540,8 +529,7 @@ open scoped X86.Runtime.Syntax in
 theorem repne_scan_after_down (n : Nat) (u : RamState) (b : Bool) :
     (do
       let x ← X86.Runtime.liftTotal RCX
-      let v ← X86.Runtime.CheckedSlice.read x 0 64
-      let z ← liftM (Std.Bits.Is_Zero (size := 64) v)
+      let z ← liftM (Std.Bits.Is_Zero (size := 64) x)
       let zf ← X86.Runtime.liftTotal RFLAGS.ZF
       X86.Runtime.liftTotal (Repeat_String_Operation.assign ((!z) &&& (zf == 0)))
       let w ← get
@@ -552,14 +540,11 @@ theorem repne_scan_after_down (n : Nat) (u : RamState) (b : Bool) :
         Repeat_String_Operation := b } =
       some (.ok (), repneScasDownSpec n u) := by
   rw [rcx_read_scasDownSpec]
-  have hslice (w : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run w = some (.ok x, w) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hzero (a : RamState) (v : BitVec 64) :
       (liftM (Std.Bits.Is_Zero (size := 64) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#64), a) :=
     rfl
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
     partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -568,7 +553,7 @@ theorem repne_scan_after_down (n : Nat) (u : RamState) (b : Bool) :
   simp only [Operand.read_reg_of_gpr_eq (show ({ rcx.write (scasDownSpec n u)
     (rcx.read u - 1) with Repeat_String_Operation := b } : RamState).GPR =
     (rcx.write (scasDownSpec n u) (rcx.read u - 1)).GPR from rfl)]
-  rw [hC]
+  rw [bitSlice_get_bitVec, hC]
   unfold repneScasDownSpec
   split
   · rename_i hc

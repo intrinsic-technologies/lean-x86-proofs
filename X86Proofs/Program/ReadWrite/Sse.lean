@@ -20,7 +20,11 @@ and XORPS with `m128`). After such a step, as for the general-purpose register f
   register (its low 128 bits) and RIP change.
 
 `SsePre p s`: the precondition of an SSE register triple at `p`: RIP = `p` and SSE enabled
-(`Prelude.SupportedSSE`, `Step/Sse.lean`). With a memory operand:
+(`Prelude.SupportedSSE`, `Step/Sse.lean`), for any memory (`Sse2Pre` too). The XMM-write lemmas
+above hold for any memory; the memory-operand preconditions below are the bare machine's, and
+their counterparts for any machine with a data model are `DataSseLoadPre`, `DataSse2LoadPre`,
+`DataSseAlignedLoadPre`, `DataSse2AlignedLoadPre`, `DataSseStorePre`, `DataSse2StorePre`,
+`DataSseAlignedStorePre` and `DataSse2AlignedStorePre`. With a memory operand:
 - `SseAlignedStorePre`: an aligned 128-bit store's (`StorePre`, SSE enabled, address a multiple
   of 16);
 - `SseLoadPre p addr`: a 128-bit load's, unaligned (`Explicitly_Unaligned`, MOVUPS): SSE enabled
@@ -53,7 +57,7 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 /-- The precondition of an SSE triple at `p` with no memory operand: RIP = `p`, and SSE is
 enabled (`Prelude.SupportedSSE`: CPUID reports SSE, `CR0.EM = CR0.TS = 0`,
 `CR4.OSFXSR = CR4.OSXMMEXCPT = 1`). -/
-structure SsePre [Bindings] (p : BitVec 64) (s : RamState) : Prop where
+structure SsePre [Bindings] {σ : Type} (p : BitVec 64) (s : X86.State σ) : Prop where
   rip : s.RIP = p
   sse : Prelude.SupportedSSE Bindings.processor s
 
@@ -84,7 +88,8 @@ structure SseAlignedLoadPre [Bindings] (p : BitVec 64) (addr : RamState → BitV
 
 /-- The precondition of an SSE2 triple at `p` with no memory operand: `SsePre p`, and CPUID
 reports SSE2 (which the opcode decoders check before they select a `66 0F …` SSE2 form). -/
-structure Sse2Pre [Bindings] (p : BitVec 64) (s : RamState) : Prop extends SsePre p s where
+structure Sse2Pre [Bindings] {σ : Type} (p : BitVec 64) (s : X86.State σ) : Prop
+    extends SsePre p s where
   sse2 : Prelude.ReportsCPUFeature Bindings.processor s CPUID_SSE2_Encoding true
 
 /-- The precondition of an aligned SSE2 load triple at `p` (`66 0F … /r` with an `m128` operand
@@ -146,9 +151,10 @@ theorem zmm_map_xmmClear_write {n : Nat} (z : Vector (BitVec 512) n) (i : Fin n)
     Vector.set_getElem_self]
 
 /-- An XMM write of `r` keeps every XMM component but `r` and every other component. -/
-theorem AgreesExcept.write_xmm (t : RamState) (r : BitVec 5) (v : BitVec 128) :
+theorem AgreesExcept.write_xmm {σ : Type} [PhysicalMemory σ] [MemoryLayout σ] (t : X86.State σ)
+    (r : BitVec 5) (v : BitVec 128) :
     AgreesExcept [.xmm r] t ((Operand.xmm r : Operand 128).write t v) := by
-  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
   · cases c with
     | xmm r' =>
       have hne : r ≠ r' := fun h => hc (h ▸ List.mem_cons_self)
@@ -159,29 +165,48 @@ theorem AgreesExcept.write_xmm (t : RamState) (r : BitVec 5) (v : BitVec 128) :
     simp only [fixedPart, Operand.write_xmm, beforeFetch, resetStepFields]
     rw [hz]
 
+/-- RIP := `Next_IP` at the end of a step changes only RIP, on any memory. -/
+theorem AgreesExcept.of_finishStep_xmm {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
+    (t : X86.State σ) : AgreesExcept [.rip] t (finishStep t) := by
+  refine ⟨fun c hc _ => ?_, fun _ _ => rfl, rfl, MemoryLayout.grows_refl _⟩
+  cases c with
+  | rip => exact absurd (by simp) hc
+  | mem a len => exact fun _ _ => rfl
+  | _ => rfl
+
 /-- A step's bookkeeping, then an XMM write: only that register and RIP change. -/
-theorem AgreesExcept.of_prepared_xmm {s t : RamState} (h : AgreesExcept [] s t) (r : BitVec 5)
-    (v : BitVec 128) :
+theorem AgreesExcept.of_prepared_xmm {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
+    {s t : X86.State σ} (h : AgreesExcept [] s t) (r : BitVec 5) (v : BitVec 128) :
     AgreesExcept [.xmm r, .rip] s (finishStep ((Operand.xmm r : Operand 128).write t v)) :=
-  (h.trans (AgreesExcept.write_xmm t r v)).trans (AgreesExcept.of_finishStep _)
+  (h.trans (AgreesExcept.write_xmm t r v)).trans (AgreesExcept.of_finishStep_xmm _)
 
 /-- A step whose form ends in `writeResult` to XMM register `r` changes only `r` (its low 128
 bits) and RIP (besides the per-step bookkeeping). -/
-theorem AgreesExcept.afterStep_writeResult_xmm (s : RamState) (length : Nat) (r : BitVec 5)
-    (v : RamState → BitVec 128) (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_writeResult_xmm {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
+    (s : X86.State σ) (length : Nat) (r : BitVec 5)
+    (v : X86.State σ → BitVec 128) (nextIP : BitVec 64) :
     AgreesExcept [.xmm r, .rip] s
-      (afterStep s length fun t => writeResult t (.xmm r) (v t) nextIP) :=
-  AgreesExcept.of_prepared_xmm (AgreesExcept.prepare s (length + 1) nextIP) r _
+      (afterStep s length fun t => writeResult t (.xmm r) (v t) nextIP) := by
+  have h0 : AgreesExcept [] s
+      { afterFetches (beforeFetch s) (length + 1) with Next_IP := nextIP } := by
+    refine ⟨fun c _ _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
+    · cases c with
+      | mem a l => exact fun _ _ => rfl
+      | xmm x => exact Component.agrees_xmm_of_zmm rfl x
+      | _ => rfl
+    · simp only [fixedPart, afterFetches, beforeFetch, resetStepFields]
+  exact AgreesExcept.of_prepared_xmm h0 r _
 
 /-- A load into XMM register `r` changes only `r` (its low 128 bits) and RIP (besides the per-step
 bookkeeping). -/
-theorem AgreesExcept.afterStep_load_xmm (s : RamState) (length : Nat) (r : BitVec 5)
-    (v : RamState → BitVec 128) (nextIP : BitVec 64) :
+theorem AgreesExcept.afterStep_load_xmm {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
+    (s : X86.State σ) (length : Nat) (r : BitVec 5)
+    (v : X86.State σ → BitVec 128) (nextIP : BitVec 64) :
     AgreesExcept [.xmm r, .rip] s
       (afterStep s length fun t => writeResult (dataAccess t "load") (.xmm r) (v t) nextIP) := by
   have h0 : AgreesExcept [] s
       { dataAccess (afterFetches (beforeFetch s) (length + 1)) "load" with Next_IP := nextIP } := by
-    refine ⟨fun c _ _ => ?_, fun _ _ => rfl, ?_, fun _ h => h⟩
+    refine ⟨fun c _ _ => ?_, fun _ _ => rfl, ?_, MemoryLayout.grows_refl _⟩
     · cases c with
       | mem a l => exact fun _ _ => rfl
       | xmm x => exact Component.agrees_xmm_of_zmm rfl x
@@ -191,8 +216,8 @@ theorem AgreesExcept.afterStep_load_xmm (s : RamState) (length : Nat) (r : BitVe
 
 /-- After a step whose form ends in `writeResult` to XMM register `r`, `r` reads the value
 written. -/
-theorem Operand.read_afterStep_writeResult_xmm (s : RamState) (length : Nat) (r : BitVec 5)
-    (v : RamState → BitVec 128) (nextIP : BitVec 64) :
+theorem Operand.read_afterStep_writeResult_xmm {σ : Type} [PhysicalMemory σ] (s : X86.State σ)
+    (length : Nat) (r : BitVec 5) (v : X86.State σ → BitVec 128) (nextIP : BitVec 64) :
     (Operand.xmm r : Operand 128).read
         (afterStep s length fun t => writeResult t (.xmm r) (v t) nextIP) =
       v (afterFetches (beforeFetch s) (length + 1)) := by
@@ -200,51 +225,32 @@ theorem Operand.read_afterStep_writeResult_xmm (s : RamState) (length : Nat) (r 
   exact Operand.read_write_xmm_self _ _ _
 
 /-- After a load into XMM register `r`, `r` reads the value loaded. -/
-theorem Operand.read_afterStep_load_xmm (s : RamState) (length : Nat) (r : BitVec 5)
-    (v : RamState → BitVec 128) (nextIP : BitVec 64) :
+theorem Operand.read_afterStep_load_xmm {σ : Type} [PhysicalMemory σ] (s : X86.State σ)
+    (length : Nat) (r : BitVec 5) (v : X86.State σ → BitVec 128) (nextIP : BitVec 64) :
     (Operand.xmm r : Operand 128).read
         (afterStep s length fun t => writeResult (dataAccess t "load") (.xmm r) (v t) nextIP) =
       v (afterFetches (beforeFetch s) (length + 1)) := by
   rw [Operand.read_afterStep]
   exact Operand.read_write_xmm_self _ _ _
 
-/-- Preservation for a form ending in `writeResult` to an XMM register: only that register,
-`Next_IP`, RIP and per-step bookkeeping change. -/
-theorem ReadyToStep.afterStep_writeResult_xmm [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) (r : BitVec 5) (v : RamState → BitVec 128) (nextIP : BitVec 64) :
-    ReadyToStep (afterStep s length fun t => writeResult t (.xmm r) (v t) nextIP) := by
-  have hst : SameControls s (afterStep s length fun t => writeResult t (.xmm r) (v t) nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass, hc.debug,
-      hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+/-- Preservation for a form ending in `writeResult` to an XMM register, on any machine: only that
+register, `Next_IP`, RIP and per-step bookkeeping change. -/
+theorem ReadyToStep.afterStep_writeResult_xmm {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) (r : BitVec 5) (v : X86.State σ → BitVec 128) (nextIP : BitVec 64) :
+    ReadyToStep (afterStep s length fun t => writeResult t (.xmm r) (v t) nextIP) :=
+  h.of_fixedPart (AgreesExcept.afterStep_writeResult_xmm s length r v nextIP).rest rfl
 
-/-- Preservation for a load into an XMM register: only that register, the oracle, the trace,
-`Next_IP`, RIP and per-step bookkeeping change. -/
-theorem ReadyToStep.afterStep_load_xmm [Bindings] {s : RamState} (h : ReadyToStep s)
-    (length : Nat) (r : BitVec 5) (v : RamState → BitVec 128) (nextIP : BitVec 64) :
+/-- Preservation for a load into an XMM register, on any machine: only that register, the oracle,
+the trace, `Next_IP`, RIP and per-step bookkeeping change. -/
+theorem ReadyToStep.afterStep_load_xmm {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) (r : BitVec 5) (v : X86.State σ → BitVec 128) (nextIP : BitVec 64) :
     ReadyToStep (afterStep s length fun t =>
-      writeResult (dataAccess t "load") (.xmm r) (v t) nextIP) := by
-  have hst : SameControls s (afterStep s length fun t =>
       writeResult (dataAccess t "load") (.xmm r) (v t) nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass, hc.debug,
-      hc.aet⟩,
-    ⟨h.memory.cr3, h.memory.tables⟩,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+  h.of_fixedPart (AgreesExcept.afterStep_load_xmm s length r v nextIP).rest rfl
 
 /-- SSE stays enabled across any effect (every effect's `AgreesExcept` keeps the control
 registers). -/
@@ -363,5 +369,93 @@ variable {e : Effect} {s s' : RamState}
   ⟨StorePre.of_holds h ho hrip ha hw hap, h.reportsCPUFeature_iff.mpr hsse2⟩
 
 end Carry
+
+/-! ### Preconditions on any machine with a data model -/
+
+section Data
+
+variable {σ : Type} [PhysicalMemory σ] [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+  [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ]
+
+/-- The precondition of an aligned SSE2 load at `p` (`66 0F … /r` with an `m128` operand read with
+`Explicitly_Aligned`, e.g. MOVDQA) on any machine with a data model: RIP = `p`, SSE enabled, CPUID
+reports SSE2, and the 16 bytes at the operand's address readable and aligned to 16. -/
+structure DataSse2AlignedLoadPre (p : BitVec 64) (addr : X86.State σ → BitVec 64)
+    (s : X86.State σ) : Prop where
+  rip : s.RIP = p
+  sse : Prelude.SupportedSSE Bindings.processor s
+  sse2 : Prelude.ReportsCPUFeature Bindings.processor s CPUID_SSE2_Encoding true
+  read : DataReadable s (addr s) 16
+  aligned : (addr s).toNat % 16 = 0
+
+/-- The precondition of an SSE store of `len` bytes at `p` with no alignment requirement (MOVUPS
+`m128`, …) on any machine with a data model: RIP = `p`, SSE enabled, and the bytes writable in
+place (they may cross a page). -/
+structure DataSseStorePre (p : BitVec 64) (addr : X86.State σ → BitVec 64) (len : Nat)
+    (s : X86.State σ) : Prop where
+  rip : s.RIP = p
+  sse : Prelude.SupportedSSE Bindings.processor s
+  write : DataWritable s (addr s) len
+
+/-- The precondition of an aligned 128-bit SSE store at `p` (MOVAPS `m128, xmm`) on any machine with
+a data model: RIP = `p`, SSE enabled, the 16 bytes writable in place and their address a multiple
+of 16. -/
+structure DataSseAlignedStorePre (p : BitVec 64) (addr : X86.State σ → BitVec 64)
+    (s : X86.State σ) : Prop where
+  rip : s.RIP = p
+  sse : Prelude.SupportedSSE Bindings.processor s
+  write : DataWritable s (addr s) 16
+  align : (addr s).toNat % 16 = 0
+
+/-- An unaligned SSE load of `len` bytes at `p` (MOVUPS, MOVSS, …) on any machine with a data model:
+RIP = `p`, SSE enabled, and the bytes at the operand's address readable (they may cross a page). -/
+structure DataSseLoadPre (p : BitVec 64) (addr : X86.State σ → BitVec 64) (len : Nat)
+    (s : X86.State σ) : Prop where
+  rip : s.RIP = p
+  sse : Prelude.SupportedSSE Bindings.processor s
+  read : DataReadable s (addr s) len
+
+/-- `DataSseLoadPre`, and CPUID reports SSE2 (MOVUPD, MOVDQU, …). -/
+structure DataSse2LoadPre (p : BitVec 64) (addr : X86.State σ → BitVec 64) (len : Nat)
+    (s : X86.State σ) : Prop extends DataSseLoadPre p addr len s where
+  sse2 : Prelude.ReportsCPUFeature Bindings.processor s CPUID_SSE2_Encoding true
+
+/-- An aligned 128-bit SSE load at `p` (MOVAPS) on any machine with a data model: RIP = `p`, SSE
+enabled, and the 16 bytes at the operand's address readable and aligned to 16. -/
+structure DataSseAlignedLoadPre (p : BitVec 64) (addr : X86.State σ → BitVec 64)
+    (s : X86.State σ) : Prop where
+  rip : s.RIP = p
+  sse : Prelude.SupportedSSE Bindings.processor s
+  read : DataReadable s (addr s) 16
+  aligned : (addr s).toNat % 16 = 0
+
+/-- `DataSseStorePre`, and CPUID reports SSE2 (MOVUPD, MOVDQU, … stores). -/
+structure DataSse2StorePre (p : BitVec 64) (addr : X86.State σ → BitVec 64) (len : Nat)
+    (s : X86.State σ) : Prop extends DataSseStorePre p addr len s where
+  sse2 : Prelude.ReportsCPUFeature Bindings.processor s CPUID_SSE2_Encoding true
+
+/-- `DataSseAlignedStorePre`, and CPUID reports SSE2 (MOVAPD, MOVDQA stores). -/
+structure DataSse2AlignedStorePre (p : BitVec 64) (addr : X86.State σ → BitVec 64)
+    (s : X86.State σ) : Prop extends DataSseAlignedStorePre p addr s where
+  sse2 : Prelude.ReportsCPUFeature Bindings.processor s CPUID_SSE2_Encoding true
+
+end Data
+
+/-- The bare machine's aligned SSE2 load precondition gives the data model's. -/
+theorem Sse2AlignedLoadPre.data [Bindings] {p : BitVec 64} {addr : RamState → BitVec 64}
+    {s : RamState} (h : Sse2AlignedLoadPre p addr s) : DataSse2AlignedLoadPre p addr s :=
+  ⟨h.rip, h.sse, h.sse2, h.read.readable, h.aligned⟩
+
+/-- The bare machine's SSE store precondition gives the data model's. -/
+theorem SseStoreNPre.data [Bindings] {p : BitVec 64} {codeLen : Nat} {addr : RamState → BitVec 64}
+    {len : Nat} {s : RamState} (h : SseStoreNPre p codeLen addr len s) :
+    DataSseStorePre p addr len s :=
+  ⟨h.store.rip, h.sse, h.store.write.writable⟩
+
+/-- The bare machine's aligned SSE store precondition gives the data model's. -/
+theorem SseAlignedStorePre.data [Bindings] {p : BitVec 64} {codeLen : Nat}
+    {addr : RamState → BitVec 64} {s : RamState} (h : SseAlignedStorePre p codeLen addr s) :
+    DataSseAlignedStorePre p addr s :=
+  ⟨h.store.rip, h.sse, h.store.write.writable, h.align⟩
 
 end X86Proofs

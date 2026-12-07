@@ -37,7 +37,7 @@ theorem pinsrw_xmm_r32_imm8_form [Bindings] (s t : RamState) (ip : BitVec 64)
   refine (partialSpecM_liftTotal_run _ (writeXMM128_run _ _ _ ?hm)).trans ?_
   case hm => exact hmt.of_cs_lma_eq rfl rfl
   simp only [writeResult, Operand.write_xmm, Operand.read_xmm, Operand.read_reg32,
-    concatBits_xmm_reg]
+    concatBits_gprNumber]
   rfl
 
 end X86Proofs

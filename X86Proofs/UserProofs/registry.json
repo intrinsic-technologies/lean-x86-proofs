@@ -1,0 +1,3428 @@
+{
+ "format": 1,
+ "library": "X86Proofs.UserProofs",
+ "functions": [
+  {
+   "name": "memcpy",
+   "fn": "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.fn",
+   "module": "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy",
+   "memory": "X86.Machine.Ram",
+   "lifter": "vm-2",
+   "frozen": true,
+   "stride": true,
+   "sig": {
+    "args": "0x6c00807fc0f3ff",
+    "ret": "0x6c00807fc0f3ff"
+   },
+   "code": {
+    "bytes": "4889f84189c041f7d84183e0074c39c24c0f42c24c89c1f3a44c29c24889d148c1e903f348a583e2074889d1f3a4c3",
+    "instrs": [
+     [
+      0,
+      3
+     ],
+     [
+      3,
+      3
+     ],
+     [
+      6,
+      3
+     ],
+     [
+      9,
+      4
+     ],
+     [
+      13,
+      3
+     ],
+     [
+      16,
+      4
+     ],
+     [
+      20,
+      3
+     ],
+     [
+      23,
+      2
+     ],
+     [
+      25,
+      3
+     ],
+     [
+      28,
+      3
+     ],
+     [
+      31,
+      4
+     ],
+     [
+      35,
+      3
+     ],
+     [
+      38,
+      3
+     ],
+     [
+      41,
+      3
+     ],
+     [
+      44,
+      2
+     ],
+     [
+      46,
+      1
+     ]
+    ],
+    "blocks": [
+     0
+    ],
+    "relocs": [],
+    "links": []
+   },
+   "eval": [
+    "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.b0_eval"
+   ],
+   "frame": "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.frameInfo",
+   "instrs": "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.funcInstrs",
+   "origin": {
+    "addr": "0x10dd60",
+    "lifter_rev": "ecb9714ca128",
+    "date": "2026-11-19",
+    "source": "compiler_builtins' memcpy, from the sha2 crate's extraction",
+    "amended": [
+     {
+      "date": "2026-11-19",
+      "lifter_rev": "b8fb96ca10ea",
+      "reason": "first record of the frozen files' hashes: unchanged since frozen at ecb9714ca128",
+      "files": [
+       "X86Proofs/UserProofs/Memcpy/Lifted.lean",
+       "X86Proofs/UserProofs/Memcpy/Lifted/Evals.lean",
+       "X86Proofs/UserProofs/Memcpy/Lifted/Fn/memcpy.lean",
+       "X86Proofs/UserProofs/Memcpy/Lifted/Fn/memcpy/Instrs.lean",
+       "X86Proofs/UserProofs/Memcpy/Lifted/Frames.lean"
+      ]
+     }
+    ]
+   },
+   "specs": [
+    {
+     "theorem": "X86Proofs.UserProofs.Memcpy.memcpy_satisfies",
+     "contract": "Satisfies",
+     "spec": "memcpySpec img.code",
+     "hyps": [
+      {
+       "kind": "image"
+      },
+      {
+       "kind": "placement"
+      },
+      {
+       "kind": "entry",
+       "fn": "memcpy"
+      },
+      {
+       "kind": "placed",
+       "fn": "memcpy"
+      }
+     ],
+     "module": "X86Proofs.UserProofs.Memcpy"
+    },
+    {
+     "theorem": "X86Proofs.UserProofs.Memcpy.memcpy_satisfies_framed",
+     "contract": "Satisfies",
+     "spec": "Lifted.Fn.memcpy.frameInfo.withFrame img.code (memcpyCore img.code).withAbiShape",
+     "hyps": [
+      {
+       "kind": "image"
+      },
+      {
+       "kind": "placement"
+      },
+      {
+       "kind": "entry",
+       "fn": "memcpy"
+      },
+      {
+       "kind": "placed",
+       "fn": "memcpy"
+      }
+     ],
+     "module": "X86Proofs.UserProofs.Memcpy"
+    }
+   ],
+   "frozen_files": {
+    "X86Proofs/UserProofs/Memcpy/Lifted.lean": "aa17bc9fe70dd123364272f50e6f0c41a861fab910e23964a71f1536ebde32bb",
+    "X86Proofs/UserProofs/Memcpy/Lifted/Evals.lean": "a2daa35118a76e990d1e01b9394387278a922919b71cce7c98c13c35ff6bdba8",
+    "X86Proofs/UserProofs/Memcpy/Lifted/Fn/memcpy.lean": "18a42f4e446588b4f6fa26131ee398033edac8aeac2406a493e96d4c1337da39",
+    "X86Proofs/UserProofs/Memcpy/Lifted/Fn/memcpy/Instrs.lean": "fbd7755f1a4be43e3c14bfc507ad65d980d1143375a0bc383d852bc27ddee317",
+    "X86Proofs/UserProofs/Memcpy/Lifted/Frames.lean": "00a7195e4b30b0c6d4e5569f4edef62bae5098312481806b922d0fdc9aeb1b0a"
+   }
+  },
+  {
+   "name": "memset",
+   "fn": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.fn",
+   "module": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset",
+   "memory": "X86.Machine.Ram",
+   "lifter": "vm-2",
+   "frozen": true,
+   "stride": true,
+   "sig": {
+    "args": "0x6c00807fc0f3ff",
+    "ret": "0x6c00807fc0f3ff"
+   },
+   "code": {
+    "bytes": "4989d04889fa400fb6ce48b80101010101010101480fafc189d1f7d983e1074939c8490f42c84929c84c89c648c1ee034183e007f3aa4889f1f348ab4c89c1f3aa4889d0c3",
+    "instrs": [
+     [
+      0,
+      3
+     ],
+     [
+      3,
+      3
+     ],
+     [
+      6,
+      4
+     ],
+     [
+      10,
+      10
+     ],
+     [
+      20,
+      4
+     ],
+     [
+      24,
+      2
+     ],
+     [
+      26,
+      2
+     ],
+     [
+      28,
+      3
+     ],
+     [
+      31,
+      3
+     ],
+     [
+      34,
+      4
+     ],
+     [
+      38,
+      3
+     ],
+     [
+      41,
+      3
+     ],
+     [
+      44,
+      4
+     ],
+     [
+      48,
+      4
+     ],
+     [
+      52,
+      2
+     ],
+     [
+      54,
+      3
+     ],
+     [
+      57,
+      3
+     ],
+     [
+      60,
+      3
+     ],
+     [
+      63,
+      2
+     ],
+     [
+      65,
+      3
+     ],
+     [
+      68,
+      1
+     ]
+    ],
+    "blocks": [
+     0
+    ],
+    "relocs": [],
+    "links": []
+   },
+   "eval": [
+    "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.b0_eval"
+   ],
+   "frame": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.frameInfo",
+   "instrs": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.funcInstrs",
+   "origin": {
+    "addr": "0x10dd10",
+    "lifter_rev": "ecb9714ca128",
+    "date": "2026-11-19",
+    "source": "compiler_builtins' memset, from the sha2 crate's extraction",
+    "amended": [
+     {
+      "date": "2026-11-19",
+      "lifter_rev": "b8fb96ca10ea",
+      "reason": "first record of the frozen files' hashes: unchanged since frozen at ecb9714ca128",
+      "files": [
+       "X86Proofs/UserProofs/Memset/Lifted.lean",
+       "X86Proofs/UserProofs/Memset/Lifted/Evals.lean",
+       "X86Proofs/UserProofs/Memset/Lifted/Fn/memset.lean",
+       "X86Proofs/UserProofs/Memset/Lifted/Fn/memset/Instrs.lean",
+       "X86Proofs/UserProofs/Memset/Lifted/Frames.lean"
+      ]
+     }
+    ]
+   },
+   "specs": [
+    {
+     "theorem": "X86Proofs.UserProofs.Memset.memset_satisfies",
+     "contract": "Satisfies",
+     "spec": "memsetSpec img.code",
+     "hyps": [
+      {
+       "kind": "image"
+      },
+      {
+       "kind": "placement"
+      },
+      {
+       "kind": "entry",
+       "fn": "memset"
+      },
+      {
+       "kind": "placed",
+       "fn": "memset"
+      }
+     ],
+     "module": "X86Proofs.UserProofs.Memset"
+    },
+    {
+     "theorem": "X86Proofs.UserProofs.Memset.memset_satisfies_framed",
+     "contract": "Satisfies",
+     "spec": "Lifted.Fn.memset.frameInfo.withFrame img.code (memsetCore img.code).withAbiShape",
+     "hyps": [
+      {
+       "kind": "image"
+      },
+      {
+       "kind": "placement"
+      },
+      {
+       "kind": "entry",
+       "fn": "memset"
+      },
+      {
+       "kind": "placed",
+       "fn": "memset"
+      }
+     ],
+     "module": "X86Proofs.UserProofs.Memset"
+    }
+   ],
+   "frozen_files": {
+    "X86Proofs/UserProofs/Memset/Lifted.lean": "1db3c4813eb396a254d6c55fe837e673a43ee27b613d7cb1ba0c675efc8dd9ab",
+    "X86Proofs/UserProofs/Memset/Lifted/Evals.lean": "6787fb5d5a4bcb7381c14dd8c325d2121921ff81244c205674fed45942cacbc0",
+    "X86Proofs/UserProofs/Memset/Lifted/Fn/memset.lean": "e642c90ba4f89bff342c0ff40b5163ff5638ade2facc2b93c222ec659bb0e1e7",
+    "X86Proofs/UserProofs/Memset/Lifted/Fn/memset/Instrs.lean": "7e3da774b839d0e6269bc5a67220577f38361aeed70a5c8d18ac62194b189049",
+    "X86Proofs/UserProofs/Memset/Lifted/Frames.lean": "c255eaa8f6f2169ed5f3c17a3b94056ae041fe5b52ef8550fb3f69fedcbff491"
+   }
+  },
+  {
+   "name": "zero16",
+   "fn": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.fn",
+   "module": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16",
+   "memory": "X86.Machine.Ram",
+   "lifter": "vm-2",
+   "frozen": true,
+   "stride": false,
+   "sig": {
+    "args": "0x6c00807fc0f3ff",
+    "ret": "0x6c00807fc0f3ff"
+   },
+   "code": {
+    "bytes": "31f6ba10000000e900000000",
+    "instrs": [
+     [
+      0,
+      2
+     ],
+     [
+      2,
+      5
+     ],
+     [
+      7,
+      5
+     ]
+    ],
+    "blocks": [
+     0
+    ],
+    "relocs": [
+     {
+      "offset": 8,
+      "size": 4,
+      "kind": "plt32",
+      "sym": "memset",
+      "addend": -4,
+      "inferred": true
+     }
+    ],
+    "links": []
+   },
+   "env": {
+    "decl": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.env",
+    "callees": [
+     {
+      "name": "memset",
+      "sig": {
+       "args": "0x6c00807fc0f3ff",
+       "ret": "0x6c00807fc0f3ff"
+      }
+     }
+    ],
+    "slots": [],
+    "constants": []
+   },
+   "eval": [
+    "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.b0_eval"
+   ],
+   "frame": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.frameInfo",
+   "instrs": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.funcInstrs",
+   "origin": {
+    "addr": "0x401010",
+    "lifter_rev": "9f826d776ba8",
+    "date": "2026-11-19",
+    "syms": {
+     "memset": "0x401050"
+    },
+    "source": "the X86ProofsExamples program UserProofsProg (tools/lift/examples.toml), zero16 at 0x401010",
+    "binary": {
+     "hex": "ba10000000e91600000090909090909031f6ba10000000e934000000909090904889f84189c041f7d84183e0074c39c24c0f42c24c89c1f3a44c29c24889d148c1e903f348a583e2074889d1f3a4c3904989d04889fa400fb6ce48b80101010101010101480fafc189d1f7d983e1074939c8490f42c84929c84c89c648c1ee034183e007f3aa4889f1f348ab4c89c1f3aa4889d0c3",
+     "base": "0x401000"
+    }
+   },
+   "specs": [
+    {
+     "theorem": "X86Proofs.UserProofs.Zero16.zero16_satisfies",
+     "contract": "Satisfies",
+     "spec": "zero16Spec img.code",
+     "hyps": [
+      {
+       "kind": "image"
+      },
+      {
+       "kind": "placement"
+      },
+      {
+       "kind": "entry",
+       "fn": "zero16"
+      },
+      {
+       "kind": "linked",
+       "env": {
+        "decl": "X86Proofs.UserProofs.Zero16.zero16Env",
+        "callees": [
+         {
+          "name": "memset",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memset.memset_satisfies"
+         }
+        ],
+        "slots": [],
+        "constants": []
+       }
+      },
+      {
+       "kind": "env",
+       "env": {
+        "decl": "X86Proofs.UserProofs.Zero16.zero16Env",
+        "callees": [
+         {
+          "name": "memset",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memset.memset_satisfies"
+         }
+        ],
+        "slots": [],
+        "constants": []
+       }
+      }
+     ],
+     "module": "X86Proofs.UserProofs.Zero16"
+    },
+    {
+     "theorem": "X86Proofs.UserProofs.Zero16.zero16_satisfies_framed",
+     "contract": "Satisfies",
+     "spec": "Lifted.Fn.zero16.frameInfo.withFrame img.code (zero16Core img.code).withAbiShape",
+     "hyps": [
+      {
+       "kind": "image"
+      },
+      {
+       "kind": "placement"
+      },
+      {
+       "kind": "entry",
+       "fn": "zero16"
+      },
+      {
+       "kind": "linked",
+       "env": {
+        "decl": "X86Proofs.UserProofs.Zero16.zero16FramedEnv",
+        "callees": [
+         {
+          "name": "memset",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memset.memset_satisfies_framed"
+         }
+        ],
+        "slots": [],
+        "constants": []
+       }
+      },
+      {
+       "kind": "env",
+       "env": {
+        "decl": "X86Proofs.UserProofs.Zero16.zero16FramedEnv",
+        "callees": [
+         {
+          "name": "memset",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memset.memset_satisfies_framed"
+         }
+        ],
+        "slots": [],
+        "constants": []
+       }
+      }
+     ],
+     "module": "X86Proofs.UserProofs.Zero16"
+    }
+   ],
+   "frozen_files": {
+    "X86Proofs/UserProofs/Zero16/Lifted.lean": "63a8e21ff5d831a5c7f56b96091aee5f122ce3b346f2bd12c387891bc3be53b3",
+    "X86Proofs/UserProofs/Zero16/Lifted/Evals.lean": "346c25f60e70013897395e14166a4f6b2b1f32ddcba60002a89240dc13347ab3",
+    "X86Proofs/UserProofs/Zero16/Lifted/Fn/zero16.lean": "aae86fc3eaa4dffc3ec869968e39451138c5207622e8df00a12e71dfe1f4202c",
+    "X86Proofs/UserProofs/Zero16/Lifted/Fn/zero16/Env.lean": "9754d6bdee8b8d6cfcacc52db7882f58b1b4a9f2906ca7e3f48c4bde0118f566",
+    "X86Proofs/UserProofs/Zero16/Lifted/Fn/zero16/Instrs.lean": "05163fbd100eeaa8179350ecf0efb049f1fcbd8d59e30e1586da8b46a2ff5cd5",
+    "X86Proofs/UserProofs/Zero16/Lifted/Frames.lean": "40f93bfc84148b42cd13650e644d7c8a15e62d301e08c2f7de0e53d30074d428"
+   }
+  },
+  {
+   "name": "copy16",
+   "fn": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.fn",
+   "module": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16",
+   "memory": "X86.Machine.Ram",
+   "lifter": "vm-2",
+   "frozen": true,
+   "stride": false,
+   "sig": {
+    "args": "0x6c00807fc0f3ff",
+    "ret": "0x6c00807fc0f3ff"
+   },
+   "code": {
+    "bytes": "ba10000000e900000000",
+    "instrs": [
+     [
+      0,
+      5
+     ],
+     [
+      5,
+      5
+     ]
+    ],
+    "blocks": [
+     0
+    ],
+    "relocs": [
+     {
+      "offset": 6,
+      "size": 4,
+      "kind": "plt32",
+      "sym": "memcpy",
+      "addend": -4,
+      "inferred": true
+     }
+    ],
+    "links": []
+   },
+   "env": {
+    "decl": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.env",
+    "callees": [
+     {
+      "name": "memcpy",
+      "sig": {
+       "args": "0x6c00807fc0f3ff",
+       "ret": "0x6c00807fc0f3ff"
+      }
+     }
+    ],
+    "slots": [],
+    "constants": []
+   },
+   "eval": [
+    "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.b0_eval"
+   ],
+   "frame": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.frameInfo",
+   "instrs": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.funcInstrs",
+   "origin": {
+    "addr": "0x401000",
+    "lifter_rev": "9f826d776ba8",
+    "date": "2026-11-19",
+    "syms": {
+     "memcpy": "0x401020"
+    },
+    "source": "the X86ProofsExamples program UserProofsProg (tools/lift/examples.toml), copy16 at 0x401000",
+    "binary": {
+     "hex": "ba10000000e91600000090909090909031f6ba10000000e934000000909090904889f84189c041f7d84183e0074c39c24c0f42c24c89c1f3a44c29c24889d148c1e903f348a583e2074889d1f3a4c3904989d04889fa400fb6ce48b80101010101010101480fafc189d1f7d983e1074939c8490f42c84929c84c89c648c1ee034183e007f3aa4889f1f348ab4c89c1f3aa4889d0c3",
+     "base": "0x401000"
+    }
+   },
+   "specs": [
+    {
+     "theorem": "X86Proofs.UserProofs.Copy16.copy16_satisfies",
+     "contract": "Satisfies",
+     "spec": "copy16Spec img.code",
+     "hyps": [
+      {
+       "kind": "image"
+      },
+      {
+       "kind": "placement"
+      },
+      {
+       "kind": "entry",
+       "fn": "copy16"
+      },
+      {
+       "kind": "linked",
+       "env": {
+        "decl": "X86Proofs.UserProofs.Copy16.copy16Env",
+        "callees": [
+         {
+          "name": "memcpy",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memcpy.memcpy_satisfies"
+         }
+        ],
+        "slots": [],
+        "constants": []
+       }
+      },
+      {
+       "kind": "env",
+       "env": {
+        "decl": "X86Proofs.UserProofs.Copy16.copy16Env",
+        "callees": [
+         {
+          "name": "memcpy",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memcpy.memcpy_satisfies"
+         }
+        ],
+        "slots": [],
+        "constants": []
+       }
+      }
+     ],
+     "module": "X86Proofs.UserProofs.Copy16"
+    },
+    {
+     "theorem": "X86Proofs.UserProofs.Copy16.copy16_satisfies_framed",
+     "contract": "Satisfies",
+     "spec": "Lifted.Fn.copy16.frameInfo.withFrame img.code (copy16Core img.code).withAbiShape",
+     "hyps": [
+      {
+       "kind": "image"
+      },
+      {
+       "kind": "placement"
+      },
+      {
+       "kind": "entry",
+       "fn": "copy16"
+      },
+      {
+       "kind": "linked",
+       "env": {
+        "decl": "X86Proofs.UserProofs.Copy16.copy16FramedEnv",
+        "callees": [
+         {
+          "name": "memcpy",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memcpy.memcpy_satisfies_framed"
+         }
+        ],
+        "slots": [],
+        "constants": []
+       }
+      },
+      {
+       "kind": "env",
+       "env": {
+        "decl": "X86Proofs.UserProofs.Copy16.copy16FramedEnv",
+        "callees": [
+         {
+          "name": "memcpy",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memcpy.memcpy_satisfies_framed"
+         }
+        ],
+        "slots": [],
+        "constants": []
+       }
+      }
+     ],
+     "module": "X86Proofs.UserProofs.Copy16"
+    }
+   ],
+   "frozen_files": {
+    "X86Proofs/UserProofs/Copy16/Lifted.lean": "58c8191db8ab4cc14d84593dc6b6b1135d8c108d5526a9db033b6c5c242d2cb0",
+    "X86Proofs/UserProofs/Copy16/Lifted/Evals.lean": "3ee77add33fe39d635fd13df9893ee92774330d28c65903d88d4c7e58ed5e530",
+    "X86Proofs/UserProofs/Copy16/Lifted/Fn/copy16.lean": "b7e1f01846d6bd23eeea39a8f86126b73ff10e7ae3586b2e54faa08ea2993672",
+    "X86Proofs/UserProofs/Copy16/Lifted/Fn/copy16/Env.lean": "b713951f381cac4a6f8400c0f4f795ce2d06ced3e690d398c1029465fb5e3e65",
+    "X86Proofs/UserProofs/Copy16/Lifted/Fn/copy16/Instrs.lean": "ac0ded78735a419b945839c203e643fc35756684ff104c58049592ae310dcb62",
+    "X86Proofs/UserProofs/Copy16/Lifted/Frames.lean": "bd0332185a1a0d4c790bdacf01803935f676176533668d07705092152201b352"
+   }
+  },
+  {
+   "name": "put_record",
+   "fn": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.fn",
+   "module": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record",
+   "memory": "X86.Machine.Ram",
+   "lifter": "vm-2",
+   "frozen": true,
+   "stride": false,
+   "sig": {
+    "args": "0x6c00807fc0f3ff",
+    "ret": "0x6c00807fc0f3ff"
+   },
+   "code": {
+    "bytes": "4889174883c708ff2500000000",
+    "instrs": [
+     [
+      0,
+      3
+     ],
+     [
+      3,
+      4
+     ],
+     [
+      7,
+      6
+     ]
+    ],
+    "blocks": [
+     0
+    ],
+    "relocs": [
+     {
+      "offset": 9,
+      "size": 4,
+      "kind": "pc32",
+      "sym": "slot:memcpy",
+      "addend": -4,
+      "inferred": true
+     }
+    ],
+    "links": []
+   },
+   "env": {
+    "decl": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.env",
+    "callees": [
+     {
+      "name": "memcpy",
+      "sig": {
+       "args": "0x6c00807fc0f3ff",
+       "ret": "0x6c00807fc0f3ff"
+      }
+     }
+    ],
+    "slots": [
+     {
+      "sym": "slot:memcpy",
+      "target": "memcpy"
+     }
+    ],
+    "constants": []
+   },
+   "eval": [
+    "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.b0_eval"
+   ],
+   "frame": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.frameInfo",
+   "instrs": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.funcInstrs",
+   "origin": {
+    "addr": "0x100000",
+    "lifter_rev": "9f826d776ba8",
+    "date": "2026-11-19",
+    "syms": {
+     "slot:memcpy": "0x200000",
+     "memcpy": "0x100010"
+    },
+    "source": "BareMetalLiftExamples/Record's record.elf (its extraction), put_record at 0x100000",
+    "binary": {
+     "sections": "BareMetalLiftExamples/Record/Extracted"
+    }
+   },
+   "specs": [
+    {
+     "theorem": "X86Proofs.UserProofs.PutRecord.put_record_satisfies_framed",
+     "contract": "Satisfies",
+     "spec": "Lifted.Fn.put_record.frameInfo.withFrame img.code (putRecordCore img.code).withAbiShape",
+     "hyps": [
+      {
+       "kind": "image"
+      },
+      {
+       "kind": "placement"
+      },
+      {
+       "kind": "entry",
+       "fn": "put_record"
+      },
+      {
+       "kind": "placed",
+       "fn": "put_record"
+      },
+      {
+       "kind": "linked",
+       "env": {
+        "decl": "X86Proofs.UserProofs.PutRecord.putRecordEnv",
+        "callees": [
+         {
+          "name": "memcpy",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memcpy.memcpy_satisfies_framed"
+         }
+        ],
+        "slots": [
+         {
+          "sym": "slot:memcpy",
+          "target": "memcpy"
+         }
+        ],
+        "constants": []
+       }
+      },
+      {
+       "kind": "env",
+       "env": {
+        "decl": "X86Proofs.UserProofs.PutRecord.putRecordEnv",
+        "callees": [
+         {
+          "name": "memcpy",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memcpy.memcpy_satisfies_framed"
+         }
+        ],
+        "slots": [
+         {
+          "sym": "slot:memcpy",
+          "target": "memcpy"
+         }
+        ],
+        "constants": []
+       }
+      }
+     ],
+     "module": "X86Proofs.UserProofs.PutRecord"
+    }
+   ],
+   "frozen_files": {
+    "X86Proofs/UserProofs/PutRecord/Lifted.lean": "5c2e28a09ca1788704aae0ac9cd6ee3168b05ca552e1283fd3ca357664431331",
+    "X86Proofs/UserProofs/PutRecord/Lifted/Evals.lean": "404317889c1ed6b12eb7c53bb778586cdd8393428beabe72bd2bb6b9d568951e",
+    "X86Proofs/UserProofs/PutRecord/Lifted/Fn/put_record.lean": "92cad3827b6b7e0587b5ab142b2f06e2e03b7ad3a97a8127576b166e6b8ba7d9",
+    "X86Proofs/UserProofs/PutRecord/Lifted/Fn/put_record/Env.lean": "00aa0e207fb5340e88c89bb21a83cbda1160a8b58488b79ccc7a15d901891d70",
+    "X86Proofs/UserProofs/PutRecord/Lifted/Fn/put_record/Instrs.lean": "5c7e7fa271ed7d26fd0a11ad4bc3c17820e970828702b179346e136f766a01d6",
+    "X86Proofs/UserProofs/PutRecord/Lifted/Frames.lean": "01bb3261ac85b36eb184a3de46e3065877a677f00bf21a2a1fe17ccddadc1030"
+   }
+  },
+  {
+   "name": "sha256Digest",
+   "fn": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.fn",
+   "module": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest",
+   "memory": "X86.Machine.Ram",
+   "lifter": "vm-5:86r,c1r,dcr,11dr,198r,254r",
+   "frozen": true,
+   "stride": true,
+   "sig": {
+    "args": "0x6c00807fc0f3ff",
+    "ret": "0x6c00807fc0f3ff"
+   },
+   "code": {
+    "bytes": "4157415641554154534881ec100100004889d34989f64889fe48b8abd9831f19cde05b488984240001000048b87f520e518c68059b48898424f800000048b872f36e3c3af54fa548898424f000000048b867e6096a85ae67bb48898424e800000048c784240801000000000000c68424e7000000004983fe3f771b488dbc24a80000004c89f2ff15000000004488b424e7000000eb4c488dbc24e80000004c89f248c1ea0649bfc0ffffffffffff7f4d21f74183e63f4901f74889942408010000e8000000004488b424e7000000488dbc24a80000004c89fe4c89f2ff15000000004889e7488db424a8000000b90d000000f348a54c8d742440440fb664243f4c8b6c24604d89e74983f73f42c60424804a8d3c2448ffc731f64c89faff15000000004983ff070f87ae000000488b44243848898424a0000000488b4424304889842498000000488b4424284889842490000000488b4424204889842488000000488b4424184889842480000000488b4424104889442478488b0424488b4c240848894c24704889442468488d742468ba010000004c89f7e80000000048c704240000000048c74424080000000048c74424100000000048c74424180000000048c74424200000000048c74424280000000048c74424300000000049c1e50941c1e4034d09ec490fcc4c896424384c89a424a0000000488b4424304889842498000000488b4424284889842490000000488b4424204889842488000000488b4424184889842480000000488b4424104889442478488b0424488b4c240848894c24704889442468488d742468ba010000004c89f7e8000000008b4424408b4c24440fc80fc98b5424480fca8b74244c0fce8b7c24500fcf448b442454410fc8448b4c2458410fc9448b54245c410fca8903894b0489530889730c897b104489431444894b184489531c4881c4100100005b415c415d415e415fc3",
+    "instrs": [
+     [
+      0,
+      2
+     ],
+     [
+      2,
+      2
+     ],
+     [
+      4,
+      2
+     ],
+     [
+      6,
+      2
+     ],
+     [
+      8,
+      1
+     ],
+     [
+      9,
+      7
+     ],
+     [
+      16,
+      3
+     ],
+     [
+      19,
+      3
+     ],
+     [
+      22,
+      3
+     ],
+     [
+      25,
+      10
+     ],
+     [
+      35,
+      8
+     ],
+     [
+      43,
+      10
+     ],
+     [
+      53,
+      8
+     ],
+     [
+      61,
+      10
+     ],
+     [
+      71,
+      8
+     ],
+     [
+      79,
+      10
+     ],
+     [
+      89,
+      8
+     ],
+     [
+      97,
+      12
+     ],
+     [
+      109,
+      8
+     ],
+     [
+      117,
+      4
+     ],
+     [
+      121,
+      2
+     ],
+     [
+      123,
+      8
+     ],
+     [
+      131,
+      3
+     ],
+     [
+      134,
+      6
+     ],
+     [
+      140,
+      8
+     ],
+     [
+      148,
+      2
+     ],
+     [
+      150,
+      8
+     ],
+     [
+      158,
+      3
+     ],
+     [
+      161,
+      4
+     ],
+     [
+      165,
+      10
+     ],
+     [
+      175,
+      3
+     ],
+     [
+      178,
+      4
+     ],
+     [
+      182,
+      3
+     ],
+     [
+      185,
+      8
+     ],
+     [
+      193,
+      5
+     ],
+     [
+      198,
+      8
+     ],
+     [
+      206,
+      8
+     ],
+     [
+      214,
+      3
+     ],
+     [
+      217,
+      3
+     ],
+     [
+      220,
+      6
+     ],
+     [
+      226,
+      3
+     ],
+     [
+      229,
+      8
+     ],
+     [
+      237,
+      5
+     ],
+     [
+      242,
+      3
+     ],
+     [
+      245,
+      5
+     ],
+     [
+      250,
+      6
+     ],
+     [
+      256,
+      5
+     ],
+     [
+      261,
+      3
+     ],
+     [
+      264,
+      4
+     ],
+     [
+      268,
+      5
+     ],
+     [
+      273,
+      4
+     ],
+     [
+      277,
+      3
+     ],
+     [
+      280,
+      2
+     ],
+     [
+      282,
+      3
+     ],
+     [
+      285,
+      6
+     ],
+     [
+      291,
+      4
+     ],
+     [
+      295,
+      6
+     ],
+     [
+      301,
+      5
+     ],
+     [
+      306,
+      8
+     ],
+     [
+      314,
+      5
+     ],
+     [
+      319,
+      8
+     ],
+     [
+      327,
+      5
+     ],
+     [
+      332,
+      8
+     ],
+     [
+      340,
+      5
+     ],
+     [
+      345,
+      8
+     ],
+     [
+      353,
+      5
+     ],
+     [
+      358,
+      8
+     ],
+     [
+      366,
+      5
+     ],
+     [
+      371,
+      5
+     ],
+     [
+      376,
+      4
+     ],
+     [
+      380,
+      5
+     ],
+     [
+      385,
+      5
+     ],
+     [
+      390,
+      5
+     ],
+     [
+      395,
+      5
+     ],
+     [
+      400,
+      5
+     ],
+     [
+      405,
+      3
+     ],
+     [
+      408,
+      5
+     ],
+     [
+      413,
+      8
+     ],
+     [
+      421,
+      9
+     ],
+     [
+      430,
+      9
+     ],
+     [
+      439,
+      9
+     ],
+     [
+      448,
+      9
+     ],
+     [
+      457,
+      9
+     ],
+     [
+      466,
+      9
+     ],
+     [
+      475,
+      4
+     ],
+     [
+      479,
+      4
+     ],
+     [
+      483,
+      3
+     ],
+     [
+      486,
+      3
+     ],
+     [
+      489,
+      5
+     ],
+     [
+      494,
+      8
+     ],
+     [
+      502,
+      5
+     ],
+     [
+      507,
+      8
+     ],
+     [
+      515,
+      5
+     ],
+     [
+      520,
+      8
+     ],
+     [
+      528,
+      5
+     ],
+     [
+      533,
+      8
+     ],
+     [
+      541,
+      5
+     ],
+     [
+      546,
+      8
+     ],
+     [
+      554,
+      5
+     ],
+     [
+      559,
+      5
+     ],
+     [
+      564,
+      4
+     ],
+     [
+      568,
+      5
+     ],
+     [
+      573,
+      5
+     ],
+     [
+      578,
+      5
+     ],
+     [
+      583,
+      5
+     ],
+     [
+      588,
+      5
+     ],
+     [
+      593,
+      3
+     ],
+     [
+      596,
+      5
+     ],
+     [
+      601,
+      4
+     ],
+     [
+      605,
+      4
+     ],
+     [
+      609,
+      2
+     ],
+     [
+      611,
+      2
+     ],
+     [
+      613,
+      4
+     ],
+     [
+      617,
+      2
+     ],
+     [
+      619,
+      4
+     ],
+     [
+      623,
+      2
+     ],
+     [
+      625,
+      4
+     ],
+     [
+      629,
+      2
+     ],
+     [
+      631,
+      5
+     ],
+     [
+      636,
+      3
+     ],
+     [
+      639,
+      5
+     ],
+     [
+      644,
+      3
+     ],
+     [
+      647,
+      5
+     ],
+     [
+      652,
+      3
+     ],
+     [
+      655,
+      2
+     ],
+     [
+      657,
+      3
+     ],
+     [
+      660,
+      3
+     ],
+     [
+      663,
+      3
+     ],
+     [
+      666,
+      3
+     ],
+     [
+      669,
+      4
+     ],
+     [
+      673,
+      4
+     ],
+     [
+      677,
+      4
+     ],
+     [
+      681,
+      7
+     ],
+     [
+      688,
+      1
+     ],
+     [
+      689,
+      2
+     ],
+     [
+      691,
+      2
+     ],
+     [
+      693,
+      2
+     ],
+     [
+      695,
+      2
+     ],
+     [
+      697,
+      1
+     ]
+    ],
+    "blocks": [
+     0,
+     21,
+     24,
+     26,
+     35,
+     40,
+     55,
+     57,
+     77,
+     84,
+     108
+    ],
+    "relocs": [
+     {
+      "offset": 136,
+      "size": 4,
+      "kind": "pc32",
+      "sym": "slot:memcpy",
+      "addend": -4,
+      "inferred": true
+     },
+     {
+      "offset": 194,
+      "size": 4,
+      "kind": "plt32",
+      "sym": "sha256Compress",
+      "addend": -4,
+      "inferred": true
+     },
+     {
+      "offset": 222,
+      "size": 4,
+      "kind": "pc32",
+      "sym": "slot:memcpy",
+      "addend": -4,
+      "inferred": true
+     },
+     {
+      "offset": 287,
+      "size": 4,
+      "kind": "pc32",
+      "sym": "slot:memset",
+      "addend": -4,
+      "inferred": true
+     },
+     {
+      "offset": 409,
+      "size": 4,
+      "kind": "plt32",
+      "sym": "sha256Compress",
+      "addend": -4,
+      "inferred": true
+     },
+     {
+      "offset": 597,
+      "size": 4,
+      "kind": "plt32",
+      "sym": "sha256Compress",
+      "addend": -4,
+      "inferred": true
+     }
+    ],
+    "links": []
+   },
+   "env": {
+    "decl": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.env",
+    "callees": [
+     {
+      "name": "memcpy",
+      "sig": {
+       "args": "0x6c00807fc0f3ff",
+       "ret": "0x6c00807fc0f3ff"
+      }
+     },
+     {
+      "name": "sha256Compress",
+      "sig": {
+       "args": "0x6c00807fc0f3ff",
+       "ret": "0x6c00807fc0f3ff"
+      }
+     },
+     {
+      "name": "memset",
+      "sig": {
+       "args": "0x6c00807fc0f3ff",
+       "ret": "0x6c00807fc0f3ff"
+      }
+     }
+    ],
+    "slots": [
+     {
+      "sym": "slot:memcpy",
+      "target": "memcpy"
+     },
+     {
+      "sym": "slot:memset",
+      "target": "memset"
+     }
+    ],
+    "constants": []
+   },
+   "eval": [
+    "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b0_eval",
+    "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b1_eval",
+    "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b2_eval",
+    "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b3_eval",
+    "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b4_eval",
+    "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b5_eval",
+    "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b6_eval",
+    "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b7_eval",
+    "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b8_eval",
+    "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b9_eval",
+    "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b10_eval"
+   ],
+   "frame": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.frameInfo",
+   "instrs": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.funcInstrs",
+   "origin": {
+    "addr": "0x101bf0",
+    "lifter_rev": "9f826d776ba8",
+    "date": "2026-11-20",
+    "syms": {
+     "slot:memcpy": "0x200280",
+     "sha256Compress": "0x10b4e0",
+     "slot:memset": "0x200288",
+     "memcpy": "0x10dd60",
+     "memset": "0x10dd10"
+    },
+    "source": "sha2's sha256Digest, from the sha2 crate's extraction",
+    "binary": {
+     "sections": "LiftTesting/Sha2/Spec/Program/Extracted"
+    }
+   },
+   "specs": [
+    {
+     "theorem": "X86Proofs.UserProofs.Sha256Digest.sha256Digest_satisfies_framed",
+     "contract": "Satisfies",
+     "spec": "Lifted.Fn.sha256Digest.frameInfo.withFrame img.code (sha256DigestCore img.code).withAbiShape",
+     "hyps": [
+      {
+       "kind": "image"
+      },
+      {
+       "kind": "placement"
+      },
+      {
+       "kind": "entry",
+       "fn": "sha256Digest"
+      },
+      {
+       "kind": "placed",
+       "fn": "sha256Digest"
+      },
+      {
+       "kind": "linked",
+       "env": {
+        "decl": "X86Proofs.UserProofs.Sha256Digest.sha256DigestEnv",
+        "callees": [
+         {
+          "name": "memcpy",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memcpy.memcpy_satisfies_framed"
+         },
+         {
+          "name": "sha256Compress",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": null
+         },
+         {
+          "name": "memset",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memset.memset_satisfies_framed"
+         }
+        ],
+        "slots": [
+         {
+          "sym": "slot:memcpy",
+          "target": "memcpy"
+         },
+         {
+          "sym": "slot:memset",
+          "target": "memset"
+         }
+        ],
+        "constants": []
+       }
+      },
+      {
+       "kind": "env",
+       "env": {
+        "decl": "X86Proofs.UserProofs.Sha256Digest.sha256DigestEnv",
+        "callees": [
+         {
+          "name": "memcpy",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memcpy.memcpy_satisfies_framed"
+         },
+         {
+          "name": "sha256Compress",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": null
+         },
+         {
+          "name": "memset",
+          "sig": {
+           "args": "0x6c00807fc0f3ff",
+           "ret": "0x6c00807fc0f3ff"
+          },
+          "source": "X86Proofs.UserProofs.Memset.memset_satisfies_framed"
+         }
+        ],
+        "slots": [
+         {
+          "sym": "slot:memcpy",
+          "target": "memcpy"
+         },
+         {
+          "sym": "slot:memset",
+          "target": "memset"
+         }
+        ],
+        "constants": []
+       }
+      }
+     ],
+     "module": "X86Proofs.UserProofs.Sha256Digest"
+    }
+   ],
+   "frozen_files": {
+    "X86Proofs/UserProofs/Sha256Digest/Lifted.lean": "aa25a72f0c408e44a49cb11247b41435d0a869c0ddd01b4b10babba4a7ba1afd",
+    "X86Proofs/UserProofs/Sha256Digest/Lifted/Evals.lean": "71da8e086f1e304d8cb8bd0fec1535d141ed0fc2ce7f0a582cca5995a5320b47",
+    "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean": "9170b1dd3b06eec3750613e7d026b9f34f98d6a7bc5efcabe1b005cd1589fc59",
+    "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest/Env.lean": "eb888a6c68ed09a60b4c17cb6831537ffef049bb0e5703848bd5463e1069799f",
+    "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest/Instrs.lean": "54aada421e496cafae0bbfd5b6604d58ee60baeb2effebfda08d852327f7a05a",
+    "X86Proofs/UserProofs/Sha256Digest/Lifted/Frames.lean": "1d856bef525a4f832331f23bb2fc1b3120e88aceb5f2d84703d9729eeaa79ce8"
+   }
+  }
+ ],
+ "declarations": [
+  {
+   "name": "X86Proofs.UserProofs.Copy16.copy16Spec",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Copy16.lean",
+   "line": 38,
+   "end": 46,
+   "statement": "copy16Spec (code : CodeMap) : FnSpec Ram",
+   "doc": "`copy16`'s contract in a program of code `code`: `memcpy`'s for 16 bytes, whatever RDX is at entry.",
+   "fn": "copy16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.copy16Env",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Copy16.lean",
+   "line": 50,
+   "end": 56,
+   "statement": "copy16Env : VmEnvironmentFragment Ram",
+   "doc": "`copy16`'s fragment for `copy16_satisfies`: it jumps to `memcpy` by name, at `memcpy`'s frozen signature, assuming `memcpy_satisfies`.",
+   "fn": "copy16",
+   "attrs": [
+    "vm_env \"copy16\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.copy16_satisfies",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Copy16.lean",
+   "line": 60,
+   "end": 83,
+   "statement": "copy16_satisfies (img : Image Ram) (π : Placement) (h : img.entry \"copy16\" = some ⟨Lifted.Fn.copy16.fn, π⟩) (_hlinked : copy16Env.Linked π img.code) (henv : copy16Env.Holds img π) : Satisfies img \"copy16\" (copy16Spec img.code)",
+   "doc": "**`copy16`'s contract**, in every image that registers it at any placement, from its fragment (`copy16Env`): its block sets RDX to 16 and jumps to `memcpy` by name.",
+   "fn": "copy16",
+   "spec": "copy16",
+   "attrs": [
+    "vm_spec \"copy16\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.copy16Core",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Copy16.lean",
+   "line": 86,
+   "end": 90,
+   "statement": "copy16Core (code : CodeMap) : FnCore",
+   "doc": "`copy16`'s core: `memcpy`'s (`memcpyCore`) for 16 bytes, whatever RDX is at entry.",
+   "fn": "copy16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.copy16FramedEnv",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Copy16.lean",
+   "line": 94,
+   "end": 102,
+   "statement": "copy16FramedEnv : VmEnvironmentFragment Ram",
+   "doc": "`copy16`'s fragment for `copy16_satisfies_framed`: it jumps to `memcpy` by name, assuming `memcpy_satisfies_framed`.",
+   "fn": "copy16",
+   "attrs": [
+    "vm_env \"copy16\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.copy16_satisfies_framed",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Copy16.lean",
+   "line": 107,
+   "end": 120,
+   "statement": "copy16_satisfies_framed (img : Image Ram) (π : Placement) (h : img.entry \"copy16\" = some ⟨Lifted.Fn.copy16.fn, π⟩) (_hlinked : copy16FramedEnv.Linked π img.code) (henv : copy16FramedEnv.Holds img π) : Satisfies img \"copy16\" (Lifted.Fn.copy16.frameInfo.withFrame img.code (copy16Core img.code).withAbiShape)",
+   "doc": "**`copy16`'s contract with its frame**, with the ABI's shape, in every image that registers it at any placement, from its fragment (`copy16FramedEnv`): a stub that sets RDX (`[2]`) and jumps, the jump's registers' shape from the entry's (`abi_shape`).",
+   "fn": "copy16",
+   "spec": "copy16",
+   "attrs": [
+    "vm_spec \"copy16\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.b0_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Copy16/Lifted/Evals.lean",
+   "line": 15,
+   "end": 28,
+   "statement": "b0_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b0 π) v mem = Transfer.jump { label := Target.fn \"memcpy\", arguments := #v[v[0], v[1], { width := 64, bits := 16 }, v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15], v[16], v[17], v[18], v[19], v[20], v[21], v[22], v[23], v[24], v[25], v[26], v[27], v[28], v[29], v[30], v[31], v[32], v[33], v[34], v[35], v[36], v[37], v[38], v[39], v[40], v[41], v[42], v[43], v[44], v[45], v[46], v[47], v[48], v[49], v[50], v[51], v[52], v[53], v[54]], store := mem }",
+   "doc": "",
+   "fn": "copy16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.code",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Copy16/Lifted/Fn/copy16.lean",
+   "line": 14,
+   "end": 20,
+   "statement": "code : FuncCode",
+   "doc": "",
+   "fn": "copy16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.sig",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Copy16/Lifted/Fn/copy16.lean",
+   "line": 22,
+   "end": 22,
+   "statement": "sig : FnSig",
+   "doc": "",
+   "fn": "copy16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.b0",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Copy16/Lifted/Fn/copy16.lean",
+   "line": 34,
+   "end": 37,
+   "statement": "b0 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "copy16",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.ir",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Copy16/Lifted/Fn/copy16.lean",
+   "line": 42,
+   "end": 46,
+   "statement": "ir (π : Placement) : Func Ram",
+   "doc": "",
+   "fn": "copy16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.fn",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Copy16/Lifted/Fn/copy16.lean",
+   "line": 48,
+   "end": 48,
+   "statement": "fn : LiftedFn Ram",
+   "doc": "",
+   "fn": "copy16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.env",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Copy16/Lifted/Fn/copy16/Env.lean",
+   "line": 12,
+   "end": 16,
+   "statement": "env : VmEnvironmentFragment Ram",
+   "doc": "`copy16`'s fragment of its code (frozen): the functions it calls or jumps to by name, at their signatures in this binary, each spec a placeholder (its theorems choose what they assume), the pointer slots it calls or jumps through and the read-only constants it reads.",
+   "fn": "copy16",
+   "attrs": [
+    "vm_env \"copy16\" frozen"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.funcInstrs",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Copy16/Lifted/Fn/copy16/Instrs.lean",
+   "line": 71,
+   "end": 75,
+   "statement": "funcInstrs [Bindings] (π : Placement) (ctx : FnCtx) (_hbelow : π.Below code) (hsigs : env.Sigs ctx) (hcallees : env.CalleesBelow π) (cm : CodeMap) (hplaced : code.Placed π cm) : VM.FuncInstrs bareMachine cm code π ctx (ir π)",
+   "doc": "",
+   "fn": "copy16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Copy16.Lifted.Fn.copy16.frameInfo",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Copy16/Lifted/Frames.lean",
+   "line": 12,
+   "end": 18,
+   "statement": "frameInfo : VM.FrameInfo",
+   "doc": "",
+   "fn": "copy16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.MemcpyOk",
+   "kind": "structure",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 56,
+   "end": 63,
+   "statement": "MemcpyOk (code : CodeMap) (mem : Ram) (src dst : BitVec 64) (n : Nat) : Prop",
+   "doc": "What copying `n` bytes from `src` to `dst` asks of the memory `mem` of a program whose code is `code`: both ranges below 4 GiB, present and apart, the destination off the page tables and the code.",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.memcpySpec",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 66,
+   "end": 75,
+   "statement": "memcpySpec (code : CodeMap) : FnSpec Ram",
+   "doc": "`memcpy`'s contract in a program of code `code` (module docstring).",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.MemcpyOk.of_keepsPresent",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 79,
+   "end": 83,
+   "statement": "MemcpyOk.of_keepsPresent {code : CodeMap} {mem mem' : Ram} {src dst : BitVec 64} {n : Nat} (h : MemcpyOk code mem src dst n) (hmem : KeepsPresent mem mem') : MemcpyOk code mem' src dst n",
+   "doc": "The copy allowed in a memory that has every byte `mem` has (`KeepsPresent`: a memory after a copy, `memCopy_isSome`, or after a run, `Thread.Exec.keeps_present`).",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.MemcpyOk.repMovsOk",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 87,
+   "end": 114,
+   "statement": "MemcpyOk.repMovsOk {code : CodeMap} {mem : Ram} {src dst : BitVec 64} {n : Nat} (h : MemcpyOk code mem src dst n) {off size : Nat} {src' dst' count : BitVec 64} (hsrc : src' = src + BitVec.ofNat 64 off) (hdst : dst' = dst + BitVec.ofNat 64 off) (hlen : off + size * count.toNat ≤ n) {p : BitVec 64} {bytes : List UInt8} (hp : ∀ x ∈ codeRange p bytes, x ∈ code) : RepMovsOk code mem 0 src' dst' count size p bytes.length",
+   "doc": "A part of the copy, `size * count` bytes `off` bytes in: the guard of the `rep movs` of `bytes` at `p` that copies it, the instruction's own condition from its bytes being in the code.",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.MemcpyOk.repMovsOk_head",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 117,
+   "end": 121,
+   "statement": "MemcpyOk.repMovsOk_head {code : CodeMap} {mem : Ram} {src dst n h : BitVec 64} (hok : MemcpyOk code mem src dst n.toNat) (hh : h.toNat ≤ n.toNat) {p : BitVec 64} {bytes : List UInt8} (hp : ∀ x ∈ codeRange p bytes, x ∈ code) : RepMovsOk code mem 0 src dst h 1 p bytes.length",
+   "doc": "The guard of the `rep movsb` of `bytes` at `p` that copies the head of `h` bytes.",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.MemcpyOk.repMovsOk_quads",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 125,
+   "end": 131,
+   "statement": "MemcpyOk.repMovsOk_quads {code : CodeMap} {mem : Ram} {src dst n h : BitVec 64} (hok : MemcpyOk code mem src dst n.toNat) (hh : h.toNat ≤ n.toNat) {p : BitVec 64} {bytes : List UInt8} (hp : ∀ x ∈ codeRange p bytes, x ∈ code) : RepMovsOk code (memCopy mem dst src h.toNat) 0 (src + BitVec.ofNat 64 h.toNat) (dst + BitVec.ofNat 64 h.toNat) ((n - h) >>> 3) 8 p bytes.length",
+   "doc": "The guard of the `rep movsq` of `bytes` at `p` that copies the quadwords after the head of `h` bytes, in the memory the head's copy leaves.",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.MemcpyOk.repMovsOk_tail",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 135,
+   "end": 144,
+   "statement": "MemcpyOk.repMovsOk_tail {code : CodeMap} {mem : Ram} {src dst n h : BitVec 64} (hok : MemcpyOk code mem src dst n.toNat) (hh : h.toNat ≤ n.toNat) {p : BitVec 64} {bytes : List UInt8} (hp : ∀ x ∈ codeRange p bytes, x ∈ code) : RepMovsOk code (memCopy (memCopy mem dst src h.toNat) (dst + BitVec.ofNat 64 h.toNat) (src + BitVec.ofNat 64 h.toNat) (8 * ((n - h) >>> 3).toNat)) 0 (src + BitVec.ofNat 64 h.toNat + BitVec.ofNat 64 (8 * ((n - h) >>> 3).toNat)) (dst + BitVec.ofNat 64 h.toNat + BitVec.ofNat 64 (8 * ((n - h) >>> 3).toNat)) (BitVec.setWidth 64 (BitVec.setWidth 32 (n - h) &&& 7)) 1 p bytes.len …",
+   "doc": "The guard of the `rep movsb` of `bytes` at `p` that copies the tail after the head of `h` bytes and the quadwords, in the memory their copies leave.",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.MemcpyOk.memCopy_three",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 148,
+   "end": 162,
+   "statement": "MemcpyOk.memCopy_three {code : CodeMap} {mem : Ram} {src dst n h : BitVec 64} (hok : MemcpyOk code mem src dst n.toNat) (hh : h.toNat ≤ n.toNat) : memCopy (memCopy (memCopy mem dst src h.toNat) (dst + BitVec.ofNat 64 h.toNat) (src + BitVec.ofNat 64 h.toNat) (8 * ((n - h) >>> 3).toNat)) (dst + BitVec.ofNat 64 h.toNat + BitVec.ofNat 64 (8 * ((n - h) >>> 3).toNat)) (src + BitVec.ofNat 64 h.toNat + BitVec.ofNat 64 (8 * ((n - h) >>> 3).toNat)) (BitVec.setWidth 64 (BitVec.setWidth 32 (n - h) &&& 7)).toNat = memCopy mem dst src n.toNat",
+   "doc": "The three copies, of a head of `h` bytes, the quadwords after it and the tail, are the copy of the `n` bytes.",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.memcpy_satisfies",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 166,
+   "end": 193,
+   "statement": "memcpy_satisfies (img : Image Ram) (π : Placement) (h : img.entry \"memcpy\" = some ⟨Lifted.Fn.memcpy.fn, π⟩) (hplaced : Lifted.Fn.memcpy.code.Placed π img.code) : Satisfies img \"memcpy\" (memcpySpec img.code)",
+   "doc": "**`memcpy`'s contract**, in every image that registers it at a placement where its code is placed.",
+   "fn": "memcpy",
+   "spec": "memcpy",
+   "attrs": [
+    "vm_spec \"memcpy\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.memcpyCore",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 199,
+   "end": 205,
+   "statement": "memcpyCore (code : CodeMap) : FnCore",
+   "doc": "`memcpy`'s core (`FnCore`, `VM/Frame.lean`) in a program of code `code`: `memcpySpec` over an activation `fr` (`dst` its RDI, `src` its RSI, `n` its RDX): from the copy allowed and the destination apart from the return slot, it returns `dst` in RAX and the memory with the `n` bytes copied, which are all it writes.",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.memcpy_satisfies_framed",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 212,
+   "end": 242,
+   "statement": "memcpy_satisfies_framed (img : Image Ram) (π : Placement) (h : img.entry \"memcpy\" = some ⟨Lifted.Fn.memcpy.fn, π⟩) (hplaced : Lifted.Fn.memcpy.code.Placed π img.code) : Satisfies img \"memcpy\" (Lifted.Fn.memcpy.frameInfo.withFrame img.code (memcpyCore img.code).withAbiShape)",
+   "doc": "**`memcpy`'s contract with its frame**, in every image that registers it at a placement where its code is placed, with the ABI's shape (`FnCore.withAbiShape`) at its entry and its return: `memcpy_satisfies` through `Satisfies.withFrame_of_flat`, then its one block keeping the shape (`Satisfies.withAbiShape_of_returns`, `returns_widths` on its step equation), so that a caller that calls again after `memcpy` meets the next callee's entry atoms.",
+   "fn": "memcpy",
+   "spec": "memcpy",
+   "attrs": [
+    "vm_spec \"memcpy\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.memcpyReads",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 251,
+   "end": 253,
+   "statement": "memcpyReads : FnReads",
+   "doc": "`memcpy`'s read set and footprint (`FnReads`, `VM/ReadSets.lean`), of its entry registers (`dst` its RDI, `src` its RSI, `n` its RDX): it reads the `n` bytes at `src` and its return slot, the 8 bytes at RSP, and writes the `n` bytes at `dst`.",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.agreeOn_memCopy",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 258,
+   "end": 266,
+   "statement": "agreeOn_memCopy {S : List Prelude.MemoryRegion} {m₁ m₂ : Ram} (h : AgreeOn S m₁ m₂) {b : BitVec 64} {k : Nat} (hr : ⟨b.toNat, k⟩ ∈ S) (dst : BitVec 64) {off len : Nat} (hlen : off + len ≤ k) : AgreeOn (⟨dst.toNat, len⟩ :: S) (memCopy m₁ dst (b + BitVec.ofNat 64 off) len) (memCopy m₂ dst (b + BitVec.ofNat 64 off) len)",
+   "doc": "**A copy in two memories that agree on its source** (`len` bytes `off` bytes into a region `⟨b.toNat, k⟩` of `S`, modulo `2 ^ 64`): they agree on `S` and on the `len` bytes copied to `dst`.",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.agreeOn_memCopy_start",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 269,
+   "end": 274,
+   "statement": "agreeOn_memCopy_start {S : List Prelude.MemoryRegion} {m₁ m₂ : Ram} (h : AgreeOn S m₁ m₂) {b : BitVec 64} {k : Nat} (hr : ⟨b.toNat, k⟩ ∈ S) (dst : BitVec 64) {len : Nat} (hlen : len ≤ k) : AgreeOn (⟨dst.toNat, len⟩ :: S) (memCopy m₁ dst b len) (memCopy m₂ dst b len)",
+   "doc": "`agreeOn_memCopy` from the region's start.",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.agreeOn_memCopy_three",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 280,
+   "end": 318,
+   "statement": "agreeOn_memCopy_three {m₁ m₂ : Ram} {src dst n h : BitVec 64} {rest : List Prelude.MemoryRegion} (hh : h.toNat ≤ n.toNat) (hag : AgreeOn (⟨src.toNat, n.toNat⟩ :: rest) m₁ m₂) : AgreeOn (⟨dst.toNat, n.toNat⟩ :: ⟨src.toNat, n.toNat⟩ :: rest) (memCopy (memCopy (memCopy m₁ dst src h.toNat) (dst + BitVec.ofNat 64 h.toNat) (src + BitVec.ofNat 64 h.toNat) (8 * ((n - h) >>> 3).toNat)) (dst + BitVec.ofNat 64 h.toNat + BitVec.ofNat 64 (8 * ((n - h) >>> 3).toNat)) (src + BitVec.ofNat 64 h.toNat + BitVec.ofNat 64 (8 * ((n - h) >>> 3).toNat)) (BitVec.setWidth 64 (BitVec.setWidth 32 (n - h) &&& 7)).toNat) ( …",
+   "doc": "**`memcpy`'s three copies in two memories that agree on the source**: a head of `h` bytes, the quadwords after it, the tail (as its step equation writes them), from memories that agree on the `n` bytes at `src` and on `rest`, leave memories that agree on the `n` bytes at `dst`, the source and `rest`.",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.memcpy_reads",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy.lean",
+   "line": 323,
+   "end": 365,
+   "statement": "memcpy_reads (img : Image Ram) (π : Placement) (h : img.entry \"memcpy\" = some ⟨Lifted.Fn.memcpy.fn, π⟩) : Satisfies₂ img \"memcpy\" memcpyReads",
+   "doc": "**`memcpy` reads only its source and its return slot** (`Satisfies₂`, `VM/ReadSets.lean`), in every image that registers it: two runs entered with the same registers, from memories that agree on `memcpyReads.reads`, return the same registers and tag and the same bytes at `dst`.",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.b0_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memcpy/Lifted/Evals.lean",
+   "line": 24,
+   "end": 316,
+   "statement": "b0_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b0 π) v mem = let mem₁ := memCopy mem (Value.get 64 v[7]) (Value.get 64 v[6]) (if (cmpSpec (Value.get 64 v[2]) (BitVec.setWidth 64 (-BitVec.setWidth 32 (Value.get 64 v[7]) &&& 7))).CF = true then Value.get 64 v[2] else BitVec.setWidth 64 (-BitVec.setWidth 32 (Value.get 64 v[7]) &&& 7)).toNat; let mem₂ := memCopy mem₁ (Value.get 64 v[7] + BitVec.ofNat 64 (if (cmpSpec (Value.get 64 v[2]) (BitVec.setWidth 64 (-BitVec.setWidth 32 (Value.get 64 v[7]) &&& 7))).CF = true then Value.get 64 v[2] e …",
+   "doc": "",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.code",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memcpy/Lifted/Fn/memcpy.lean",
+   "line": 23,
+   "end": 35,
+   "statement": "code : FuncCode",
+   "doc": "",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.sig",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memcpy/Lifted/Fn/memcpy.lean",
+   "line": 37,
+   "end": 37,
+   "statement": "sig : FnSig",
+   "doc": "",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.b0",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memcpy/Lifted/Fn/memcpy.lean",
+   "line": 49,
+   "end": 87,
+   "statement": "b0 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "memcpy",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.ir",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memcpy/Lifted/Fn/memcpy.lean",
+   "line": 92,
+   "end": 96,
+   "statement": "ir (π : Placement) : Func Ram",
+   "doc": "",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.fn",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memcpy/Lifted/Fn/memcpy.lean",
+   "line": 98,
+   "end": 98,
+   "statement": "fn : LiftedFn Ram",
+   "doc": "",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.funcInstrs",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memcpy/Lifted/Fn/memcpy/Instrs.lean",
+   "line": 343,
+   "end": 346,
+   "statement": "funcInstrs [inst : Bindings] (hstride : Prelude.UnitStringStride inst) (π : Placement) (ctx : FnCtx) (_hbelow : π.Below code) (cm : CodeMap) (hplaced : code.Placed π cm) : VM.FuncInstrs bareMachine cm code π ctx (ir π)",
+   "doc": "",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.frameInfo",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memcpy/Lifted/Frames.lean",
+   "line": 12,
+   "end": 18,
+   "statement": "frameInfo : VM.FrameInfo",
+   "doc": "",
+   "fn": "memcpy"
+  },
+  {
+   "name": "X86Proofs.UserProofs.memByte_ram",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 26,
+   "end": 26,
+   "statement": "memByte_ram (m : Ram) (x : BitVec 64) : memByte m x = (m[x]?).getD 0",
+   "doc": "A byte of RAM is its entry, or 0 where there is none."
+  },
+  {
+   "name": "X86Proofs.UserProofs.ram_ext_range",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 30,
+   "end": 47,
+   "statement": "ram_ext_range {m m' : Ram} (dst : BitVec 64) (n : Nat) (hin : ∀ i < n, m[dst + BitVec.ofNat 64 i]? = m'[dst + BitVec.ofNat 64 i]?) (hout : ∀ x, (∀ i < n, dst + BitVec.ofNat 64 i ≠ x) → m[x]? = m'[x]?) : m = m'",
+   "doc": "Two memories that agree on the `n` bytes from `dst` and at every address outside them are equal."
+  },
+  {
+   "name": "X86Proofs.UserProofs.add_ofNat_add",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 50,
+   "end": 52,
+   "statement": "add_ofNat_add (dst : BitVec 64) (i j : Nat) : dst + BitVec.ofNat 64 i + BitVec.ofNat 64 j = dst + BitVec.ofNat 64 (i + j)",
+   "doc": "`dst + i + j` is `dst + (i + j)`."
+  },
+  {
+   "name": "X86Proofs.UserProofs.add_ofNat_ne",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 55,
+   "end": 57,
+   "statement": "add_ofNat_ne (dst : BitVec 64) {i j : Nat} (hi : i < 2 ^ 64) (hj : j < 2 ^ 64) (h : i ≠ j) : dst + BitVec.ofNat 64 i ≠ dst + BitVec.ofNat 64 j",
+   "doc": "Two offsets from one address below `2 ^ 64` are different addresses if they are different."
+  },
+  {
+   "name": "X86Proofs.UserProofs.memCopy_memCopy",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 61,
+   "end": 89,
+   "statement": "memCopy_memCopy (mem : Ram) (dst src : BitVec 64) (a b : Nat) (hdst : dst.toNat + (a + b) ≤ 2 ^ 64) (hsrc : src.toNat + (a + b) ≤ 2 ^ 64) (hdisj : src.toNat + (a + b) ≤ dst.toNat ∨ dst.toNat + (a + b) ≤ src.toNat) : memCopy (memCopy mem dst src a) (dst + BitVec.ofNat 64 a) (src + BitVec.ofNat 64 a) b = memCopy mem dst src (a + b)",
+   "doc": "Two copies one after the other, of `a` and then `b` bytes from where the first stopped, are one copy of `a + b` bytes, when the source and the destination are apart and neither wraps."
+  },
+  {
+   "name": "X86Proofs.UserProofs.memFill_memFill",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 93,
+   "end": 115,
+   "statement": "memFill_memFill (mem : Ram) (dst : BitVec 64) (c : BitVec 8) (a b : Nat) (hdst : dst.toNat + (a + b) ≤ 2 ^ 64) : memFill (memFill mem dst c a) (dst + BitVec.ofNat 64 a) c b = memFill mem dst c (a + b)",
+   "doc": "Two byte fills one after the other, of `a` and then `b` bytes from where the first stopped, are one fill of `a + b` bytes, when the range does not wrap."
+  },
+  {
+   "name": "X86Proofs.UserProofs.broadcast_nat",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 118,
+   "end": 120,
+   "statement": "broadcast_nat : ∀ a < 2 ^ 8, ∀ k < 8, 72340172838076673 * a / 2 ^ (8 * k) % 2 ^ 8 = a",
+   "doc": "Each of the eight bytes of `0x0101010101010101` times a byte, as numbers."
+  },
+  {
+   "name": "X86Proofs.UserProofs.broadcast_storedByte",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 123,
+   "end": 132,
+   "statement": "broadcast_storedByte (c : BitVec 8) {k : Nat} (hk : k < 8) : storedByte (72340172838076673 * c.setWidth 64) k = UInt8.ofBitVec c",
+   "doc": "Each of the eight bytes of `0x0101010101010101` times a byte is the byte."
+  },
+  {
+   "name": "X86Proofs.UserProofs.memFill_broadcast",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 136,
+   "end": 148,
+   "statement": "memFill_broadcast (mem : Ram) (dst : BitVec 64) (c : BitVec 8) (q : Nat) (hdst : dst.toNat + 8 * q ≤ 2 ^ 64) : memFill mem dst (72340172838076673 * c.setWidth 64) q = memFill mem dst c (8 * q)",
+   "doc": "A fill of `q` quadwords `0x0101010101010101 * c`, the byte `c` eight times, is a fill of `8 * q` bytes `c`, when the range does not wrap."
+  },
+  {
+   "name": "X86Proofs.UserProofs.broadcast_byte_low",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 151,
+   "end": 158,
+   "statement": "broadcast_byte_low (c : BitVec 8) : (72340172838076673 * c.setWidth 64).setWidth 8 = c",
+   "doc": "The low byte of `0x0101010101010101` times a byte is the byte."
+  },
+  {
+   "name": "X86Proofs.UserProofs.loadOk_memCopy",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 161,
+   "end": 167,
+   "statement": "loadOk_memCopy {mem : Ram} {dst src a : BitVec 64} {n len : Nat} (h : LoadOk mem a len) (hap : RangeApart dst n a len) : LoadOk (memCopy mem dst src n) a len",
+   "doc": "A load apart from a copy's destination is as before it: present."
+  },
+  {
+   "name": "X86Proofs.UserProofs.memLoad_memCopy",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 170,
+   "end": 173,
+   "statement": "memLoad_memCopy {mem : Ram} {dst src a : BitVec 64} {n : Nat} (hap : RangeApart dst n a 8) : memLoad (memCopy mem dst src n) a 64 = memLoad mem a 64",
+   "doc": "A quadword load apart from a copy's destination reads what it did before."
+  },
+  {
+   "name": "X86Proofs.UserProofs.loadOk_memFill",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 176,
+   "end": 182,
+   "statement": "loadOk_memFill {mem : Ram} {dst a : BitVec 64} {c : BitVec 8} {n len : Nat} (h : LoadOk mem a len) (hap : RangeApart dst n a len) : LoadOk (memFill mem dst c n) a len",
+   "doc": "A load apart from a byte fill's destination is as before it: present."
+  },
+  {
+   "name": "X86Proofs.UserProofs.memLoad_memFill",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 185,
+   "end": 188,
+   "statement": "memLoad_memFill {mem : Ram} {dst a : BitVec 64} {c : BitVec 8} {n : Nat} (hap : RangeApart dst n a 8) : memLoad (memFill mem dst c n) a 64 = memLoad mem a 64",
+   "doc": "A quadword load apart from a byte fill's destination reads what it did before."
+  },
+  {
+   "name": "X86Proofs.UserProofs.head_le",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 192,
+   "end": 200,
+   "statement": "head_le (n d : BitVec 64) : (if (cmpSpec n d).CF = true then n else d).toNat ≤ n.toNat",
+   "doc": "The head that `memcpy` and `memset` store byte by byte (`cmp`, `cmovb`: `n`, or `d`, the distance to the destination's next multiple of 8, when that is at most `n`) is at most `n`."
+  },
+  {
+   "name": "X86Proofs.UserProofs.head_quads_tail",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 204,
+   "end": 211,
+   "statement": "head_quads_tail {n h : BitVec 64} (hh : h.toNat ≤ n.toNat) : h.toNat + 8 * ((n - h) >>> 3).toNat + (BitVec.setWidth 64 (BitVec.setWidth 32 (n - h) &&& 7)).toNat = n.toNat",
+   "doc": "A head of `h` bytes, the quadwords after it (`(n - h) >>> 3`) and the tail (the low three bits of `n - h`) make up the `n` bytes."
+  },
+  {
+   "name": "X86Proofs.UserProofs.toNat_add_ofNat",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memory.lean",
+   "line": 214,
+   "end": 217,
+   "statement": "toNat_add_ofNat (a : BitVec 64) {i : Nat} (h : a.toNat + i < 2 ^ 64) : (a + BitVec.ofNat 64 i).toNat = a.toNat + i",
+   "doc": "An offset from an address that does not wrap, as a number."
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.MemsetOk",
+   "kind": "structure",
+   "file": "X86Proofs/UserProofs/Memset.lean",
+   "line": 38,
+   "end": 42,
+   "statement": "MemsetOk (code : CodeMap) (mem : Ram) (dst : BitVec 64) (n : Nat) : Prop",
+   "doc": "What filling `n` bytes from `dst` asks of the memory `mem` of a program whose code is `code`: the range below 4 GiB, present, off the page tables and the code.",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.memsetSpec",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memset.lean",
+   "line": 45,
+   "end": 54,
+   "statement": "memsetSpec (code : CodeMap) : FnSpec Ram",
+   "doc": "`memset`'s contract in a program of code `code` (module docstring).",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.MemsetOk.of_keepsPresent",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memset.lean",
+   "line": 58,
+   "end": 60,
+   "statement": "MemsetOk.of_keepsPresent {code : CodeMap} {mem mem' : Ram} {dst : BitVec 64} {n : Nat} (h : MemsetOk code mem dst n) (hmem : KeepsPresent mem mem') : MemsetOk code mem' dst n",
+   "doc": "The fill allowed in a memory that has every byte `mem` has (`KeepsPresent`: a memory after a fill, `memFill_isSome`, or after a run, `Thread.Exec.keeps_present`).",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.MemsetOk.repStosOk",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memset.lean",
+   "line": 64,
+   "end": 84,
+   "statement": "MemsetOk.repStosOk {code : CodeMap} {mem : Ram} {dst : BitVec 64} {n : Nat} (h : MemsetOk code mem dst n) {off size : Nat} {dst' count : BitVec 64} (hdst : dst' = dst + BitVec.ofNat 64 off) (hlen : off + size * count.toNat ≤ n) {p : BitVec 64} {bytes : List UInt8} (hp : ∀ x ∈ codeRange p bytes, x ∈ code) : RepStosOk code mem 0 dst' count size p bytes.length",
+   "doc": "A part of the fill, `size * count` bytes `off` bytes in: the guard of the `rep stos` of `bytes` at `p` that fills it, the instruction's own condition from its bytes being in the code.",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.MemsetOk.repStosOk_head",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memset.lean",
+   "line": 87,
+   "end": 91,
+   "statement": "MemsetOk.repStosOk_head {code : CodeMap} {mem : Ram} {dst n h : BitVec 64} (hok : MemsetOk code mem dst n.toNat) (hh : h.toNat ≤ n.toNat) {p : BitVec 64} {bytes : List UInt8} (hp : ∀ x ∈ codeRange p bytes, x ∈ code) : RepStosOk code mem 0 dst h 1 p bytes.length",
+   "doc": "The guard of the `rep stosb` of `bytes` at `p` that fills the head of `h` bytes.",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.MemsetOk.repStosOk_quads",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memset.lean",
+   "line": 95,
+   "end": 101,
+   "statement": "MemsetOk.repStosOk_quads {code : CodeMap} {mem : Ram} {dst n h : BitVec 64} (hok : MemsetOk code mem dst n.toNat) (hh : h.toNat ≤ n.toNat) {w : Nat} (v : BitVec w) {p : BitVec 64} {bytes : List UInt8} (hp : ∀ x ∈ codeRange p bytes, x ∈ code) : RepStosOk code (memFill mem dst v h.toNat) 0 (dst + BitVec.ofNat 64 h.toNat) ((n - h) >>> 3) 8 p bytes.length",
+   "doc": "The guard of the `rep stosq` of `bytes` at `p` that fills the quadwords after the head of `h` bytes, in the memory the head's fill (of any value) leaves.",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.MemsetOk.repStosOk_tail",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memset.lean",
+   "line": 105,
+   "end": 114,
+   "statement": "MemsetOk.repStosOk_tail {code : CodeMap} {mem : Ram} {dst n h : BitVec 64} (hok : MemsetOk code mem dst n.toNat) (hh : h.toNat ≤ n.toNat) {w w' : Nat} (v : BitVec w) (v' : BitVec w') {p : BitVec 64} {bytes : List UInt8} (hp : ∀ x ∈ codeRange p bytes, x ∈ code) : RepStosOk code (memFill (memFill mem dst v h.toNat) (dst + BitVec.ofNat 64 h.toNat) v' ((n - h) >>> 3).toNat) 0 (dst + BitVec.ofNat 64 h.toNat + BitVec.ofNat 64 (8 * ((n - h) >>> 3).toNat)) (BitVec.setWidth 64 (BitVec.setWidth 32 (n - h) &&& 7)) 1 p bytes.length",
+   "doc": "The guard of the `rep stosb` of `bytes` at `p` that fills the tail after the head of `h` bytes and the quadwords, in the memory their fills (of any values) leave.",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.MemsetOk.memFill_three",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memset.lean",
+   "line": 118,
+   "end": 135,
+   "statement": "MemsetOk.memFill_three {code : CodeMap} {mem : Ram} {dst n h : BitVec 64} (c : BitVec 64) (hok : MemsetOk code mem dst n.toNat) (hh : h.toNat ≤ n.toNat) : memFill (memFill (memFill mem dst ((72340172838076673 * (c.setWidth 8).setWidth 64).setWidth 8) h.toNat) (dst + BitVec.ofNat 64 h.toNat) (72340172838076673 * (c.setWidth 8).setWidth 64) ((n - h) >>> 3).toNat) (dst + BitVec.ofNat 64 h.toNat + BitVec.ofNat 64 (8 * ((n - h) >>> 3).toNat)) ((72340172838076673 * (c.setWidth 8).setWidth 64).setWidth 8) (BitVec.setWidth 64 (BitVec.setWidth 32 (n - h) &&& 7)).toNat = memFill mem dst (c.setWidth 8) n …",
+   "doc": "The three fills, of a head of `h` bytes, the quadwords after it and the tail, all of the low byte of `c` (repeated in a quadword for the quadwords), are the fill of the `n` bytes.",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.memset_satisfies",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memset.lean",
+   "line": 139,
+   "end": 169,
+   "statement": "memset_satisfies (img : Image Ram) (π : Placement) (h : img.entry \"memset\" = some ⟨Lifted.Fn.memset.fn, π⟩) (hplaced : Lifted.Fn.memset.code.Placed π img.code) : Satisfies img \"memset\" (memsetSpec img.code)",
+   "doc": "**`memset`'s contract**, in every image that registers it at a placement where its code is placed.",
+   "fn": "memset",
+   "spec": "memset",
+   "attrs": [
+    "vm_spec \"memset\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.memsetCore",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memset.lean",
+   "line": 175,
+   "end": 180,
+   "statement": "memsetCore (code : CodeMap) : FnCore",
+   "doc": "`memset`'s core (`FnCore`, `VM/Frame.lean`) in a program of code `code`: `memsetSpec` over an activation `fr` (`dst` its RDI, `c` its RSI, `n` its RDX): from the fill allowed and the destination apart from the return slot, it returns `dst` in RAX and the memory with `n` bytes `c` from `dst` on, which are all it writes.",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.memset_satisfies_framed",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memset.lean",
+   "line": 187,
+   "end": 217,
+   "statement": "memset_satisfies_framed (img : Image Ram) (π : Placement) (h : img.entry \"memset\" = some ⟨Lifted.Fn.memset.fn, π⟩) (hplaced : Lifted.Fn.memset.code.Placed π img.code) : Satisfies img \"memset\" (Lifted.Fn.memset.frameInfo.withFrame img.code (memsetCore img.code).withAbiShape)",
+   "doc": "**`memset`'s contract with its frame**, in every image that registers it at a placement where its code is placed, with the ABI's shape (`FnCore.withAbiShape`) at its entry and its return: `memset_satisfies` through `Satisfies.withFrame_of_flat`, then its one block keeping the shape (`Satisfies.withAbiShape_of_returns`, `returns_widths` on its step equation), so that a caller that calls again after `memset` meets the next callee's entry atoms.",
+   "fn": "memset",
+   "spec": "memset",
+   "attrs": [
+    "vm_spec \"memset\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.b0_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Memset/Lifted/Evals.lean",
+   "line": 25,
+   "end": 347,
+   "statement": "b0_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b0 π) v mem = let mem₁ := memFill mem (Value.get 64 v[7]) (BitVec.setWidth 8 ((72340172838076673 : BitVec 64) * BitVec.setWidth 64 (BitVec.setWidth 8 (Value.get 64 v[6])))) (if (cmpSpec (Value.get 64 v[2]) (BitVec.setWidth 64 (-BitVec.setWidth 32 (Value.get 64 v[7]) &&& (7 : BitVec 32)))).CF = true then Value.get 64 v[2] else BitVec.setWidth 64 (-BitVec.setWidth 32 (Value.get 64 v[7]) &&& (7 : BitVec 32))).toNat; let mem₂ := memFill mem₁ (Value.get 64 v[7] + BitVec.ofNat 64 (if (cmpSpec ( …",
+   "doc": "",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.code",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memset/Lifted/Fn/memset.lean",
+   "line": 24,
+   "end": 40,
+   "statement": "code : FuncCode",
+   "doc": "",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.sig",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memset/Lifted/Fn/memset.lean",
+   "line": 42,
+   "end": 42,
+   "statement": "sig : FnSig",
+   "doc": "",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.b0_1",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memset/Lifted/Fn/memset.lean",
+   "line": 58,
+   "end": 62,
+   "statement": "b0_1 (π : Placement) : Body Ram 96",
+   "doc": "",
+   "fn": "memset",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.b0",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memset/Lifted/Fn/memset.lean",
+   "line": 64,
+   "end": 106,
+   "statement": "b0 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "memset",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.ir",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memset/Lifted/Fn/memset.lean",
+   "line": 111,
+   "end": 115,
+   "statement": "ir (π : Placement) : Func Ram",
+   "doc": "",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.fn",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memset/Lifted/Fn/memset.lean",
+   "line": 117,
+   "end": 117,
+   "statement": "fn : LiftedFn Ram",
+   "doc": "",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.funcInstrs",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memset/Lifted/Fn/memset/Instrs.lean",
+   "line": 456,
+   "end": 459,
+   "statement": "funcInstrs [inst : Bindings] (hstride : Prelude.UnitStringStride inst) (π : Placement) (ctx : FnCtx) (_hbelow : π.Below code) (cm : CodeMap) (hplaced : code.Placed π cm) : VM.FuncInstrs bareMachine cm code π ctx (ir π)",
+   "doc": "",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Memset.Lifted.Fn.memset.frameInfo",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Memset/Lifted/Frames.lean",
+   "line": 12,
+   "end": 18,
+   "statement": "frameInfo : VM.FrameInfo",
+   "doc": "",
+   "fn": "memset"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.recordRegion",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/PutRecord.lean",
+   "line": 42,
+   "end": 42,
+   "statement": "recordRegion (dst : BitVec 64) (len : Nat) : Prelude.MemoryRegion",
+   "doc": "The bytes `put_record` writes: the header's 8 and the `len` after them, at `dst`.",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.record",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/PutRecord.lean",
+   "line": 46,
+   "end": 47,
+   "statement": "record (mem : Ram) (dst src len : BitVec 64) : Ram",
+   "doc": "The memory a record leaves of `mem`: `len` stored at `dst`, then the `len` bytes at `src` copied to `dst + 8` (`memCopy`).",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.RecordOk",
+   "kind": "structure",
+   "file": "X86Proofs/UserProofs/PutRecord.lean",
+   "line": 52,
+   "end": 56,
+   "statement": "RecordOk (code : CodeMap) (mem : Ram) (dst src : BitVec 64) (len : Nat) : Prop",
+   "doc": "What writing a record of `len` bytes from `src` at `dst` asks of the memory `mem` of a program whose code is `code`: the record's `8 + len` bytes writable, the source readable, the two apart when there is anything to copy, and the code's bytes (its read-only data among them) in memory.",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.putRecordCore",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/PutRecord.lean",
+   "line": 61,
+   "end": 66,
+   "statement": "putRecordCore (code : CodeMap) : FnCore",
+   "doc": "`put_record`'s core, for an activation `fr` (`dst` its RDI, `src` its RSI, `len` its RDX): from `RecordOk`, with the record apart from the stack and the return slot, the memory at the return is `record`; it writes the record's bytes and nothing else but its (empty) stack.",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.toNat_dst8",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/PutRecord.lean",
+   "line": 69,
+   "end": 71,
+   "statement": "toNat_dst8 {dst : BitVec 64} {len : Nat} (h : dst.toNat + (8 + len) ≤ 2 ^ 32) : (dst + 8).toNat = dst.toNat + 8",
+   "doc": "`dst + 8` as a number, when the record's `8 + len` bytes at `dst` lie below 4 GiB.",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.memcpyOk_of_recordOk",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/PutRecord.lean",
+   "line": 75,
+   "end": 93,
+   "statement": "memcpyOk_of_recordOk {code : CodeMap} {mem : Ram} {dst src : BitVec 64} {len : Nat} (h : RecordOk code mem dst src len) (v : BitVec 64) : MemcpyOk code (memStore mem dst v) src (dst + 8) len",
+   "doc": "The copy `put_record` asks of `memcpy`, the `len` bytes at `src` to `dst + 8`, is allowed (`MemcpyOk`) in the memory after the header's store at `dst`.",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.putRecordEnv",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/PutRecord.lean",
+   "line": 97,
+   "end": 106,
+   "statement": "putRecordEnv : VmEnvironmentFragment Ram",
+   "doc": "`put_record`'s fragment: it jumps to `memcpy` through the slot `slot:memcpy`, assuming `memcpy`'s contract with its frame.",
+   "fn": "put_record",
+   "attrs": [
+    "vm_env \"put_record\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.put_record_satisfies_framed",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/PutRecord.lean",
+   "line": 114,
+   "end": 173,
+   "statement": "put_record_satisfies_framed (img : Image Ram) (π : Placement) (h : img.entry \"put_record\" = some ⟨Lifted.Fn.put_record.fn, π⟩) (hplaced : Lifted.Fn.put_record.code.Placed π img.code) (hlinked : putRecordEnv.Linked π img.code) (henv : putRecordEnv.Holds img π) : Satisfies img \"put_record\" (Lifted.Fn.put_record.frameInfo.withFrame img.code (putRecordCore img.code).withAbiShape)",
+   "doc": "**`put_record`'s contract with its frame**, in every image that registers it at a placement where its code is placed, its slot linked to `memcpy` and `memcpy` meeting its contract with its frame (`putRecordEnv`): called as System V calls it, with the record writable, the source readable and apart from it, the record apart from its stack and return slot, the image's read-only bytes in memory and the ABI's shape of the registers, it returns to its caller with RSP and the callee-saved registers restored, the memory `record` and the registers' shape.",
+   "fn": "put_record",
+   "spec": "put_record",
+   "attrs": [
+    "vm_spec \"put_record\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.b0_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/PutRecord/Lifted/Evals.lean",
+   "line": 17,
+   "end": 38,
+   "statement": "b0_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b0 π) v mem = let mem₁ := memStore mem (Value.get 64 v[7]) (Value.get 64 v[2]); if StoreOk cm mem (Value.get 64 v[7]) 8 (π.pc code 0) 3 then if memLoad mem₁ (π.pc code 2 + 6 + BitVec.signExtend 64 (π.rel32 code 0)) 64 = π.sym \"memcpy\" ∧ LoadOk mem₁ (π.pc code 2 + 6 + BitVec.signExtend 64 (π.rel32 code 0)) 8 ∧ (memLoad mem₁ (π.pc code 2 + 6 + BitVec.signExtend 64 (π.rel32 code 0)) 64).toNat < 2 ^ 32 then Transfer.jump { label := Target.fn \"memcpy\", arguments := #v[v[0], v[1], v[2], v[3], v …",
+   "doc": "",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.code",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/PutRecord/Lifted/Fn/put_record.lean",
+   "line": 16,
+   "end": 22,
+   "statement": "code : FuncCode",
+   "doc": "",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.sig",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/PutRecord/Lifted/Fn/put_record.lean",
+   "line": 24,
+   "end": 24,
+   "statement": "sig : FnSig",
+   "doc": "",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.b0",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/PutRecord/Lifted/Fn/put_record.lean",
+   "line": 36,
+   "end": 41,
+   "statement": "b0 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "put_record",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.ir",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/PutRecord/Lifted/Fn/put_record.lean",
+   "line": 46,
+   "end": 50,
+   "statement": "ir (π : Placement) : Func Ram",
+   "doc": "",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.fn",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/PutRecord/Lifted/Fn/put_record.lean",
+   "line": 52,
+   "end": 52,
+   "statement": "fn : LiftedFn Ram",
+   "doc": "",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.env",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/PutRecord/Lifted/Fn/put_record/Env.lean",
+   "line": 12,
+   "end": 17,
+   "statement": "env : VmEnvironmentFragment Ram",
+   "doc": "`put_record`'s fragment of its code (frozen): the functions it calls or jumps to by name, at their signatures in this binary, each spec a placeholder (its theorems choose what they assume), the pointer slots it calls or jumps through and the read-only constants it reads.",
+   "fn": "put_record",
+   "attrs": [
+    "vm_env \"put_record\" frozen"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.funcInstrs",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/PutRecord/Lifted/Fn/put_record/Instrs.lean",
+   "line": 89,
+   "end": 93,
+   "statement": "funcInstrs [Bindings] (π : Placement) (ctx : FnCtx) (_hbelow : π.Below code) (hsigs : env.Sigs ctx) (_hcallees : env.CalleesBelow π) (cm : CodeMap) (hplaced : code.Placed π cm) : VM.FuncInstrs bareMachine cm code π ctx (ir π)",
+   "doc": "",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.PutRecord.Lifted.Fn.put_record.frameInfo",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/PutRecord/Lifted/Frames.lean",
+   "line": 12,
+   "end": 18,
+   "statement": "frameInfo : VM.FrameInfo",
+   "doc": "",
+   "fn": "put_record"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.sha256CompressFrame",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 70,
+   "end": 76,
+   "statement": "sha256CompressFrame : FrameInfo",
+   "doc": "The compression function's frame, assumed: Sha2's `fn_10b4e0`'s (`LiftTesting/Sha2`, its `Fn.fn_10b4e0.frameInfo`): 0x150 bytes of stack below its return address, the callee-saved registers and the floating-point controls kept. `sha256Digest`'s own stack bound (0x290) is its frame, its return address and this.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.sha256CompressCore",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 82,
+   "end": 88,
+   "statement": "sha256CompressCore (code : CodeMap) : FnCore",
+   "doc": "The compression function's core, assumed (`compress256(state, blocks, n)`): from the 32 bytes of state at RDI writable, the `n` blocks of 64 bytes at RSI readable (`n` its RDX), and the state apart from its stack and return slot, it returns, writing the state and nothing else but its stack.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.sha256CompressSpec",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 93,
+   "end": 94,
+   "statement": "sha256CompressSpec (code : CodeMap) : FnSpec Ram",
+   "doc": "The compression function's contract, assumed by `sha256Digest`'s fragment: its frame (`sha256CompressFrame`) around its core (`sha256CompressCore`), with the ABI's shape (`FnCore.withAbiShape`).",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.DigestOk",
+   "kind": "structure",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 100,
+   "end": 106,
+   "statement": "DigestOk (code : CodeMap) (fr : Activation) (mem : Ram) : Prop",
+   "doc": "What `sha256Digest(data, len, out)` (`data` its RDI, `len` its RSI, `out` its RDX) asks of the memory `mem` of a program of code `code`, at an activation `fr`: the image's bytes in memory, every address of the code below 4 GiB, the `len` bytes at `data` readable, the 32 at `out` writable, and both apart from the stack and the return slot.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.sha256DigestCore",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 110,
+   "end": 114,
+   "statement": "sha256DigestCore (code : CodeMap) : FnCore",
+   "doc": "`sha256Digest`'s core: from `DigestOk`, it returns, writing the 32 bytes at `out` and nothing else but its stack.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.digestRegions",
+   "kind": "abbrev",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 117,
+   "end": 118,
+   "statement": "digestRegions (fr : Activation) : List Prelude.MemoryRegion",
+   "doc": "The regions an activation `fr` of `sha256Digest` may write: its stack and the digest.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.run10",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 122,
+   "end": 142,
+   "statement": "run10 {img : Image Ram} {π : Placement} (hF : img.func \"sha256Digest\" = some (Lifted.Fn.sha256Digest.fn.ir π)) (hplaced : Lifted.Fn.sha256Digest.code.Placed π img.code) {fr : Activation} (hout : Refine.Writable img.code fr.original fr.rdx 32) (hap : fr.rdx.toNat + 32 ≤ fr.low.toNat ∨ fr.rsp.toNat + 8 ≤ fr.rdx.toNat) {vals : CFG.Values Value Reg.count} {st : Ram} {t : Thread Ram} (ht : Thread.enter img \"sha256Digest\" 10 vals st [] = some t) {x0 x1 x2 x6 x7 x8 x9 x10 x11 : BitVec 64} (hat : Refine.Atom.All img.code vals st (Lifted.Fn.sha256Digest.frameAt 10 fr ++ [.gpr 0 x0, .gpr 1 x1, .gpr 2 x2 …",
+   "doc": "Block 10 to the return: the state's eight words, byte-swapped, stored at `out`, the frame popped.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.run8",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 167,
+   "end": 196,
+   "statement": "run8 {img : Image Ram} {π : Placement} (hF : img.func \"sha256Digest\" = some (Lifted.Fn.sha256Digest.fn.ir π)) (hplaced : Lifted.Fn.sha256Digest.code.Placed π img.code) (hcmp : Satisfies img \"sha256Compress\" (sha256CompressFrame.withFrame img.code (sha256CompressCore img.code).withAbiShape)) (hcode : ∀ x ∈ img.code, x.1.toNat < 2 ^ 32) {fr : Activation} (hout : Refine.Writable img.code fr.original fr.rdx 32) (hap : fr.rdx.toNat + 32 ≤ fr.low.toNat ∨ fr.rsp.toNat + 8 ≤ fr.rdx.toNat) {vals : CFG.Values Value Reg.count} {st : Ram} {t : Thread Ram} (ht : Thread.enter img \"sha256Digest\" 8 vals st [] …",
+   "doc": "Blocks 8 and 9 to the return: the padding block's first 56 bytes zeroed, then the length's block (block 9) through the compression function's contract.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.run6",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 198,
+   "end": 241,
+   "statement": "run6 {img : Image Ram} {π : Placement} (hF : img.func \"sha256Digest\" = some (Lifted.Fn.sha256Digest.fn.ir π)) (hplaced : Lifted.Fn.sha256Digest.code.Placed π img.code) (hcmp : Satisfies img \"sha256Compress\" (sha256CompressFrame.withFrame img.code (sha256CompressCore img.code).withAbiShape)) (hcode : ∀ x ∈ img.code, x.1.toNat < 2 ^ 32) {fr : Activation} (hout : Refine.Writable img.code fr.original fr.rdx 32) (hap : fr.rdx.toNat + 32 ≤ fr.low.toNat ∨ fr.rsp.toNat + 8 ≤ fr.rdx.toNat) {vals : CFG.Values Value Reg.count} {st : Ram} {t : Thread Ram} (ht : Thread.enter img \"sha256Digest\" 6 vals st [] …",
+   "doc": "Block 6 to the return: the padding's last block compressed (block 7, when the length does not fit after the `0x80` byte) and the rest from block 8 (`run8`); else the length's block (block 9) through the compression function's contract.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.memLoad_memCopy_byte",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 244,
+   "end": 254,
+   "statement": "memLoad_memCopy_byte (mem : Ram) {dst src a b : BitVec 64} {n : Nat} (k : Nat) (hn : n ≤ 2 ^ 64) (hk : k < n) (ha : a = dst + BitVec.ofNat 64 k) (hb : b = src + BitVec.ofNat 64 k) : memLoad (memCopy mem dst src n) a 8 = memLoad mem b 8",
+   "doc": "Inside a copy's destination, a byte is the source's, as it was before the copy.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.repMovsOk_of",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 258,
+   "end": 270,
+   "statement": "repMovsOk_of {code : CodeMap} {mem : Ram} {w src dst count p : BitVec 64} {len size : Nat} {bytes : List UInt8} (hw : Refine.Writable code mem w len) (hp : ∀ x ∈ codeRange p bytes, x ∈ code) (hs₁ : w.toNat ≤ src.toNat) (hs₂ : src.toNat + size * count.toNat ≤ w.toNat + len) (hd₁ : w.toNat ≤ dst.toNat) (hd₂ : dst.toNat + size * count.toNat ≤ w.toNat + len) (hdisj : src.toNat + size * count.toNat ≤ dst.toNat ∨ dst.toNat + size * count.toNat ≤ src.toNat) : RepMovsOk code mem 0 src dst count size p bytes.length",
+   "doc": "The guard of a `rep movs` of `bytes` at `p` (`count` elements of `size` bytes from `src` to `dst`), both ranges inside a writable region and apart, DF clear.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.xor63",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 273,
+   "end": 278,
+   "statement": "xor63 {p : BitVec 8} (hp : p.toNat < 64) : (BitVec.setWidth 64 p ^^^ 63).toNat = 63 - p.toNat",
+   "doc": "`63 - p` as `p ^^^ 63`, for a byte `p` below 64 (`memset`'s length after the `0x80` byte).",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.memsetPre",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 283,
+   "end": 294,
+   "statement": "memsetPre {code : CodeMap} {mem : Ram} {fr : Activation} {p : BitVec 8} (hwin : Refine.Writable code mem (fr.rsp - 656) 656) (hp : p.toNat < 64) : MemsetOk code mem (fr.rsp - 312 + BitVec.setWidth 64 p + 1) (BitVec.setWidth 64 p ^^^ 63).toNat ∧ RangeApart (fr.rsp - 312 + BitVec.setWidth 64 p + 1) (BitVec.setWidth 64 p ^^^ 63).toNat (fr.rsp - 320) 8",
+   "doc": "`memset`'s `pre` at block 5's call (the `63 - p` bytes after the `0x80` byte at `p` in the buffer copied to RSP, in the window, apart from the return slot at RSP's), from the window writable: its two parts at the call's registers, as `x86_call` leaves them.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.run5",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 356,
+   "end": 381,
+   "statement": "run5 {img : Image Ram} {π : Placement} (hF : img.func \"sha256Digest\" = some (Lifted.Fn.sha256Digest.fn.ir π)) (hplaced : Lifted.Fn.sha256Digest.code.Placed π img.code) (hcmp : Satisfies img \"sha256Compress\" (sha256CompressFrame.withFrame img.code (sha256CompressCore img.code).withAbiShape)) (hset : Satisfies img \"memset\" (X86Proofs.UserProofs.Memset.Lifted.Fn.memset.frameInfo.withFrame img.code (memsetCore img.code).withAbiShape)) (hslot : Slot.LinkedAt ⟨\"slot:memset\", \"memset\"⟩ π img.code) (hcode : ∀ x ∈ img.code, x.1.toNat < 2 ^ 32) {fr : Activation} (hout : Refine.Writable img.code fr.origi …",
+   "doc": "Block 5 to the return (after the copy of the input's tail, `memcpy`): the buffer copied down (`rep movsq`), the `0x80` byte after its `p` bytes, the rest zeroed by `memset` (through its slot), then `run6`.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.run2",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 385,
+   "end": 415,
+   "statement": "run2 {img : Image Ram} {π : Placement} (hF : img.func \"sha256Digest\" = some (Lifted.Fn.sha256Digest.fn.ir π)) (hplaced : Lifted.Fn.sha256Digest.code.Placed π img.code) (hcmp : Satisfies img \"sha256Compress\" (sha256CompressFrame.withFrame img.code (sha256CompressCore img.code).withAbiShape)) (hset : Satisfies img \"memset\" (X86Proofs.UserProofs.Memset.Lifted.Fn.memset.frameInfo.withFrame img.code (memsetCore img.code).withAbiShape)) (hslot : Slot.LinkedAt ⟨\"slot:memset\", \"memset\"⟩ π img.code) (hcode : ∀ x ∈ img.code, x.1.toNat < 2 ^ 32) {fr : Activation} (hout : Refine.Writable img.code fr.origi …",
+   "doc": "Blocks 2 and 5 to the return (after the copy of an input of at most 63 bytes, `memcpy`): its length stored as the buffer's position, then `run5`'s.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.sha256DigestEnv",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 421,
+   "end": 437,
+   "statement": "sha256DigestEnv : VmEnvironmentFragment Ram",
+   "doc": "`sha256Digest`'s fragment: it calls `memcpy` and `memset` through the slots `slot:memcpy` and `slot:memset`, assuming their contracts with their frames (with the ABI's shape), and the compression function `sha256Compress` directly, assuming `sha256CompressSpec`, which no registered contract provides (a binary's residual obligation).",
+   "fn": "sha256Digest",
+   "attrs": [
+    "vm_env \"sha256Digest\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.memcpyOk_of",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 441,
+   "end": 444,
+   "statement": "memcpyOk_of {code : CodeMap} {mem : Ram} {src dst : BitVec 64} {n : Nat} (hs : Refine.Readable mem src n) (hd : Refine.Writable code mem dst n) (hdisj : src.toNat + n ≤ dst.toNat ∨ dst.toNat + n ≤ src.toNat) : MemcpyOk code mem src dst n",
+   "doc": "What copying `n` bytes from `src` to `dst` asks (`MemcpyOk`), from the source readable, the destination writable and the two apart.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.run4",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 448,
+   "end": 527,
+   "statement": "run4 {img : Image Ram} {π : Placement} (hF : img.func \"sha256Digest\" = some (Lifted.Fn.sha256Digest.fn.ir π)) (hplaced : Lifted.Fn.sha256Digest.code.Placed π img.code) (hcmp : Satisfies img \"sha256Compress\" (sha256CompressFrame.withFrame img.code (sha256CompressCore img.code).withAbiShape)) (hcpy : Satisfies img \"memcpy\" (X86Proofs.UserProofs.Memcpy.Lifted.Fn.memcpy.frameInfo.withFrame img.code ((memcpyCore img.code).withAbiShape.readOnly img.code))) (hset : Satisfies img \"memset\" (X86Proofs.UserProofs.Memset.Lifted.Fn.memset.frameInfo.withFrame img.code (memsetCore img.code).withAbiShape)) (h …",
+   "doc": "Block 4 to the return (after the whole blocks' compression): the buffer's position stored, the input's tail copied to the buffer by `memcpy` (through its slot), then `run5`.",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.sha256Digest_satisfies_framed",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest.lean",
+   "line": 529,
+   "end": 646,
+   "statement": "sha256Digest_satisfies_framed (img : Image Ram) (π : Placement) (h : img.entry \"sha256Digest\" = some ⟨Lifted.Fn.sha256Digest.fn, π⟩) (hplaced : Lifted.Fn.sha256Digest.code.Placed π img.code) (hlinked : sha256DigestEnv.Linked π img.code) (henv : sha256DigestEnv.Holds img π) : Satisfies img \"sha256Digest\" (Lifted.Fn.sha256Digest.frameInfo.withFrame img.code (sha256DigestCore img.code).withAbiShape)",
+   "doc": "**`sha256Digest`'s contract with its frame**, in every image that registers it at a placement where its code is placed, its slots linked and its callees meeting the contracts of its fragment (`sha256DigestEnv`): called as System V calls it, with `DigestOk` and the ABI's shape of the registers, it returns to its caller with RSP, the callee-saved registers and the floating-point controls restored and the registers' shape, having written the 32 bytes at `out` and nothing else but its stack. Blocks 0, 1, 3 and 4 here, the rest from `run2` and `run5`.",
+   "fn": "sha256Digest",
+   "spec": "sha256Digest",
+   "attrs": [
+    "vm_spec \"sha256Digest\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b0_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Evals.lean",
+   "line": 33,
+   "end": 161,
+   "statement": "b0_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b0 π) v mem = let mem₁ := memStore mem (Value.get 64 v[4] - (8 : BitVec 64)) (Value.get 64 v[15]); let mem₂ := memStore mem₁ (Value.get 64 v[4] - (16 : BitVec 64)) (Value.get 64 v[14]); let mem₃ := memStore mem₂ (Value.get 64 v[4] - (24 : BitVec 64)) (Value.get 64 v[13]); let mem₄ := memStore mem₃ (Value.get 64 v[4] - (32 : BitVec 64)) (Value.get 64 v[12]); let mem₅ := memStore mem₄ (Value.get 64 v[4] - (40 : BitVec 64)) (Value.get 64 v[3]); let mem₆ := memStore mem₅ (Value.get 64 v[4] -  …",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b1_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Evals.lean",
+   "line": 163,
+   "end": 204,
+   "statement": "b1_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b1 π) v mem = let mem₁ := memStore mem (Value.get 64 v[4] - (8 : BitVec 64)) (π.pc code 23 + (6 : BitVec 64)); if memLoad mem (π.pc code 23 + (6 : BitVec 64) + BitVec.signExtend 64 (π.rel32 code 0)) 64 = π.sym \"memcpy\" ∧ (StoreOk cm mem (Value.get 64 v[4] - (8 : BitVec 64)) 8 (π.pc code 23) 6 ∧ (memLoad mem (π.pc code 23 + (6 : BitVec 64) + BitVec.signExtend 64 (π.rel32 code 0)) 64).toNat < 2 ^ 32) ∧ LoadOk mem (π.pc code 23 + (6 : BitVec 64) + BitVec.signExtend 64 (π.rel32 code 0)) 8 the …",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b2_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Evals.lean",
+   "line": 206,
+   "end": 230,
+   "statement": "b2_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b2 π) v mem = let mem₁ := memStore mem (Value.get 64 v[4] + (231 : BitVec 64)) (BitVec.setWidth 8 (Value.get 64 v[14])); if StoreOk cm mem (Value.get 64 v[4] + (231 : BitVec 64)) 1 (π.pc code 24) 8 then Transfer.jump { label := Target.local 5, arguments := #v[v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15], v[16], v[17], v[18], v[19], v[20], v[21], v[22], v[23], v[24], v[25], v[26], v[27], v[28], v[29], v[30], v[31], v[32], v[33], v[34] …",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b3_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Evals.lean",
+   "line": 232,
+   "end": 275,
+   "statement": "b3_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b3 π) v mem = let mem₁ := memStore mem (Value.get 64 v[4] + (264 : BitVec 64)) (Value.get 64 v[14] >>> 6); let mem₂ := memStore mem₁ (Value.get 64 v[4] - (8 : BitVec 64)) (π.pc code 35); if StoreOk cm mem (Value.get 64 v[4] + (264 : BitVec 64)) 8 (π.pc code 33) 8 then if StoreOk cm mem₁ (Value.get 64 v[4] - (8 : BitVec 64)) 8 (π.pc code 34) 5 then Transfer.call { label := Target.fn \"sha256Compress\", arguments := #v[v[0], v[1], { width := 64, bits := Value.get 64 v[14] >>> 6 }, v[3], { wid …",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b4_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Evals.lean",
+   "line": 277,
+   "end": 326,
+   "statement": "b4_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b4 π) v mem = let mem₁ := memStore mem (Value.get 64 v[4] + (231 : BitVec 64)) (BitVec.setWidth 8 (Value.get 64 v[14])); let mem₂ := memStore mem₁ (Value.get 64 v[4] - (8 : BitVec 64)) (π.pc code 39 + (6 : BitVec 64)); if StoreOk cm mem (Value.get 64 v[4] + (231 : BitVec 64)) 1 (π.pc code 35) 8 then if memLoad mem₁ (π.pc code 39 + (6 : BitVec 64) + BitVec.signExtend 64 (π.rel32 code 2)) 64 = π.sym \"memcpy\" ∧ (StoreOk cm mem₁ (Value.get 64 v[4] - (8 : BitVec 64)) 8 (π.pc code 39) 6 ∧ (memL …",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b5_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Evals.lean",
+   "line": 328,
+   "end": 421,
+   "statement": "b5_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b5 π) v mem = let mem₁ := memCopy mem (Value.get 64 v[4]) (Value.get 64 v[4] + (168 : BitVec 64)) 104; let mem₂ := memStore mem₁ (Value.get 64 v[4] + BitVec.setWidth 64 (memLoad mem₁ (Value.get 64 v[4] + (63 : BitVec 64)) 8)) (128 : BitVec 8); let mem₃ := memStore mem₂ (Value.get 64 v[4] - (8 : BitVec 64)) (π.pc code 54 + (6 : BitVec 64)); if False ∨ RepMovsOk cm mem (Value.get 1 v[22]) (Value.get 64 v[4] + (168 : BitVec 64)) (Value.get 64 v[4]) (13 : BitVec 64) 8 (π.pc code 43) 3 then if …",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b6_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Evals.lean",
+   "line": 423,
+   "end": 461,
+   "statement": "b6_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b6 π) v mem = if (!((cmpSpec (Value.get 64 v[15]) (7 : BitVec 64)).CF || (cmpSpec (Value.get 64 v[15]) (7 : BitVec 64)).ZF)) = true then Transfer.jump { label := Target.local 9, arguments := #v[v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15], Value.ofBool (cmpSpec (Value.get 64 v[15]) (7 : BitVec 64)).CF, v[17], v[18], Value.ofBool (cmpSpec (Value.get 64 v[15]) (7 : BitVec 64)).ZF, v[20], v[21], v[22], v[23], v[24], v[25], v[26], v[27], …",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b7_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Evals.lean",
+   "line": 463,
+   "end": 575,
+   "statement": "b7_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b7 π) v mem = let mem₁ := memStore mem (Value.get 64 v[4] + (160 : BitVec 64)) (memLoad mem (Value.get 64 v[4] + (56 : BitVec 64)) 64); let mem₂ := memStore mem₁ (Value.get 64 v[4] + (152 : BitVec 64)) (memLoad mem₁ (Value.get 64 v[4] + (48 : BitVec 64)) 64); let mem₃ := memStore mem₂ (Value.get 64 v[4] + (144 : BitVec 64)) (memLoad mem₂ (Value.get 64 v[4] + (40 : BitVec 64)) 64); let mem₄ := memStore mem₃ (Value.get 64 v[4] + (136 : BitVec 64)) (memLoad mem₃ (Value.get 64 v[4] + (32 : Bi …",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b8_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Evals.lean",
+   "line": 577,
+   "end": 629,
+   "statement": "b8_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b8 π) v mem = let mem₁ := memStore mem (Value.get 64 v[4]) (0 : BitVec 64); let mem₂ := memStore mem₁ (Value.get 64 v[4] + (8 : BitVec 64)) (0 : BitVec 64); let mem₃ := memStore mem₂ (Value.get 64 v[4] + (16 : BitVec 64)) (0 : BitVec 64); let mem₄ := memStore mem₃ (Value.get 64 v[4] + (24 : BitVec 64)) (0 : BitVec 64); let mem₅ := memStore mem₄ (Value.get 64 v[4] + (32 : BitVec 64)) (0 : BitVec 64); let mem₆ := memStore mem₅ (Value.get 64 v[4] + (40 : BitVec 64)) (0 : BitVec 64); let mem₇ …",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b9_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Evals.lean",
+   "line": 631,
+   "end": 762,
+   "statement": "b9_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b9 π) v mem = let mem₁ := memStore mem (Value.get 64 v[4] + (56 : BitVec 64)) (bswapSpec (BitVec.setWidth 64 (BitVec.setWidth 32 (Value.get 64 v[12]) <<< 3) ||| Value.get 64 v[13] <<< 9)); let mem₂ := memStore mem₁ (Value.get 64 v[4] + (160 : BitVec 64)) (bswapSpec (BitVec.setWidth 64 (BitVec.setWidth 32 (Value.get 64 v[12]) <<< 3) ||| Value.get 64 v[13] <<< 9)); let mem₃ := memStore mem₂ (Value.get 64 v[4] + (152 : BitVec 64)) (memLoad mem₂ (Value.get 64 v[4] + (48 : BitVec 64)) 64); let …",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b10_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Evals.lean",
+   "line": 764,
+   "end": 991,
+   "statement": "b10_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b10 π) v mem = let mem₁ := memStore mem (Value.get 64 v[3]) (bswapSpec (memLoad mem (Value.get 64 v[4] + (64 : BitVec 64)) 32)); let mem₂ := memStore mem₁ (Value.get 64 v[3] + (4 : BitVec 64)) (bswapSpec (memLoad mem (Value.get 64 v[4] + (68 : BitVec 64)) 32)); let mem₃ := memStore mem₂ (Value.get 64 v[3] + (8 : BitVec 64)) (bswapSpec (memLoad mem (Value.get 64 v[4] + (72 : BitVec 64)) 32)); let mem₄ := memStore mem₃ (Value.get 64 v[3] + (12 : BitVec 64)) (bswapSpec (memLoad mem (Value.g …",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.code",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 32,
+   "end": 131,
+   "statement": "code : FuncCode",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.sig",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 133,
+   "end": 133,
+   "statement": "sig : FnSig",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b10_1",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 165,
+   "end": 190,
+   "statement": "b10_1 (π : Placement) : Body Ram 91",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b10",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 192,
+   "end": 229,
+   "statement": "b10 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b9_1",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 231,
+   "end": 241,
+   "statement": "b9_1 (π : Placement) : Body Ram 86",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b9",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 243,
+   "end": 275,
+   "statement": "b9 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b8",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 277,
+   "end": 285,
+   "statement": "b8 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b7",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 287,
+   "end": 321,
+   "statement": "b7 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b6",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 323,
+   "end": 328,
+   "statement": "b6 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b5",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 330,
+   "end": 361,
+   "statement": "b5 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b4",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 363,
+   "end": 374,
+   "statement": "b4 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b3",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 376,
+   "end": 395,
+   "statement": "b3 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b2",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 397,
+   "end": 399,
+   "statement": "b2 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b1",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 401,
+   "end": 409,
+   "statement": "b1 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b0_1",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 411,
+   "end": 413,
+   "statement": "b0_1 (_π : Placement) : Body Ram 90",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.b0",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 415,
+   "end": 451,
+   "statement": "b0 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "sha256Digest",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.ir",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 458,
+   "end": 462,
+   "statement": "ir (π : Placement) : Func Ram",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.fn",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest.lean",
+   "line": 464,
+   "end": 464,
+   "statement": "fn : LiftedFn Ram",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.env",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest/Env.lean",
+   "line": 12,
+   "end": 21,
+   "statement": "env : VmEnvironmentFragment Ram",
+   "doc": "`sha256Digest`'s fragment of its code (frozen): the functions it calls or jumps to by name, at their signatures in this binary, each spec a placeholder (its theorems choose what they assume), the pointer slots it calls or jumps through and the read-only constants it reads.",
+   "fn": "sha256Digest",
+   "attrs": [
+    "vm_env \"sha256Digest\" frozen"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.funcInstrs",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Fn/sha256Digest/Instrs.lean",
+   "line": 2790,
+   "end": 2794,
+   "statement": "funcInstrs [inst : Bindings] (hstride : Prelude.UnitStringStride inst) (π : Placement) (ctx : FnCtx) (hbelow : π.Below code) (hsigs : env.Sigs ctx) (hcallees : env.CalleesBelow π) (cm : CodeMap) (hplaced : code.Placed π cm) : VM.FuncInstrs bareMachine cm code π ctx (ir π)",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Sha256Digest.Lifted.Fn.sha256Digest.frameInfo",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Sha256Digest/Lifted/Frames.lean",
+   "line": 12,
+   "end": 18,
+   "statement": "frameInfo : VM.FrameInfo",
+   "doc": "",
+   "fn": "sha256Digest"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.zero16Spec",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Zero16.lean",
+   "line": 39,
+   "end": 47,
+   "statement": "zero16Spec (code : CodeMap) : FnSpec Ram",
+   "doc": "`zero16`'s contract in a program of code `code`: `memset`'s for 16 zero bytes, whatever RSI and RDX are at entry.",
+   "fn": "zero16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.zero16Env",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Zero16.lean",
+   "line": 51,
+   "end": 57,
+   "statement": "zero16Env : VmEnvironmentFragment Ram",
+   "doc": "`zero16`'s fragment for `zero16_satisfies`: it jumps to `memset` by name, at `memset`'s frozen signature, assuming `memset_satisfies`.",
+   "fn": "zero16",
+   "attrs": [
+    "vm_env \"zero16\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.zero16_satisfies",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Zero16.lean",
+   "line": 61,
+   "end": 84,
+   "statement": "zero16_satisfies (img : Image Ram) (π : Placement) (h : img.entry \"zero16\" = some ⟨Lifted.Fn.zero16.fn, π⟩) (_hlinked : zero16Env.Linked π img.code) (henv : zero16Env.Holds img π) : Satisfies img \"zero16\" (zero16Spec img.code)",
+   "doc": "**`zero16`'s contract**, in every image that registers it at any placement, from its fragment (`zero16Env`): its block zeroes RSI, sets RDX to 16 and jumps to `memset` by name.",
+   "fn": "zero16",
+   "spec": "zero16",
+   "attrs": [
+    "vm_spec \"zero16\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.zero16Core",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Zero16.lean",
+   "line": 88,
+   "end": 93,
+   "statement": "zero16Core (code : CodeMap) : FnCore",
+   "doc": "`zero16`'s core: `memset`'s (`memsetCore`) for 16 zero bytes, whatever RSI and RDX are at entry.",
+   "fn": "zero16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.zero16FramedEnv",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Zero16.lean",
+   "line": 97,
+   "end": 105,
+   "statement": "zero16FramedEnv : VmEnvironmentFragment Ram",
+   "doc": "`zero16`'s fragment for `zero16_satisfies_framed`: it jumps to `memset` by name, assuming `memset_satisfies_framed`.",
+   "fn": "zero16",
+   "attrs": [
+    "vm_env \"zero16\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.zero16_satisfies_framed",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Zero16.lean",
+   "line": 110,
+   "end": 123,
+   "statement": "zero16_satisfies_framed (img : Image Ram) (π : Placement) (h : img.entry \"zero16\" = some ⟨Lifted.Fn.zero16.fn, π⟩) (_hlinked : zero16FramedEnv.Linked π img.code) (henv : zero16FramedEnv.Holds img π) : Satisfies img \"zero16\" (Lifted.Fn.zero16.frameInfo.withFrame img.code (zero16Core img.code).withAbiShape)",
+   "doc": "**`zero16`'s contract with its frame**, with the ABI's shape, in every image that registers it at any placement, from its fragment (`zero16FramedEnv`): a stub that sets RSI and RDX (`[6, 2]`) and jumps, the jump's registers' shape from the entry's (`abi_shape`).",
+   "fn": "zero16",
+   "spec": "zero16",
+   "attrs": [
+    "vm_spec \"zero16\""
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.b0_eval",
+   "kind": "theorem",
+   "file": "X86Proofs/UserProofs/Zero16/Lifted/Evals.lean",
+   "line": 16,
+   "end": 29,
+   "statement": "b0_eval (cm : CodeMap) (mem : Ram) (π : Placement) (v : Values Value Reg.count) : Block.eval (dialect cm) (b0 π) v mem = Transfer.jump { label := Target.fn \"memset\", arguments := #v[v[0], v[1], { width := 64, bits := 16 }, v[3], v[4], v[5], { width := 64, bits := 0 }, v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15], v[16], v[17], v[18], v[19], v[20], v[21], v[22], v[23], v[24], v[25], v[26], v[27], v[28], v[29], v[30], v[31], v[32], v[33], v[34], v[35], v[36], v[37], v[38], v[39], v[40], v[41], v[42], v[43], v[44], v[45], v[46], v[47], v[48], v[49], v[50], v[51], v[52], v[53], v[54] …",
+   "doc": "",
+   "fn": "zero16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.code",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Zero16/Lifted/Fn/zero16.lean",
+   "line": 15,
+   "end": 21,
+   "statement": "code : FuncCode",
+   "doc": "",
+   "fn": "zero16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.sig",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Zero16/Lifted/Fn/zero16.lean",
+   "line": 23,
+   "end": 23,
+   "statement": "sig : FnSig",
+   "doc": "",
+   "fn": "zero16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.b0",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Zero16/Lifted/Fn/zero16.lean",
+   "line": 35,
+   "end": 40,
+   "statement": "b0 (π : Placement) : Body Ram",
+   "doc": "",
+   "fn": "zero16",
+   "attrs": [
+    "cfg_block"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.ir",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Zero16/Lifted/Fn/zero16.lean",
+   "line": 45,
+   "end": 49,
+   "statement": "ir (π : Placement) : Func Ram",
+   "doc": "",
+   "fn": "zero16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.fn",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Zero16/Lifted/Fn/zero16.lean",
+   "line": 51,
+   "end": 51,
+   "statement": "fn : LiftedFn Ram",
+   "doc": "",
+   "fn": "zero16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.env",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Zero16/Lifted/Fn/zero16/Env.lean",
+   "line": 12,
+   "end": 16,
+   "statement": "env : VmEnvironmentFragment Ram",
+   "doc": "`zero16`'s fragment of its code (frozen): the functions it calls or jumps to by name, at their signatures in this binary, each spec a placeholder (its theorems choose what they assume), the pointer slots it calls or jumps through and the read-only constants it reads.",
+   "fn": "zero16",
+   "attrs": [
+    "vm_env \"zero16\" frozen"
+   ]
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.funcInstrs",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Zero16/Lifted/Fn/zero16/Instrs.lean",
+   "line": 90,
+   "end": 94,
+   "statement": "funcInstrs [Bindings] (π : Placement) (ctx : FnCtx) (_hbelow : π.Below code) (hsigs : env.Sigs ctx) (hcallees : env.CalleesBelow π) (cm : CodeMap) (hplaced : code.Placed π cm) : VM.FuncInstrs bareMachine cm code π ctx (ir π)",
+   "doc": "",
+   "fn": "zero16"
+  },
+  {
+   "name": "X86Proofs.UserProofs.Zero16.Lifted.Fn.zero16.frameInfo",
+   "kind": "def",
+   "file": "X86Proofs/UserProofs/Zero16/Lifted/Frames.lean",
+   "line": 12,
+   "end": 18,
+   "statement": "frameInfo : VM.FrameInfo",
+   "doc": "",
+   "fn": "zero16"
+  }
+ ]
+}

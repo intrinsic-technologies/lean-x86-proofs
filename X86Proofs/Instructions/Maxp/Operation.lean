@@ -36,8 +36,8 @@ def maxpFlags (e : Nat) (mx : BitVec 32) (a b : BitVec 128) : BitVec 6 :=
 def maxpOk (e : Nat) (mx : BitVec 32) (a b : BitVec 128) : Prop :=
   ∀ i < 128 / e, FpMinMaxOk e true mx (lane e a i) (lane e b i)
 
-theorem maxp_operation [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
-    (s : X86.Machine.RamState) (a b : BitVec 128) (hm : MxcsrPre s) (hok : maxpOk e s.MXCSR a b) :
+theorem maxp_operation {σ : Type} [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
+    (s : X86.State σ) (a b : BitVec 128) (hm : MxcsrPre s) (hok : maxpOk e s.MXCSR a b) :
     (X86.Instructions.Operations.MAXPf e 128 a b).run s =
       (.ok (maxpSpec e s.MXCSR a b),
         { s with MXCSR := mxOr s.MXCSR (maxpFlags e s.MXCSR a b) }) := by

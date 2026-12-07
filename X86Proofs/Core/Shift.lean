@@ -104,13 +104,14 @@ theorem rotateLeft_run {size : Int} (x : BitVec size.toNat) (c : Int) (hc : 0 �
   have hm1 : c % size < size := Int.emod_lt_of_pos _ hsize
   have h1 : c % size ≤ size := by omega
   have h2 : size - c % size ≤ size := by omega
-  have h3 : size - c % size + size ≤ max (size + size) 0 := by omega
   unfold Std.Bits.Rotate_Left
-  simp [x86_runtime, hc, hsize, X86.Runtime.CheckedSlice.read, bind, pure, Except.bind, Except.pure,
-    h0, h1, h2, h3]
+  simp [x86_runtime, hc, hsize, bind, pure, Except.bind, Except.pure,
+    h0, h1, h2]
   obtain ⟨n, rfl⟩ : ∃ n : Nat, size = n := ⟨size.toNat, by omega⟩
   obtain ⟨k, rfl⟩ : ∃ k : Nat, c = k := ⟨c.toNat, by omega⟩
   have hn : 0 < n := by omega
+  rw [requireSliceLow_bitVec_eq_pure _ (by omega) (by omega) (by omega) (by omega)]
+  simp only [pure, Except.pure, Except.ok.injEq]
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
   simp only [Int.toNat_natCast] at hi ⊢
@@ -149,13 +150,14 @@ theorem rotateRight_run {size : Int} (x : BitVec size.toNat) (c : Int) (hc : 0 �
   have hm0 : 0 ≤ c % size := Int.emod_nonneg _ (by omega)
   have hm1 : c % size < size := Int.emod_lt_of_pos _ hsize
   have h1 : c % size ≤ size := by omega
-  have h3 : c % size + size ≤ max (size + size) 0 := by omega
   unfold Std.Bits.Rotate_Right
-  simp [x86_runtime, hc, hsize, X86.Runtime.CheckedSlice.read, bind, pure, Except.bind, Except.pure,
-    h0, h1, h3, hm0]
+  simp [x86_runtime, hc, hsize, bind, pure, Except.bind, Except.pure,
+    h0, h1, hm0]
   obtain ⟨n, rfl⟩ : ∃ n : Nat, size = n := ⟨size.toNat, by omega⟩
   obtain ⟨k, rfl⟩ : ∃ k : Nat, c = k := ⟨c.toNat, by omega⟩
   have hn : 0 < n := by omega
+  rw [requireSliceLow_bitVec_eq_pure _ (by omega) (by omega) (by omega) (by omega)]
+  simp only [pure, Except.pure, Except.ok.injEq]
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
   simp only [Int.toNat_natCast] at hi ⊢
@@ -497,9 +499,9 @@ theorem shiftRightArithmetic_run {size : Int} (x : BitVec size.toNat) (k : Nat) 
     · simp [hk0]
     · simp [hk0, x86_runtime, show k ≤ n by omega]
       rfl
-  · simp [x86_runtime, hk, bind, pure, Except.bind, Except.pure, X86.Runtime.CheckedSlice.read,
+  · simp [x86_runtime, hk, bind, pure, Except.bind, Except.pure,
       Nat.min_eq_right (Nat.le_of_not_lt hk)]
-    rw [slice_eq_pure _ (by omega) (by omega) (by omega)]
+    rw [requireSliceLow_bitVec_eq_pure _ (by omega) (by omega) (by omega) (by omega)]
     simp only [pure, Except.pure]
     have hmsb : x.extractLsb' (n - 1) 1 = BitVec.ofBool x.msb := by
       apply BitVec.eq_of_getLsbD_eq

@@ -6,7 +6,12 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem div_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem div_m_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (rm : BitVec 3) (n : Nat) (hn : n = 64 ∨ n = 32)
     (hsize : ctx.operand_size = n) (haddr : ctx.address_size = asz)
@@ -15,8 +20,8 @@ theorem div_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s = (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hlow : lin.toNat + n / 8 ≤ 2^32)
-    (hmem : ∀ i, i < n / 8 → (t.external[lin + BitVec.ofNat 64 i]?).isSome)
+    (ht : DataModel.DataReady t) (hlow : lin.toNat + n / 8 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin (n / 8))
     (hdef : DivDefined ((Operand.reg 2 : Operand n).read t ++ (Operand.reg 0 : Operand n).read t)
         ((Operand.mem lin : Operand n).read t)) :
     (X86.Instructions.DIV_MEMv ip ctx mod rm).run s =
@@ -55,7 +60,8 @@ theorem div_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       X86.Instructions.Operations.DIV => div_operation _ 32 (by decide) _
         (by exact hdef)]
 
-theorem div_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem div_m16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (rm : BitVec 3) (hsize : ctx.operand_size = 16) (haddr : ctx.address_size = asz)
     (hlock : ctx.lock_prefix_present = false) (off next addr : BitVec 64) (seg : Segment)
@@ -63,8 +69,8 @@ theorem div_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s = (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hlow : lin.toNat + 2 ≤ 2^32)
-    (hmem : ∀ i, i < 2 → (t.external[lin + BitVec.ofNat 64 i]?).isSome)
+    (ht : DataModel.DataReady t) (hlow : lin.toNat + 2 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin (2))
     (hdef : DivDefined ((Operand.reg 2 : Operand 16).read t ++ (Operand.reg 0 : Operand 16).read t)
         ((Operand.mem lin : Operand 16).read t)) :
     (X86.Instructions.DIV_MEMv ip ctx mod rm).run s =

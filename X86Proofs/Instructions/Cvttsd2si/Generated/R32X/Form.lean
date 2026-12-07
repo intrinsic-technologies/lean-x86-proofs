@@ -9,7 +9,9 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem cvttsd2si_r32_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+
+theorem cvttsd2si_r32_xmm_form [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (reg rm : BitVec 3) (hmode : In64BitMode s)
     (hsse : Prelude.SupportedSSE Bindings.processor s)
     (hlock : ctx.lock_prefix_present = false)
@@ -20,13 +22,13 @@ theorem cvttsd2si_r32_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
     (X86.Instructions.CVTTSD2SI_GPR32d_XMMsd ip ctx 3 reg rm).run s =
       let dst : Operand 32 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       let src : Operand 128 := .xmm (gprNumber ctx.rex_b4 ctx.rex_b3 rm)
-      some (.ok (), writeResult
+      (.ok (), writeResult
         ((Operand.mxcsr : Operand 32).write s (mxOr s.MXCSR (cvtts2siFlags 64 32 s.MXCSR (src.read s))))
         dst (cvtts2siSpec 64 32 s.MXCSR (src.read s)) ip) := by
   unfold X86.Instructions.CVTTSD2SI_GPR32d_XMMsd
   simp only [hlock, hw, calculateRM_run_of_mod3 rm ctx hevex, writeResult,
     Operand.write_reg32]
-  pspec_run [
+  spec_run [
     Read_XMM => readXMM128_run _ _ hmode,
     X86.CR4.OSFXSR => cr4OSFXSR_run hsse,
     X86.CR0.EM => cr0EM_run hsse,

@@ -16,6 +16,11 @@ lean-x86 clears CF, OF, SF and AF and sets PF to the even parity of the whole so
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- Flags of a bit scan of `x` (BSF, BSR): ZF says `x` is zero, PF is the even parity of `x`,
 CF, OF, SF and AF are clear. -/
 def bitScanFlags {n : Nat} (x : BitVec n) : StatusFlags :=

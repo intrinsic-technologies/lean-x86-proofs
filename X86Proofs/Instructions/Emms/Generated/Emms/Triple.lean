@@ -26,7 +26,7 @@ theorem emms_effect_step [Bindings] (p : BitVec 64) :
     hcode.bytesAt hlow
   have hag := AgreesExcept.afterStep_fsw_ftw s 2 (fun t => mmxStatus t.FP87_Status)
     (fun _ => emmsSpec) (BitVec.add s.RIP (BitVec.ofNat 64 2)) (fun _ => fswCC_mmxStatus _)
-  exact ⟨_, hstep, h.of_agreesExcept hag h.memory.tables,
+  exact ⟨_, hstep, h.of_agreesExcept hag h.ram.memory.tables,
     ⟨afterStep_fsw_ftw_rip h _ _ _ _, ⟨fswRest_mmxStatus _, rfl⟩, trivial, hag⟩⟩
 
 theorem emms_triple [Bindings] (p : BitVec 64) :

@@ -22,11 +22,10 @@ theorem xchg_r_rax_form {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.Sta
       simp_all
     rw [← hcontext]
     unfold X86.Instructions.XCHG_GPRv_OrAX_0
-    simp only [writeResultPair]
+    simp only [writeResultPair, bitSliceGet_zero (N := 64) (by decide) (by decide)]
     spec_run [
       Read_GPR => readGPR_run _ _ 64 (by decide) (by decide) hmode,
       RAX => rax_run _,
-      X86.Runtime.CheckedSlice.read => checkedSliceRead_zero_run _ _ 64 (by decide) (by decide),
       liftM => xchg_operation _ 64 (by decide) _ _,
       Write_RAX => writeRAX_run_of_nat _ 64 (by decide) _,
       Write_GPR => writeGPR_run _ _ 64 (by decide) _ (by exact hmode.of_cs_lma_eq rfl rfl)]
@@ -35,11 +34,10 @@ theorem xchg_r_rax_form {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.Sta
       simp_all
     rw [← hcontext]
     unfold X86.Instructions.XCHG_GPRv_OrAX_0
-    simp only [writeResultPair]
+    simp only [writeResultPair, bitSliceGet_zero (N := 32) (by decide) (by decide)]
     spec_run [
       Read_GPR => readGPR_run _ _ 32 (by decide) (by decide) hmode,
       RAX => rax_run _,
-      X86.Runtime.CheckedSlice.read => checkedSliceRead_zero_run _ _ 32 (by decide) (by decide),
       liftM => xchg_operation _ 32 (by decide) _ _,
       Write_RAX => writeRAX_run_of_nat _ 32 (by decide) _,
       Write_GPR => writeGPR_run _ _ 32 (by decide) _ (by exact hmode.of_cs_lma_eq rfl rfl)]
@@ -59,11 +57,10 @@ theorem xchg_r16_ax_form {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.St
     simp_all
   rw [← hcontext]
   unfold X86.Instructions.XCHG_GPRv_OrAX_0
-  simp only [writeResultPair]
+  simp only [writeResultPair, bitSliceGet_zero (N := 16) (by decide) (by decide)]
   spec_run [
     Read_GPR => readGPR_run _ _ 16 (by decide) (by decide) hmode,
     RAX => rax_run _,
-    X86.Runtime.CheckedSlice.read => checkedSliceRead_zero_run _ _ 16 (by decide) (by decide),
     liftM => xchg_operation _ 16 (by decide) _ _,
     Write_RAX => writeRAX_run_of_nat _ 16 (by decide) _,
     Write_GPR => writeGPR_run _ _ 16 (by decide) _ (by exact hmode.of_cs_lma_eq rfl rfl)]

@@ -24,7 +24,7 @@ theorem fild_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (hlow : lin.toNat + 2 ≤ 2^32)
     (hmem : ∀ i, i < 2 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
     (X86.Instructions.FILD_ST0_MEMmem16int ip ctx mod reg rm opcode).run s =
-      some (.ok (), x87Out (dataAccess t "load") next 3
+      (.ok (), x87Out (dataAccess t "load") next 3
         (fprSet t.FP87 (fswTop t.FP87_Status - 1)
             (x87FromInt (size := 16) ((Operand.mem lin : Operand 16).read t)))
         (ftwSet t.FP87_Tag_Word (fswTop t.FP87_Status - 1)
@@ -38,18 +38,18 @@ theorem fild_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (.inl rfl) hlow hmem
   unfold X86.Instructions.FILD_ST0_MEMmem16int
   simp only [haddr, hlock]
-  refine (partialSpecM_liftTotal_bind_run _ _ hea).trans ?_
-  simp only [hrip]
-  pspec_run_until [FP87.Is_Enabled => isEnabled_run hcr0,
+  refine (specM_bind_run _ _ hea).trans ?_
+  refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
+  spec_run_until [FP87.Is_Enabled => isEnabled_run hcr0,
     FP87.Check_For_Pending_Unmasked_Floating_Point_Exceptions => checkPending_run _ hes]
-  pspec_run_until [Logical_Mem_Read => hread,
-    FP87.Convert_From_Integer => partialResult_lift_run (fp87ConvertFromInteger_eq16 _) _]
-  refine (partialSpecM_liftTotal_bind_run _ _
+  spec_run_until [Logical_Mem_Read => hread,
+    FP87.Convert_From_Integer => liftM_run_of_ok (fp87ConvertFromInteger_eq16 _) _]
+  refine (specM_bind_run _ _
     (fld_operation _ _ 0 true (.inl rfl) ?_ ?_)).trans ?_
   · exact hpush
   · exact hm
-  pspec_run_until [FP87.Push => push_run _, X86.Helpers.ST_write => stWrite_run _ _ 0 rfl _]
-  refine (partialSpecM_liftTotal_run _ (updateInstructionInfo_run _ _ _ _ _ _ ?_ ?_ ?_)).trans ?_
+  spec_run_until [FP87.Push => push_run _, X86.Helpers.ST_write => stWrite_run _ _ 0 rfl _]
+  refine (updateInstructionInfo_run _ _ _ _ _ _ ?_ ?_ ?_).trans ?_
   · exact hmode.of_cs_lma_eq rfl rfl
   · simpa using hes
   · exact hfdp' _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

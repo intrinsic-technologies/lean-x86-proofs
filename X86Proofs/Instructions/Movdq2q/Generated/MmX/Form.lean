@@ -18,6 +18,7 @@ theorem movdq2q_mm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
   unfold X86.Instructions.MOVDQ2Q_MMXq_XMMq
   simp only [hlock, calculateRM_run_of_mod3 rm ctx hevex, liftM_ok]
   simp only [writeResult, mmxEnter, Operand.write_mmx]
+  try simp only [bitSlice_get_bits_self]
   spec_run [
     Read_XMM => readXMM_run _ _ 64 (by decide) (by decide) hmode,
     X86.CR4.OSFXSR => cr4OSFXSR_run hsse,

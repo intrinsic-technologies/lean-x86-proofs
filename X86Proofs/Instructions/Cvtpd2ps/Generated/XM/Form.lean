@@ -53,7 +53,7 @@ theorem cvtpd2ps_xmm_m128_form [Bindings] {asz : Int} (s t : RamState) (ip : Bit
     hmode.of_cs_lma_eq rfl rfl
   refine (writeXMM128_run _ _ _ hm').trans ?_
   simp only [writeResult, Operand.write_xmm, Operand.write_mxcsr, Operand.read_xmm,
-    concatBits_xmm_reg]
+    concatBits_gprNumber]
   rfl
 
 end X86Proofs

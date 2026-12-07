@@ -20,9 +20,9 @@ theorem movq_r64_mm_form [Bindings] (s : RamState) (ip : BitVec 64)
   unfold X86.Instructions.MOVQ_GPR64_MMXq
   simp only [hlock, hw, hosz, hrep]
   simp only [writeResult, mmxEnter, Operand.write_reg64, Operand.read_mmx]
+  try simp only [bitSlice_get_bits_self]
   spec_run [
     Read_MMX => readMMX_run _ _,
-    X86.Runtime.CheckedSlice.read => checkedSliceRead_mmx_run _ _,
     X86.CR0.EM => cr0EM_run_of_cr0 hcr0,
     X86.CR0.TS => cr0TS_run_of_cr0 hcr0,
     FP87.Check_For_Pending_Unmasked_Floating_Point_Exceptions => checkPending_run _ hes,

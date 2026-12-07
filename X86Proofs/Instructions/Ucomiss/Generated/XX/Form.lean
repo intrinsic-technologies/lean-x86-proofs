@@ -9,7 +9,9 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem ucomiss_xmm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+
+theorem ucomiss_xmm_xmm_form [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (reg rm : BitVec 3) (hmode : In64BitMode s)
     (hsse : Prelude.SupportedSSE Bindings.processor s)
     (hrep : ctx.rep_prefix = 0)

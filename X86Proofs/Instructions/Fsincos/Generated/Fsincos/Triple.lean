@@ -126,7 +126,7 @@ theorem fsincos_effect_step [Bindings] (p : BitVec 64) (top : BitVec 3) :
       (by
         rw [fswCC_ite_setTop]
         exact fswCC_x87CosFsw _ _ _ _ _)
-  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩
+  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩
 
 theorem fsincos_triple [Bindings] (p : BitVec 64) (top : BitVec 3) :
     Triple

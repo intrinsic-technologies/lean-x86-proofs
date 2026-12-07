@@ -37,12 +37,12 @@ theorem setVM_setRF_eq_pushfSpec (r : BitVec 64) :
 theorem pushfq_operation [Bindings] (t : RamState) (h : DataReady t)
     (hss : t.SS = userStackSegment) (hw : MemWritable t (pushAddr t) 8) :
     (X86.Instructions.Operations.PUSHF 64).run t = (.ok (), pushState t (pushfSpec t.RFLAGS)) := by
-  have hv : BitVec.extractLsb' (Int.toNat 0) (Int.toNat 64)
-      (RFLAGS_Type.setVM (RFLAGS_Type.setRF t.RFLAGS 0) 0) = pushfSpec t.RFLAGS := by
-    rw [← setVM_setRF_eq_pushfSpec]
+  have hv : X86.Runtime.BitSlice.get
+      (RFLAGS_Type.setVM (RFLAGS_Type.setRF t.RFLAGS 0) 0) 0 64 = pushfSpec t.RFLAGS := by
+    rw [bitSlice_get_bitVec, ← setVM_setRF_eq_pushfSpec]
     exact BitVec.extractLsb'_eq_self
   unfold X86.Instructions.Operations.PUSHF
-  spec_run [MonadState.get => get_run _, Current_Mode => currentMode_run _ h.cr0 h.efer.lma,
+  spec_run [MonadState.get => get_run _, Current_Mode => currentMode_run _ h.cr0.toProtectedModePaging h.efer.lma,
     RSP => rsp_run _, Push_Stack => pushStack_run t h hss (stackPtr t) _ hw]
   rw [rspWrite_run, hv]
   rfl
@@ -51,14 +51,14 @@ theorem pushf_operation [Bindings] (t : RamState) (h : DataReady t)
     (hss : t.SS = userStackSegment) (hw : MemWritable t (pushAddr16 t) 2) :
     (X86.Instructions.Operations.PUSHF 16).run t =
       (.ok (), pushState16 t ((pushfSpec t.RFLAGS).setWidth 16)) := by
-  have hv : BitVec.extractLsb' (Int.toNat 0) (Int.toNat 16)
-      (RFLAGS_Type.setVM (RFLAGS_Type.setRF t.RFLAGS 0) 0) = (pushfSpec t.RFLAGS).setWidth 16 := by
-    rw [← setVM_setRF_eq_pushfSpec]
+  have hv : X86.Runtime.BitSlice.get
+      (RFLAGS_Type.setVM (RFLAGS_Type.setRF t.RFLAGS 0) 0) 0 16 = (pushfSpec t.RFLAGS).setWidth 16 := by
+    rw [bitSlice_get_bitVec, ← setVM_setRF_eq_pushfSpec]
     apply BitVec.eq_of_getLsbD_eq
     intro i hi
     simp [BitVec.getLsbD_setWidth]
   unfold X86.Instructions.Operations.PUSHF
-  spec_run [MonadState.get => get_run _, Current_Mode => currentMode_run _ h.cr0 h.efer.lma,
+  spec_run [MonadState.get => get_run _, Current_Mode => currentMode_run _ h.cr0.toProtectedModePaging h.efer.lma,
     RSP => rsp_run _, Push_Stack => pushStack16_run t h hss (stackPtr t) _ hw]
   rw [rspWrite_run, hv]
   rfl

@@ -20,7 +20,7 @@ theorem decodeLegacy0_run_of_fmul_sti_st0 [Bindings] (s : RamState) (h : ReadyTo
           (modrmMod modrm) (modrmReg modrm) (modrmRm modrm) 0xDC).run
           (afterFetches (beforeFetch s) (j + 3))) := by
   rw [← add_ofNat_add]
-  exact decodeLegacy0_run_of_modrm_at_partial s h bytes j 0xDC modrm hcode hlow hop hm hj
+  exact decodeLegacy0_run_of_modrm_at s h bytes j 0xDC modrm hcode hlow hop hm hj
     ctx _ _ (fun a u hf hmode => decodeLegacy0_run_of_opcodeDC a u _ ctx hrex2 hf hmode)
     (fun a u hf hmode hfe => decodeLegacy0OpcodeDC_run_of_r1_register a u _ ctx _ hmod
       hreg hmode hfe hf)

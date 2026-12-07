@@ -49,7 +49,7 @@ theorem pop_m64_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List U
     (segAddr (scanContext s.DS (PrefixSegments.ofState s) pre) (popMemAddr am 64 next t))
     (by rw [← ha]; exact SegAccess.ctx hctx.seg am.isStack _) hd hss (hr.of_external_eq rfl)
     (hat ▸ hw.of_external_eq rfl)] at hdecode
-  have hmode : In64BitMode t := in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_scan_legacy0 s _ h pre 0x8F _ hpre (legacyOpcode_of_check _ ⟨by decide, by decide⟩)
@@ -98,7 +98,7 @@ theorem pop_m64_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : Li
     (segAddr (scanContext s.DS (PrefixSegments.ofState s) pre) (popMemAddr32 am 64 next t))
     (by rw [← ha]; exact SegAccess.ctx hctx.seg am.isStack _) hd hss (hr.of_external_eq rfl)
     (hat ▸ hw.of_external_eq rfl)] at hdecode
-  have hmode : In64BitMode t := in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_scan_legacy0 s _ h pre 0x8F _ hpre (legacyOpcode_of_check _ ⟨by decide, by decide⟩)
@@ -147,7 +147,7 @@ theorem pop_m16_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List U
     (segAddr (scanContext s.DS (PrefixSegments.ofState s) pre) (popMemAddr am 16 next t))
     (by rw [← ha]; exact SegAccess.ctx hctx.seg am.isStack _) hd hss (hr.of_external_eq rfl)
     (hat ▸ hw.of_external_eq rfl)] at hdecode
-  have hmode : In64BitMode t := in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_scan_legacy0 s _ h pre 0x8F _ hpre (legacyOpcode_of_check _ ⟨by decide, by decide⟩)
@@ -197,7 +197,7 @@ theorem pop_m16_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : Li
     (segAddr (scanContext s.DS (PrefixSegments.ofState s) pre) (popMemAddr32 am 16 next t))
     (by rw [← ha]; exact SegAccess.ctx hctx.seg am.isStack _) hd hss (hr.of_external_eq rfl)
     (hat ▸ hw.of_external_eq rfl)] at hdecode
-  have hmode : In64BitMode t := in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_scan_legacy0 s _ h pre 0x8F _ hpre (legacyOpcode_of_check _ ⟨by decide, by decide⟩)

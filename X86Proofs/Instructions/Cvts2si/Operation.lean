@@ -41,20 +41,20 @@ theorem cvts2si_operation [X86.Machine.Bindings] (e n r : Nat) (he : e = 32 ∨ 
     (ctx : Instruction_Context) (mod : BitVec 2) (hb : ctx.evex_b = 0) (hm : MxcsrPre s)
     (hok : cvts2siOk e r s.MXCSR b) :
     (X86.Instructions.Operations.CVTSf2SI e n r b ctx mod).run s =
-      some (.ok (cvts2siSpec e r s.MXCSR b),
+      (.ok (cvts2siSpec e r s.MXCSR b),
         { s with MXCSR := mxOr s.MXCSR (cvts2siFlags e r s.MXCSR b) }) := by
   rcases he with rfl | rfl <;> rcases hn with rfl | rfl <;> rcases hr with rfl | rfl <;>
     unfold X86.Instructions.Operations.CVTSf2SI <;>
     simp (config := { decide := true }) only [x86_runtime, hb, pure_bind, BitVec.reduceBEq] <;>
-    refine (partialSpecM_liftTotal_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_ <;>
-    refine (partialSpecM_liftTotal_bind_run _ _ (mxcsrMasks_run _)).trans ?_ <;>
+    refine (specM_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_ <;>
+    refine (specM_bind_run _ _ (mxcsrMasks_run _)).trans ?_ <;>
     simp only [and_false_left, Bool.false_eq_true, ↓reduceIte] <;>
-    refine (partialSpecM_liftTotal_bind_run _ _ (mxcsrRC_run _)).trans ?_ <;>
-    refine (partialSpecM_bind_run _ _
-      (partialSpecM_liftM_run_of_ok (decodeRoundingMode_eq _) _)).trans ?_ <;>
-    refine (partialSpecM_bind_run _ _ (partialResult_lift_run (fpToInt_run _ _ _ _ _ hok) _)).trans
+    refine (specM_bind_run _ _ (mxcsrRC_run _)).trans ?_ <;>
+    refine (specM_bind_run _ _
+      (liftM_run_of_ok (decodeRoundingMode_eq _) _)).trans ?_ <;>
+    refine (specM_bind_run _ _ (fpToInt_lift_run _ _ _ _ _ hok _)).trans
       ?_ <;>
-    refine (partialSpecM_liftTotal_bind_run _ _ (checkExceptions_run _ _ hm)).trans ?_ <;>
+    refine (specM_bind_run _ _ (checkExceptions_run _ _ hm)).trans ?_ <;>
     rfl
 
 end X86Proofs

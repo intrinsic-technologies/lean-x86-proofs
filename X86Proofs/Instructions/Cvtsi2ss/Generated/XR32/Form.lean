@@ -9,7 +9,9 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem cvtsi2ss_xmm_r32_form [Bindings] (s : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+
+theorem cvtsi2ss_xmm_r32_form [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (reg rm : BitVec 3) (hmode : In64BitMode s)
     (hsse : Prelude.SupportedSSE Bindings.processor s)
     (hlock : ctx.lock_prefix_present = false)
@@ -43,6 +45,6 @@ theorem cvtsi2ss_xmm_r32_form [Bindings] (s : RamState) (ip : BitVec 64)
     X86.Instructions.Operations.CVTSI2Sf => cvtsi2s_operation 32 32 (.inl rfl) (.inl rfl) _ _ _ _ _ hevexb (by exact hm) (by exact hok)]
   refine (writeXMM128_run _ _ _ hm').trans ?_
   simp only [writeResult, Operand.write_xmm, Operand.write_mxcsr, Operand.read_xmm,
-    Operand.read_reg32, concatBits_xmm_reg]
+    Operand.read_reg32, concatBits_gprNumber]
 
 end X86Proofs

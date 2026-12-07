@@ -4,17 +4,46 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem push_imm8_form [Bindings] (u v : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem push_imm8_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (u v : X86.State σ) (ip : BitVec 64) (ctx : Instruction_Context)
     (imm : BitVec 8) (hmode64 : ctx.is_mode64 = true)
     (hosz : ctx.osz_prefix_present = false)
     (hlock : ctx.lock_prefix_present = false)
-    (hfetch : (Mem_Fetch ip 8).run u = (.ok imm, v)) (h : DataReady v)
-    (hss : v.SS = userStackSegment) (hw : MemWritable v (pushAddr v) 8) :
+    (hfetch : (Mem_Fetch ip 8).run u = (.ok imm, v)) (h : DataModel.DataReady v)
+    (hss : v.SS.is_stack = some true) (hw : DataWritable v (pushAddr v) 8) :
     (X86.Instructions.PUSH_IMMb ip ctx).run u =
       (.ok (), pushState { v with Next_IP := BitVec.add ip 1#64 } (imm.signExtend 64)) := by
-  have hpush := push_operation { v with Next_IP := BitVec.add ip 1#64 } (h.of_sameControls
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl h.tables) hss
-    (imm.signExtend 64) (hw.of_external_eq rfl)
+  have hpush := push_operation_data { v with Next_IP := BitVec.add ip 1#64 }
+    (DataModel.dataReady_of_fixedPart h rfl rfl) hss (imm.signExtend 64) (hw.of_external_eq rfl)
+  have hw1 : ∀ w : BitVec 1, w = 0 ∨ w = 1 := by decide
+  have hcontext : ({ ctx with
+      is_mode64 := true, osz_prefix_present := false, lock_prefix_present := false,
+      rex_w := ctx.rex_w } : Instruction_Context) = ctx := by
+    cases ctx
+    simp_all
+  rw [← hcontext]
+  generalize ctx.rex_w = w
+  rcases hw1 w with rfl | rfl <;>
+  · unfold X86.Instructions.PUSH_IMMb
+    spec_run [Mem_Fetch => hfetch, X86.Instructions.Operations.PUSH => hpush]
+
+omit events in
+/-- `PUSH_IMMb` at 64 bits raises what its push raises, after fetching the immediate: if
+`Operations.PUSH 64` of the immediate sign-extended, from `v` with `Next_IP := ip + 1`,
+raises `e` and leaves `u'`, so does the form (for following a stack growth,
+`LinuxUserProofs/Step/Growth/`). -/
+theorem push_imm8_form_error [Bindings] (u v : X86.State σ) (ip : BitVec 64)
+    (ctx : Instruction_Context) (imm : BitVec 8) (hmode64 : ctx.is_mode64 = true)
+    (hosz : ctx.osz_prefix_present = false) (hlock : ctx.lock_prefix_present = false)
+    (hfetch : (Mem_Fetch ip 8).run u = (.ok imm, v))
+    (e : X86.Runtime.Error X86.Exception) (u' : X86.State σ)
+    (hpush : (X86.Instructions.Operations.PUSH 64 (imm.signExtend 64)).run
+      { v with Next_IP := BitVec.add ip 1#64 } = (.error e, u')) :
+    (X86.Instructions.PUSH_IMMb ip ctx).run u = (.error e, u') := by
   have hw1 : ∀ w : BitVec 1, w = 0 ∨ w = 1 := by decide
   have hcontext : ({ ctx with
       is_mode64 := true, osz_prefix_present := false, lock_prefix_present := false,

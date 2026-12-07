@@ -267,20 +267,22 @@ theorem ReadyToStep.afterStep_maskStateN [Bindings] {s : RamState} (h : ReadyToS
     ReadyToStep (afterStep s length (maskStateN a src mask ip f)) := by
   have hst : SameControls s (afterStep s length (maskStateN a src mask ip f)) :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
+  have hc := h.ram.cpu
   have hr := h.ready
   have hmem : Prelude.IdentityMappedMemory (afterStep s length (maskStateN a src mask ip f)) := by
-    refine ⟨h.memory.cr3, ?_⟩
+    refine ⟨h.ram.memory.cr3, ?_⟩
     rw [afterStep_maskStateN_external]
-    exact IdentityPageTableMemory.maskMemN h.memory.tables _ _ _ hlow htables
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
+    exact IdentityPageTableMemory.maskMemN h.ram.memory.tables _ _ _ hlow htables
+  exact ReadyToStep.ofRam
+    (⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
       reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass,
-      hc.debug, hc.aet⟩,
-    hmem,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+      hc.debug, hc.aet⟩)
+    (hmem)
+    (⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
+      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩)
+    (smrrUnblocked_of_sameControls hst h.ram.smrr)
+    (writeBackMemoryType_of_sameControls hst h.ram.memoryType)
+    (h.features.of_sameControls hst)
 
 /-- A masked-store step changes only the `n / 8` bytes at `a` and RIP (besides the per-step
 bookkeeping). -/
@@ -300,6 +302,8 @@ theorem AgreesExcept.afterStep_maskStateN (s : RamState) (length : Nat) {n : Nat
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => rfl
   · rw [afterStep_maskStateN_external]

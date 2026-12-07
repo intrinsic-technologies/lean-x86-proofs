@@ -42,7 +42,7 @@ theorem smsw_m16_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List 
     show pre.length + 1 + 2 + am.tail.length = pre.length + 3 + am.tail.length by omega,
     show pre.length + 1 + 3 + am.tail.length = pre.length + 3 + am.tail.length + 1 by omega] at hea
   let t := afterFetches (beforeFetch s) (pre.length + 3 + am.tail.length + 1)
-  have hmode : In64BitMode t := in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hrip := handleRIPRelativeAddress_addrMode_run am (beforeFetch s)
     (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 3 + am.tail.length)))
   rw [AddrMode.addr_of_gpr rfl] at hrip
@@ -89,7 +89,7 @@ theorem smsw_m16_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : L
     show pre.length + 1 + 2 + am.tail.length = pre.length + 3 + am.tail.length by omega,
     show pre.length + 1 + 3 + am.tail.length = pre.length + 3 + am.tail.length + 1 by omega] at hea
   let t := afterFetches (beforeFetch s) (pre.length + 3 + am.tail.length + 1)
-  have hmode : In64BitMode t := in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hrip := handleRIPRelativeAddress_addrMode32_run am (beforeFetch s)
     (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 3 + am.tail.length)))
   rw [AddrMode.addr32_of_gpr rfl] at hrip

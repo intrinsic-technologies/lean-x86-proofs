@@ -6,7 +6,9 @@ namespace X86Proofs
 
 open X86 X86.Helpers
 
-theorem test_r8_imm8_form [X86.Machine.Bindings] (s t : X86.Machine.RamState) (ip : BitVec 64)
+theorem test_r8_imm8_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (rm : BitVec 3) (imm : BitVec 8) (hmode : In64BitMode s)
     (hrex : ctx.rex_prefix_present = true)
     (hlock : ctx.lock_prefix_present = false) (hfetch : (Mem_Fetch ip 8).run s = (.ok imm, t)) :
@@ -25,7 +27,9 @@ theorem test_r8_imm8_form [X86.Machine.Bindings] (s t : X86.Machine.RamState) (i
     Mem_Fetch => hfetch,
     X86.Instructions.Operations.TEST => test_operation _ 8 (by decide) _ _]
 
-theorem test_r8_imm8_low_form [X86.Machine.Bindings] (s t : X86.Machine.RamState) (ip : BitVec 64)
+theorem test_r8_imm8_low_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (rm : BitVec 3) (imm : BitVec 8) (hmode : In64BitMode s)
     (hrm : (gprNumber ctx.rex_b4 ctx.rex_b3 rm).toNat < 4)
     (hlock : ctx.lock_prefix_present = false) (hfetch : (Mem_Fetch ip 8).run s = (.ok imm, t)) :
@@ -44,7 +48,9 @@ theorem test_r8_imm8_low_form [X86.Machine.Bindings] (s t : X86.Machine.RamState
     Mem_Fetch => hfetch,
     X86.Instructions.Operations.TEST => test_operation _ 8 (by decide) _ _]
 
-theorem test_r8_imm8_gpr8_form [X86.Machine.Bindings] (s t : X86.Machine.RamState)
+theorem test_r8_imm8_gpr8_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s t : X86.State σ)
     (ip : BitVec 64) (ctx : Instruction_Context) (rm : BitVec 3) (imm : BitVec 8)
     (hmode : In64BitMode s)
     (hlock : ctx.lock_prefix_present = false) (hfetch : (Mem_Fetch ip 8).run s = (.ok imm, t)) :

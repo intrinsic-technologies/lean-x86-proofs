@@ -57,27 +57,27 @@ def cvttpd2piFlags (mx : BitVec 32) (b : BitVec 128) : BitVec 6 :=
 def cvttpd2piOk (mx : BitVec 32) (b : BitVec 128) : Prop :=
   ∀ i < 2, FpToIntOk 64 32 .Rounding_Mode_RTZ mx (lane 64 b i)
 
-theorem cvttpd2dq_operation [X86.Machine.Bindings] (s : X86.Machine.RamState) (a b : BitVec 128)
+theorem cvttpd2dq_operation {σ : Type} [X86.Machine.Bindings] (s : X86.State σ) (a b : BitVec 128)
     (hm : MxcsrPre s) (hok : cvttpd2dqOk s.MXCSR a b) :
     (X86.Instructions.Operations.CVTTPg2i 64 128 32 128 b).run s =
-      some (.ok (cvttpd2dqSpec s.MXCSR a b),
+      (.ok (cvttpd2dqSpec s.MXCSR a b),
         { s with MXCSR := mxOr s.MXCSR (cvttpd2dqFlags s.MXCSR a b) }) := by
   unfold X86.Instructions.Operations.CVTTPg2i
   simp (config := { decide := true }) only [x86_runtime, Int.reduceBEq, Bool.or_true, pure_bind]
-  refine (partialSpecM_liftTotal_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_
-  refine (partialSpecM_liftTotal_bind_run _ _ (mxcsrMasks_run _)).trans ?_
-  fp_cvt_loop_partial 2 64 128 32 (fun i hi => fpToInt_run 64 32 _ _ _ (hok i hi)) hm masked
+  refine (specM_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_
+  refine (specM_bind_run _ _ (mxcsrMasks_run _)).trans ?_
+  fp_cvt_loop 2 64 128 32 (fun i hi => fpToInt_lift_run 64 32 _ _ _ (hok i hi) _) hm masked
 
 theorem cvttpd2pi_operation [X86.Machine.Bindings] (s : X86.Machine.RamState) (b : BitVec 128)
     (hm : MxcsrPre s) (hok : cvttpd2piOk s.MXCSR b) :
     (X86.Instructions.Operations.CVTTPg2i 64 128 32 64 b).run s =
-      some (.ok (cvttpd2piSpec s.MXCSR b),
+      (.ok (cvttpd2piSpec s.MXCSR b),
         { s with MXCSR := mxOr s.MXCSR (cvttpd2piFlags s.MXCSR b) }) := by
   unfold X86.Instructions.Operations.CVTTPg2i
   simp (config := { decide := true }) only [x86_runtime, Int.reduceBEq, pure_bind]
-  refine (partialSpecM_liftTotal_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_
-  refine (partialSpecM_liftTotal_bind_run _ _ (mxcsrMasks_run _)).trans ?_
-  fp_cvt_loop_partial 2 64 128 32 (fun i hi => fpToInt_run 64 32 _ _ _ (hok i hi)) hm masked
+  refine (specM_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_
+  refine (specM_bind_run _ _ (mxcsrMasks_run _)).trans ?_
+  fp_cvt_loop 2 64 128 32 (fun i hi => fpToInt_lift_run 64 32 _ _ _ (hok i hi) _) hm masked
     into 64
 
 end X86Proofs

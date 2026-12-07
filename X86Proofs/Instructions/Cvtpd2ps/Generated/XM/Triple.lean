@@ -9,7 +9,7 @@ open X86 X86.Machine X86.UserProcess
 
 def cvtpd2psXmmM128Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
     (s : RamState) : Effect :=
-  let a := (Operand.xmm dst : Operand 128).read s
+  let a := 0#128
   let b := (Operand.mem (am.addr s (p + BitVec.ofNat 64 len)) : Operand 128).read s
   { rip := p + BitVec.ofNat 64 len
     writes := [⟨(Operand.xmm dst : Operand 128), cvtpd2psSpec s.MXCSR a b⟩,
@@ -26,7 +26,7 @@ def cvtpd2psXmmM128Ok (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMod
 
 def cvtpd2psXmmM128SegEffect (p : BitVec 64) (len : Nat) (base : BitVec 64) (dst : BitVec 5)
     (am : AddrMode) (s : RamState) : Effect :=
-  let a := (Operand.xmm dst : Operand 128).read s
+  let a := 0#128
   let b := (Operand.mem (base + am.addr s (p + BitVec.ofNat 64 len)) : Operand 128).read s
   { rip := p + BitVec.ofNat 64 len
     writes := [⟨(Operand.xmm dst : Operand 128), cvtpd2psSpec s.MXCSR a b⟩,
@@ -43,7 +43,7 @@ def cvtpd2psXmmM128SegOk (p : BitVec 64) (len : Nat) (base : BitVec 64) (dst : B
 
 def cvtpd2psXmmM128A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
     (s : RamState) : Effect :=
-  let a := (Operand.xmm dst : Operand 128).read s
+  let a := 0#128
   let b := (Operand.mem (am.addr32 s (p + BitVec.ofNat 64 len)) : Operand 128).read s
   { rip := p + BitVec.ofNat 64 len
     writes := [⟨(Operand.xmm dst : Operand 128), cvtpd2psSpec s.MXCSR a b⟩,

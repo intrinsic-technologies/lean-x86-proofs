@@ -1,4 +1,5 @@
 import X86Proofs.Instructions.Movs.Step
+import X86Proofs.Instructions.Movs.Effect
 import X86Proofs.Program.Effect
 import X86Proofs.Program.Compose
 
@@ -6,14 +7,15 @@ import X86Proofs.Program.Compose
 # `movsb` triple
 
 `movsb_triple`: `movsb` (`A4`) at `p`, derived by `Triple.of_effect` from `movsb_effect_step`
-(from `movsb_step` and `movsb_ready`). Its postcondition is the effect `movsbEffect`, whose writes
+(from `movsb_step` and `movsb_ready`). On any machine with a data and a string model:
+`movsb_effect_step_data` and `movsb_effect_exact_data`, under `DataMovsPre p 1`. Its postcondition is the effect `movsbEffect`, whose writes
 include the byte at the old RDI, so the frame (`AgreesExcept`) names that byte and code and data
 elsewhere are known to survive.
 -/
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
 
 /--
 What `movsb` at `p` needs besides `ReadyToStep`: RIP = `p`, the direction flag clear, the source
@@ -33,13 +35,14 @@ structure MovsbPre (p : BitVec 64) (s : RamState) : Prop where
 
 /-- The effect of `movsb` at `p`, from state `s`: RIP = `p + 1`, RSI and RDI advanced by one,
 and the byte at the old RDI set to the byte at the old RSI. The flags are untouched. -/
-def movsbEffect (p : BitVec 64) (s : RamState) : Effect where
+def movsbEffect {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (s : X86.State τ) : Effect where
   rip := p + 1
   writes := [⟨rsi, rsi.read s + 1⟩, ⟨rdi, rdi.read s + 1⟩,
     ⟨(Operand.mem (rdi.read s) : Operand 8), (Operand.mem (rsi.read s) : Operand 8).read s⟩]
 
 /-- `movsb` changes RSI, RDI, the byte at the old RDI and RIP. -/
-@[simp] theorem movsbEffect_components (p : BitVec 64) (s : RamState) :
+@[simp] theorem movsbEffect_components {τ : Type} [PhysicalMemory τ] (p : BitVec 64)
+    (s : X86.State τ) :
     (movsbEffect p s).components = [.reg 6, .reg 7, .mem (rdi.read s) 1, .rip] := by
   simp [movsbEffect, Effect.components]
 
@@ -75,6 +78,44 @@ theorem movsb_effect_step [Bindings] (p : BitVec 64) :
   · rw [movsbEffect_components]
     exact AgreesExcept.movsb s
 
+/-- `movsbEffect` is `movsEffect` of one byte, one byte long. -/
+theorem movsbEffect_eq {τ : Type} [PhysicalMemory τ] (p : BitVec 64) :
+    (movsbEffect p : X86.State τ → Effect) = movsEffect 8 p 1 := rfl
+
+section Generic
+
+variable {σ : Type} [PhysicalMemory σ] [Bindings]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+/-- The step of `movsb` at `p` with its effect on any machine with a data model and a string model:
+from a ready state with the instruction in memory, RIP = `p`, the direction flag clear, the byte at
+RSI readable and the byte at RDI writable in place (`DataMovsPre p 1`), one `step` reaches a ready
+state with the effect `movsbEffect`. -/
+theorem movsb_effect_step_data [MemoryModel σ] [DataModel σ] [StringModel σ] (p : BitVec 64) :
+    StepEffect (σ := σ) (DataMovsPre p 1) (codeRange p [0xA4]) (movsbEffect p) := by
+  rw [movsbEffect_eq]
+  refine StepEffect.of_movs (n := 8) (by decide) (by decide) (fun _ h => h) ?_
+  intro s h hcode hpre
+  have hp := hpre.rip
+  subst hp
+  exact movsb_step_data s h hpre.df hcode.bytesAt
+    (by simpa using hcode.below (by simp) (by simp)) hpre.read hpre.write
+
+/-- The step of `movsb` writes memory exactly as `movsbEffect` says: the memory after it is the
+start state's with the byte at RSI stored at RDI. -/
+theorem movsb_effect_exact_data [MemoryModel σ] [DataModel σ] [StringModel σ] (p : BitVec 64) :
+    StepExact (σ := σ) (DataMovsPre p 1) (codeRange p [0xA4]) (movsbEffect p) := by
+  rw [movsbEffect_eq]
+  refine StepExact.of_movs (n := 8) ?_
+  intro s h hcode hpre
+  have hp := hpre.rip
+  subst hp
+  exact movsb_step_data s h hpre.df hcode.bytesAt
+    (by simpa using hcode.below (by simp) (by simp)) hpre.read hpre.write
+
+end Generic
+
 /-- The triple for `movsb` at `p`: the effect `movsbEffect`. -/
 theorem movsb_triple [Bindings] (p : BitVec 64) :
     Triple (MovsbPre p) (codeRange p [0xA4]) (Effect.post (movsbEffect p)) :=
@@ -82,8 +123,8 @@ theorem movsb_triple [Bindings] (p : BitVec 64) :
     (movsb_effect_step p)
 attribute [x86_compose] movsbEffect
 
-@[x86_local] theorem movsbEffect_local {p : BitVec 64} :
-    Effect.Local (movsbEffect p) := by
+@[x86_local] theorem movsbEffect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64} :
+    Effect.Local (σ := τ) (movsbEffect p) := by
   effect_local [movsbEffect]
 
 section Carry

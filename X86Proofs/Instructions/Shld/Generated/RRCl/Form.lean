@@ -9,7 +9,8 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 
 attribute [local irreducible] X86.Instructions.Operations.SHLD
 
-theorem shld_r_r_cl_form [Bindings] (s : RamState) (ip : BitVec 64)
+theorem shld_r_r_cl_form {σ : Type} [PhysicalMemory σ]
+    [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (reg rm : BitVec 3) (hmode : In64BitMode s)
     (n : Nat) (hn : n = 64 ∨ n = 32) (hsize : ctx.operand_size = n)
     (hlock : ctx.lock_prefix_present = false) :
@@ -46,7 +47,8 @@ theorem shld_r_r_cl_form [Bindings] (s : RamState) (ip : BitVec 64)
       X86.Instructions.Operations.SHLD => shld_operation _ 32 (by decide) _ _ _,
       Write_GPR => writeGPR32_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
 
-theorem shld_r16_r16_cl_form [Bindings] (s : RamState) (ip : BitVec 64)
+theorem shld_r16_r16_cl_form {σ : Type} [PhysicalMemory σ]
+    [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (reg rm : BitVec 3) (hmode : In64BitMode s)
     (hsize : ctx.operand_size = 16)
     (hlock : ctx.lock_prefix_present = false) :

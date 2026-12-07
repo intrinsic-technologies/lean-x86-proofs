@@ -5,10 +5,15 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem decodeLegacy0_run_of_F6_not_memory_lock [Bindings] (s : RamState) (h : ReadyToStep s)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem decodeLegacy0_run_of_F6_not_memory_lock [Bindings] [MemoryModel σ]
+    (s : X86.State σ) (h : ReadyToStep s)
     (bytes : List UInt8) (j : Nat) (modrm : UInt8) (hmod : modrmMod modrm ≠ 3)
     (hreg : modrmReg modrm = 2) (hcode : BytesAt s s.RIP bytes)
-    (hlow : s.RIP.toNat + bytes.length ≤ 2^32) (hop : bytes[j]? = some 0xF6)
+    (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ) (hop : bytes[j]? = some 0xF6)
     (hm : bytes[j + 1]? = some modrm) (hj : j + 1 < 15) (ctx : Instruction_Context)
     (hrex2 : ctx.rex2_prefix_present = false) (hlock : ctx.lock_prefix_present = true) :
     (Decode_Legacy_0 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run

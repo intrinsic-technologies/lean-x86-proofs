@@ -1,3 +1,5 @@
+
+import X86Proofs.Instructions.Andps.Generated.DataLoad.Triple
 import X86Proofs.Instructions.Andps.Generated.XM.Step
 import X86Proofs.Instructions.Andps.Generated.XM.Encode
 import X86Proofs.Program.Effect
@@ -6,17 +8,6 @@ import X86Proofs.Program.Compose
 namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
-
-def andpsXmmM128Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
-    (s : RamState) : Effect :=
-  let a := (Operand.xmm dst : Operand 128).read s
-  let b := (Operand.mem (am.addr s (p + BitVec.ofNat 64 len)) : Operand 128).read s
-  { rip := p + BitVec.ofNat 64 len
-    writes := [⟨(Operand.xmm dst : Operand 128), a &&& b⟩] }
-
-@[simp] theorem andpsXmmM128Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5)
-    (am : AddrMode) (s : RamState) :
-    (andpsXmmM128Effect p len dst am s).components = [.xmm dst, .rip] := rfl
 
 def andpsXmmM128SegEffect (p : BitVec 64) (len : Nat) (base : BitVec 64) (dst : BitVec 5)
     (am : AddrMode) (s : RamState) : Effect :=
@@ -410,9 +401,9 @@ theorem andps_xmm_m128_a32_triple [Bindings] (p : BitVec 64) (dst : BitVec 4) (a
 
 attribute [x86_compose] andpsXmmM128Effect
 
-@[x86_local] theorem andpsXmmM128Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
+@[x86_local] theorem andpsXmmM128Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {am : AddrMode} :
-    Effect.Local (andpsXmmM128Effect p len dst am) := by
+    Effect.Local (σ := τ) (andpsXmmM128Effect p len dst am) := by
   effect_local [andpsXmmM128Effect]
 
 attribute [x86_compose] andpsXmmM128SegEffect

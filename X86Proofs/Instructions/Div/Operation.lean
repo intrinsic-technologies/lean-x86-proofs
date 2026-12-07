@@ -20,6 +20,11 @@ undefined.
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- Quotient and remainder of the unsigned division of the `2n`-bit dividend `t` by `d`. -/
 def divResult {n : Nat} (t : BitVec (n + n)) (d : BitVec n) : BitVec n × BitVec n :=
   (BitVec.ofNat n (t.toNat / d.toNat), BitVec.ofNat n (t.toNat % d.toNat))
@@ -28,6 +33,10 @@ def divResult {n : Nat} (t : BitVec (n + n)) (d : BitVec n) : BitVec n × BitVec
 bits. -/
 def DivDefined {n : Nat} (t : BitVec (n + n)) (d : BitVec n) : Prop :=
   d ≠ 0 ∧ t.toNat / d.toNat < 2 ^ n
+
+/-- Whether DIV completes is decided (the lifted IR's guard of a `div` computes it). -/
+instance {n : Nat} (t : BitVec (n + n)) (d : BitVec n) : Decidable (DivDefined t d) :=
+  inferInstanceAs (Decidable (_ ∧ _))
 
 /-- Result and flags of DIV: quotient, remainder and the flags, with `u` the unspecified bits for
 OF, SF, ZF, AF, PF, CF (in that order). -/
@@ -88,17 +97,13 @@ local macro "div_steps" rd:ident ra:ident wd:ident wa:ident fold:ident : tactic 
   spec_bind_with $rd _
   spec_bind_with $ra _
   spec_bind_rfl
-  spec_bind_rfl
   simp only [hx0, Bool.false_eq_true, ↓reduceIte, stdTruncatedDivide_eq_pure _ _ hxi,
     stdTruncatedRemainder_eq_pure _ _ hxi]
   spec_bind_rfl
   spec_bind_rfl
-  spec_bind_rfl
   simp (disch := decide) only [toNat_ofNat_concat]
-  simp only [hchk, ↓reduceIte, sliceInclusive_eq, x86_runtime, ofInt_tdiv_natCast,
+  simp only [hchk, ↓reduceIte, x86_runtime, ofInt_tdiv_natCast,
     ofInt_tmod_natCast]
-  spec_bind_rfl
-  spec_bind_rfl
   spec_bind_with $wd _ _
   spec_bind_with $wa _ _
   rw [← $fold, ← $fold]
@@ -159,11 +164,8 @@ theorem div_operation8 {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.Stat
     stdTruncatedRemainder_eq_pure _ _ hxi]
   spec_bind_rfl
   spec_bind_rfl
-  spec_bind_rfl
-  simp only [hchk, ↓reduceIte, sliceInclusive_eq, x86_runtime, ofInt_tdiv_natCast,
+  simp only [hchk, ↓reduceIte, x86_runtime, ofInt_tdiv_natCast,
     ofInt_tmod_natCast]
-  spec_bind_rfl
-  spec_bind_rfl
   spec_bind_with ahWrite_run _ _
   spec_bind_with alWrite_run _ _
   rw [← Operand.write_reg_eq_set, Operand.write_reg8_setSlice_high]

@@ -42,12 +42,12 @@ theorem str_m16_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List U
     show pre.length + 1 + 2 + am.tail.length = pre.length + 3 + am.tail.length by omega,
     show pre.length + 1 + 3 + am.tail.length = pre.length + 3 + am.tail.length + 1 by omega] at hea
   let t := afterFetches (beforeFetch s) (pre.length + 3 + am.tail.length + 1)
-  have hmode : In64BitMode t := in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hrip := handleRIPRelativeAddress_addrMode_run am (beforeFetch s)
     (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 3 + am.tail.length)))
   rw [AddrMode.addr_of_gpr rfl] at hrip
   rw [str_m16_form _ t _ _ _ _ haddr hlock _ _ _ _ _ hea hrip _
-    (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) h.cpu.cr0 h.cpu.efer.lma
+    (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) h.ram.cpu.cr0 h.cpu.efer.lma
     (hsys.of_eq rfl rfl) (hw.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
@@ -89,12 +89,12 @@ theorem str_m16_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : Li
     show pre.length + 1 + 2 + am.tail.length = pre.length + 3 + am.tail.length by omega,
     show pre.length + 1 + 3 + am.tail.length = pre.length + 3 + am.tail.length + 1 by omega] at hea
   let t := afterFetches (beforeFetch s) (pre.length + 3 + am.tail.length + 1)
-  have hmode : In64BitMode t := in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hrip := handleRIPRelativeAddress_addrMode32_run am (beforeFetch s)
     (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 3 + am.tail.length)))
   rw [AddrMode.addr32_of_gpr rfl] at hrip
   rw [str_m16_form _ t _ _ _ _ haddr hlock _ _ _ _ _ hea hrip _
-    (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) h.cpu.cr0 h.cpu.efer.lma
+    (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) h.ram.cpu.cr0 h.cpu.efer.lma
     (hsys.of_eq rfl rfl) (hw.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear

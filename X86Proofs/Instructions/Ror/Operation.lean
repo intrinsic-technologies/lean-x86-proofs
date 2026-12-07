@@ -20,6 +20,11 @@ undefined OF is `none`.
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- Result and flags of rotating `x` right by the masked count `c`. `old` are the flags before,
 `of` is the unspecified OF bit for `c ≥ 2`. -/
 def rorSpec {n : Nat} (old : StatusFlags) (of : Bool) (c : Nat) (x : BitVec n) :
@@ -66,8 +71,9 @@ theorem ror_operation {σ : Type} (s : X86.State σ) (n : Nat)
   rcases hn with rfl | rfl | rfl | rfl
   all_goals
     unfold X86.Instructions.Operations.ROR
-    iterate 4 spec_bind_rfl
-    simp only [Int.reduceToNat, Int.reduceSub, Int.reduceAdd, unsigned_extractLsb', Nat.reducePow]
+    iterate 2 spec_bind_rfl
+    simp +decide only [↓reduceIte, sliceInclusive_eq, Int.reduceToNat, Int.reduceSub,
+      Int.reduceAdd, bitSlice_get_bitVec, unsigned_extractLsb', Nat.reducePow]
     first | rw [hc32 (by decide)] | rw [hc64 rfl]
     rw [rotateRight_run_nat _ _ (by decide)]
     repeat spec_bind_rfl

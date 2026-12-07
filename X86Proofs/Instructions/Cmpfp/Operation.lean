@@ -37,8 +37,8 @@ def cmpfpFlags (e : Nat) (mx : BitVec 32) (a b : BitVec 128) (imm : BitVec 8) : 
 def cmpfpOk (e : Nat) (mx : BitVec 32) (a b : BitVec 128) (imm : BitVec 8) : Prop :=
   ∀ i < 128 / e, FpCompare5Ok e (cmpPred imm) mx (lane e a i) (lane e b i)
 
-theorem cmpfp_operation [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
-    (s : X86.Machine.RamState) (a b : BitVec 128) (imm : BitVec 8) (hm : MxcsrPre s)
+theorem cmpfp_operation {σ : Type} [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
+    (s : X86.State σ) (a b : BitVec 128) (imm : BitVec 8) (hm : MxcsrPre s)
     (hok : cmpfpOk e s.MXCSR a b imm) :
     (X86.Instructions.Operations.CMP3Pf e 128 a b imm).run s =
       (.ok (cmpfpSpec e s.MXCSR a b imm),

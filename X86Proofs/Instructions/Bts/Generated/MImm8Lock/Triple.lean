@@ -6,7 +6,11 @@ import X86Proofs.Program.Compose
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
+
+variable {τ : Type} [PhysicalMemory τ] {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
 
 theorem bts_lock_m64_imm8_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)

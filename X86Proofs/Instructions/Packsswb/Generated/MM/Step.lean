@@ -28,7 +28,7 @@ theorem packsswb_mm_mm_step [Bindings] (s : RamState) (h : ReadyToStep s)
   have hlow' : s.RIP.toNat + (pre ++ [0x0F, 0x63, modrm]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hcr0' (k : Nat) : Prelude.CR0.SSEEnabled (afterFetches (beforeFetch s) k).CR0 := hcr0
   have hes' (k : Nat) : fswES (afterFetches (beforeFetch s) k).FP87_Status = 0 := hes
   have hdecode := decodeLegacy1_run_of_63_mmx_register s h hmmx _ (pre.length + 1) modrm hmod hcode

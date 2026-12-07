@@ -67,11 +67,10 @@ theorem loop_operation [Bindings] (t : RamState) (kind : Instruction_Loop_Type)
   have hzf : (RFLAGS.ZF : X86.Runtime.SpecM X86.Exception RamState (BitVec 1)).run t =
       (.ok (t.RFLAGS.extractLsb' 6 1), t) := rfl
   unfold X86.Instructions.Operations.LOOP
+  simp only [bitSlice_get_bits_self]
   spec_bind_rfl
   spec_bind_rfl
-  refine (specM_bind_run _ _ (s := t) (t := t) (value := rcx.read t)
-    ((specM_bind_run _ _ rfl).trans ((specM_bind_run _ _ (rcx_run t)).trans
-      (checkedSliceRead_full_run t _)))).trans ?_
+  spec_bind_with (rcx_run t)
   refine (specM_bind_run _ _ hsub).trans ?_
   have hE : strictAnd (!(rcx.read t - 1 == 0#64)) (t.RFLAGS.extractLsb' 6 1 == 1) =
       loopTaken .LOOPE (rcx.read t - 1) (StatusFlags.ofRFLAGS t.RFLAGS).ZF := by
@@ -103,11 +102,9 @@ theorem loop_operation [Bindings] (t : RamState) (kind : Instruction_Loop_Type)
   all_goals
     generalize loopTaken _ _ _ = b at htarget ⊢
     cases b
-    · dsimp only
-      simp only [Bool.false_eq_true, ↓reduceIte]
+    · simp only [Bool.false_eq_true, ↓reduceIte]
       exact (writeRCX64_run t _).trans rfl
-    · dsimp only
-      simp only [↓reduceIte]
+    · simp only [↓reduceIte]
       spec_bind_with (get_run t)
       refine (specM_bind_run _ _ (s := t) (value := disp.signExtend 64) rfl).trans ?_
       spec_bind_with (relativeBranchWrap_run t _ _ hmode)
@@ -123,11 +120,6 @@ theorem loop32_operation [Bindings] (t : RamState) (kind : Instruction_Loop_Type
     (X86.Instructions.Operations.LOOP kind 32 8 ctx disp).run t =
       (.ok (), loop32State t (loopTaken kind (loopCount32 t) (StatusFlags.ofRFLAGS t.RFLAGS).ZF)
         (BitVec.add t.Next_IP (disp.signExtend 64))) := by
-  have hslice : (X86.Runtime.CheckedSlice.read (rcx.read t) 0 32 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 32)).run t =
-        (.ok ((rcx.read t).setWidth 32), t) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, pure, ExceptT.pure, ExceptT.run, ExceptT.mk,
-      StateT.pure, BitVec.setWidth_eq_extractLsb']
   have hsub : (liftM (Std.Bits.Subtract_int (n := 32) ((rcx.read t).setWidth 32) 1) :
       X86.Runtime.SpecM X86.Exception RamState (BitVec 32)).run t =
         (.ok ((rcx.read t).setWidth 32 - 1), t) := rfl
@@ -147,10 +139,10 @@ theorem loop32_operation [Bindings] (t : RamState) (kind : Instruction_Loop_Type
   have hzf : (RFLAGS.ZF : X86.Runtime.SpecM X86.Exception RamState (BitVec 1)).run t =
       (.ok (t.RFLAGS.extractLsb' 6 1), t) := rfl
   unfold X86.Instructions.Operations.LOOP
+  simp only [bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
   spec_bind_rfl
   spec_bind_rfl
-  refine (specM_bind_run _ _ (s := t) (t := t) (value := (rcx.read t).setWidth 32)
-    ((specM_bind_run _ _ rfl).trans ((specM_bind_run _ _ (rcx_run t)).trans hslice))).trans ?_
+  spec_bind_with (rcx_run t)
   refine (specM_bind_run _ _ hsub).trans ?_
   have hL : (!((rcx.read t).setWidth 32 - 1 == 0#32)) =
       loopTaken .LOOP (loopCount32 t) (StatusFlags.ofRFLAGS t.RFLAGS).ZF := by
@@ -186,11 +178,9 @@ theorem loop32_operation [Bindings] (t : RamState) (kind : Instruction_Loop_Type
   all_goals
     generalize loopTaken _ _ _ = b at htarget ⊢
     cases b
-    · dsimp only
-      simp only [Bool.false_eq_true, ↓reduceIte]
+    · simp only [Bool.false_eq_true, ↓reduceIte]
       exact (writeRCX32_run t _).trans rfl
-    · dsimp only
-      simp only [↓reduceIte]
+    · simp only [↓reduceIte]
       spec_bind_with (get_run t)
       refine (specM_bind_run _ _ (s := t) (value := disp.signExtend 64) rfl).trans ?_
       spec_bind_with (relativeBranchWrap_run t _ _ hmode)

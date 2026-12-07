@@ -5,10 +5,14 @@ import X86Proofs.Program.Compose
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
+
+variable {τ : Type} [PhysicalMemory τ] {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
 
 def imulR64M64Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
-    (s : RamState) : Effect :=
+    (s : X86.State τ) : Effect :=
   let a := (Operand.reg dst : Operand 64).read s
   let b := (Operand.mem (am.addr s (p + BitVec.ofNat 64 len)) : Operand 64).read s
   { rip := p + BitVec.ofNat 64 len
@@ -17,7 +21,7 @@ def imulR64M64Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode
     flags := some (imulFlags a b) }
 
 @[simp] theorem imulR64M64Effect_components (p : BitVec 64) (len : Nat)
-    (dst : BitVec 5) (am : AddrMode) (s : RamState) :
+    (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
     (imulR64M64Effect p len dst am s).components = [.reg dst, .flags, .rip] := rfl
 
 def imulR64M64SegEffect (p : BitVec 64) (len : Nat) (base : BitVec 64) (dst : BitVec 5) (am : AddrMode)
@@ -34,7 +38,7 @@ def imulR64M64SegEffect (p : BitVec 64) (len : Nat) (base : BitVec 64) (dst : Bi
     (imulR64M64SegEffect p len base dst am s).components = [.reg dst, .flags, .rip] := rfl
 
 def imulR64M64A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
-    (s : RamState) : Effect :=
+    (s : X86.State τ) : Effect :=
   let a := (Operand.reg dst : Operand 64).read s
   let b := (Operand.mem (am.addr32 s (p + BitVec.ofNat 64 len)) : Operand 64).read s
   { rip := p + BitVec.ofNat 64 len
@@ -43,11 +47,11 @@ def imulR64M64A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrM
     flags := some (imulFlags a b) }
 
 @[simp] theorem imulR64M64A32Effect_components (p : BitVec 64) (len : Nat)
-    (dst : BitVec 5) (am : AddrMode) (s : RamState) :
+    (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
     (imulR64M64A32Effect p len dst am s).components = [.reg dst, .flags, .rip] := rfl
 
 def imulR32M32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
-    (s : RamState) : Effect :=
+    (s : X86.State τ) : Effect :=
   let a := (Operand.reg dst : Operand 32).read s
   let b := (Operand.mem (am.addr s (p + BitVec.ofNat 64 len)) : Operand 32).read s
   { rip := p + BitVec.ofNat 64 len
@@ -56,7 +60,7 @@ def imulR32M32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode
     flags := some (imulFlags a b) }
 
 @[simp] theorem imulR32M32Effect_components (p : BitVec 64) (len : Nat)
-    (dst : BitVec 5) (am : AddrMode) (s : RamState) :
+    (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
     (imulR32M32Effect p len dst am s).components = [.reg dst, .flags, .rip] := rfl
 
 def imulR32M32SegEffect (p : BitVec 64) (len : Nat) (base : BitVec 64) (dst : BitVec 5) (am : AddrMode)
@@ -73,7 +77,7 @@ def imulR32M32SegEffect (p : BitVec 64) (len : Nat) (base : BitVec 64) (dst : Bi
     (imulR32M32SegEffect p len base dst am s).components = [.reg dst, .flags, .rip] := rfl
 
 def imulR32M32A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
-    (s : RamState) : Effect :=
+    (s : X86.State τ) : Effect :=
   let a := (Operand.reg dst : Operand 32).read s
   let b := (Operand.mem (am.addr32 s (p + BitVec.ofNat 64 len)) : Operand 32).read s
   { rip := p + BitVec.ofNat 64 len
@@ -82,11 +86,11 @@ def imulR32M32A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrM
     flags := some (imulFlags a b) }
 
 @[simp] theorem imulR32M32A32Effect_components (p : BitVec 64) (len : Nat)
-    (dst : BitVec 5) (am : AddrMode) (s : RamState) :
+    (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
     (imulR32M32A32Effect p len dst am s).components = [.reg dst, .flags, .rip] := rfl
 
 def imulR16M16Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
-    (s : RamState) : Effect :=
+    (s : X86.State τ) : Effect :=
   let a := (Operand.reg dst : Operand 16).read s
   let b := (Operand.mem (am.addr s (p + BitVec.ofNat 64 len)) : Operand 16).read s
   { rip := p + BitVec.ofNat 64 len
@@ -95,7 +99,7 @@ def imulR16M16Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode
     flags := some (imulFlags a b) }
 
 @[simp] theorem imulR16M16Effect_components (p : BitVec 64) (len : Nat)
-    (dst : BitVec 5) (am : AddrMode) (s : RamState) :
+    (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
     (imulR16M16Effect p len dst am s).components = [.reg dst, .flags, .rip] := rfl
 
 def imulR16M16SegEffect (p : BitVec 64) (len : Nat) (base : BitVec 64) (dst : BitVec 5) (am : AddrMode)
@@ -112,7 +116,7 @@ def imulR16M16SegEffect (p : BitVec 64) (len : Nat) (base : BitVec 64) (dst : Bi
     (imulR16M16SegEffect p len base dst am s).components = [.reg dst, .flags, .rip] := rfl
 
 def imulR16M16A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
-    (s : RamState) : Effect :=
+    (s : X86.State τ) : Effect :=
   let a := (Operand.reg dst : Operand 16).read s
   let b := (Operand.mem (am.addr32 s (p + BitVec.ofNat 64 len)) : Operand 16).read s
   { rip := p + BitVec.ofNat 64 len
@@ -121,25 +125,25 @@ def imulR16M16A32Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrM
     flags := some (imulFlags a b) }
 
 @[simp] theorem imulR16M16A32Effect_components (p : BitVec 64) (len : Nat)
-    (dst : BitVec 5) (am : AddrMode) (s : RamState) :
+    (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
     (imulR16M16A32Effect p len dst am s).components = [.reg dst, .flags, .rip] := rfl
 
-theorem imul_r64_m64_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem imul_r64_m64_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (LoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 8)
+    StepEffect (σ := σ) (DataLoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 8)
       (codeRange p (rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
       (imulR64M64Effect p (4 + am.tail.length)
         (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
   have hr := hrex.rexPrefix
   rintro s h hcode ⟨hp, hread⟩
   subst hp
-  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
-  have hstep := imul_r_m_step s h [rex] (by simpa using hr.scanPrefix) (by simp) 64 (.inl rfl)
+  have hstep := imul_r_m_step_data s h [rex] (by simpa using hr.scanPrefix) (by simp) 64 (.inl rfl)
     (by rw [scanContext_rex _ _ hr]; exact hrex.operand_size s.DS)
     (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
     (by rw [scanContext_rex _ _ hr]; rfl) reg am hv
@@ -160,6 +164,40 @@ theorem imul_r64_m64_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
     exact imulFlags_allows _ _ _
 
+theorem imul_r64_m64_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataLoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 8)
+      (codeRange p (rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR64M64Effect p (4 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
+  refine StepExact.of_keeps ?_ (fun _ _ => by simp [imulR64M64Effect_components, Component.isMem])
+  have hr := hrex.rexPrefix
+  rintro s h hcode ⟨hp, hread⟩
+  subst hp
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := imul_r_m_step_data s h [rex] (by simpa using hr.scanPrefix) (by simp) 64 (.inl rfl)
+    (by rw [scanContext_rex _ _ hr]; exact hrex.operand_size s.DS)
+    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
+    (by rw [scanContext_rex _ _ hr]; rfl) reg am hv
+    (by rw [scanContext_rex _ _ hr]; exact (AddrContext.rex _ _ am hx hb).toSeg)
+    hcode.bytesAt hlow (by rw [scanContext_rex _ _ hr]; exact hread)
+  simp only [scanContext_rex _ _ hr] at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem imul_r64_m64_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (LoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 8)
+      (codeRange p (rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR64M64Effect p (4 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  (imul_r64_m64_effect_step_data p rex hrex reg am hv hx hb).mono_pre fun _ h => h.data
+
 theorem imul_r64_m64_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
@@ -171,21 +209,21 @@ theorem imul_r64_m64_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (by rw [imulR64M64Effect_components]; simp [Component.Covers]) _)
     (imul_r64_m64_effect_step p rex hrex reg am hv hx hb)
 
-theorem imul_r32_m32_effect_step [Bindings] (p : BitVec 64) 
+theorem imul_r32_m32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) 
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
-    StepEffect (LoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (3 + am.tail.length))) 4)
+    StepEffect (σ := σ) (DataLoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (3 + am.tail.length))) 4)
       (codeRange p (0x0F :: 0xAF :: am.modrm reg :: am.tail))
       (imulR32M32Effect p (3 + am.tail.length)
         (gprNumber 0 0 reg) am) := by
   rintro s h hcode ⟨hp, hread⟩
   subst hp
-  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
-  have hstep := imul_r_m_step s h [] (by simp) (by simp) 32 (.inr rfl)
+  have hstep := imul_r_m_step_data s h [] (by simp) (by simp) 32 (.inr rfl)
     (by exact rfl)
     (by rfl) (by rfl)
     (by rfl) reg am hv
@@ -206,6 +244,39 @@ theorem imul_r32_m32_effect_step [Bindings] (p : BitVec 64)
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
     exact imulFlags_allows _ _ _
 
+theorem imul_r32_m32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) 
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ) (DataLoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (3 + am.tail.length))) 4)
+      (codeRange p (0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR32M32Effect p (3 + am.tail.length)
+        (gprNumber 0 0 reg) am) := by
+  refine StepExact.of_keeps ?_ (fun _ _ => by simp [imulR32M32Effect_components, Component.isMem])
+  rintro s h hcode ⟨hp, hread⟩
+  subst hp
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := imul_r_m_step_data s h [] (by simp) (by simp) 32 (.inr rfl)
+    (by exact rfl)
+    (by rfl) (by rfl)
+    (by rfl) reg am hv
+    (by exact (AddrContext.legacy _ am hx hb).toSeg)
+    hcode.bytesAt hlow (by exact hread)
+  dsimp only at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem imul_r32_m32_effect_step [Bindings] (p : BitVec 64) 
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepEffect (LoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (3 + am.tail.length))) 4)
+      (codeRange p (0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR32M32Effect p (3 + am.tail.length)
+        (gprNumber 0 0 reg) am) :=
+  (imul_r32_m32_effect_step_data p reg am hv hx hb).mono_pre fun _ h => h.data
+
 theorem imul_r32_m32_triple_of_bytes [Bindings] (p : BitVec 64) 
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
@@ -217,22 +288,22 @@ theorem imul_r32_m32_triple_of_bytes [Bindings] (p : BitVec 64)
     (by rw [imulR32M32Effect_components]; simp [Component.Covers]) _)
     (imul_r32_m32_effect_step p reg am hv hx hb)
 
-theorem imul_r32_m32_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem imul_r32_m32_rex_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (LoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 4)
+    StepEffect (σ := σ) (DataLoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 4)
       (codeRange p (rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
       (imulR32M32Effect p (4 + am.tail.length)
         (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
   have hr := hrex.rexPrefix
   rintro s h hcode ⟨hp, hread⟩
   subst hp
-  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
-  have hstep := imul_r_m_step s h [rex] (by simpa using hr.scanPrefix) (by simp) 32 (.inr rfl)
+  have hstep := imul_r_m_step_data s h [rex] (by simpa using hr.scanPrefix) (by simp) 32 (.inr rfl)
     (by rw [scanContext_rex _ _ hr]; exact hrex.operand_size s.DS)
     (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
     (by rw [scanContext_rex _ _ hr]; rfl) reg am hv
@@ -253,6 +324,40 @@ theorem imul_r32_m32_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
     exact imulFlags_allows _ _ _
 
+theorem imul_r32_m32_rex_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataLoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 4)
+      (codeRange p (rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR32M32Effect p (4 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
+  refine StepExact.of_keeps ?_ (fun _ _ => by simp [imulR32M32Effect_components, Component.isMem])
+  have hr := hrex.rexPrefix
+  rintro s h hcode ⟨hp, hread⟩
+  subst hp
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := imul_r_m_step_data s h [rex] (by simpa using hr.scanPrefix) (by simp) 32 (.inr rfl)
+    (by rw [scanContext_rex _ _ hr]; exact hrex.operand_size s.DS)
+    (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
+    (by rw [scanContext_rex _ _ hr]; rfl) reg am hv
+    (by rw [scanContext_rex _ _ hr]; exact (AddrContext.rex _ _ am hx hb).toSeg)
+    hcode.bytesAt hlow (by rw [scanContext_rex _ _ hr]; exact hread)
+  simp only [scanContext_rex _ _ hr] at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem imul_r32_m32_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (LoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 4)
+      (codeRange p (rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR32M32Effect p (4 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  (imul_r32_m32_rex_effect_step_data p rex hrex reg am hv hx hb).mono_pre fun _ h => h.data
+
 theorem imul_r32_m32_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
@@ -264,21 +369,21 @@ theorem imul_r32_m32_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8
     (by rw [imulR32M32Effect_components]; simp [Component.Covers]) _)
     (imul_r32_m32_rex_effect_step p rex hrex reg am hv hx hb)
 
-theorem imul_r16_m16_effect_step [Bindings] (p : BitVec 64) 
+theorem imul_r16_m16_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) 
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
-    StepEffect (LoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 2)
+    StepEffect (σ := σ) (DataLoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 2)
       (codeRange p (0x66 :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
       (imulR16M16Effect p (4 + am.tail.length)
         (gprNumber 0 0 reg) am) := by
   rintro s h hcode ⟨hp, hread⟩
   subst hp
-  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
-  have hstep := imul_r16_m16_step s h [0x66] (by simpa using scanPrefix_66) (by simp)
+  have hstep := imul_r16_m16_step_data s h [0x66] (by simpa using scanPrefix_66) (by simp)
     (by exact rfl)
     (by rfl) (by rfl)
     (by rfl) reg am hv
@@ -299,6 +404,39 @@ theorem imul_r16_m16_effect_step [Bindings] (p : BitVec 64)
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
     exact imulFlags_allows _ _ _
 
+theorem imul_r16_m16_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) 
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ) (DataLoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 2)
+      (codeRange p (0x66 :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR16M16Effect p (4 + am.tail.length)
+        (gprNumber 0 0 reg) am) := by
+  refine StepExact.of_keeps ?_ (fun _ _ => by simp [imulR16M16Effect_components, Component.isMem])
+  rintro s h hcode ⟨hp, hread⟩
+  subst hp
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := imul_r16_m16_step_data s h [0x66] (by simpa using scanPrefix_66) (by simp)
+    (by exact rfl)
+    (by rfl) (by rfl)
+    (by rfl) reg am hv
+    (by exact (AddrContext.osz _ am hx hb).toSeg)
+    hcode.bytesAt hlow (by exact hread)
+  dsimp only at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem imul_r16_m16_effect_step [Bindings] (p : BitVec 64) 
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepEffect (LoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 2)
+      (codeRange p (0x66 :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR16M16Effect p (4 + am.tail.length)
+        (gprNumber 0 0 reg) am) :=
+  (imul_r16_m16_effect_step_data p reg am hv hx hb).mono_pre fun _ h => h.data
+
 theorem imul_r16_m16_triple_of_bytes [Bindings] (p : BitVec 64) 
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
@@ -310,22 +448,22 @@ theorem imul_r16_m16_triple_of_bytes [Bindings] (p : BitVec 64)
     (by rw [imulR16M16Effect_components]; simp [Component.Covers]) _)
     (imul_r16_m16_effect_step p reg am hv hx hb)
 
-theorem imul_r16_m16_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem imul_r16_m16_rex_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (LoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (5 + am.tail.length))) 2)
+    StepEffect (σ := σ) (DataLoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (5 + am.tail.length))) 2)
       (codeRange p (0x66 :: rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
       (imulR16M16Effect p (5 + am.tail.length)
         (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
   have hr := hrex.rexPrefix
   rintro s h hcode ⟨hp, hread⟩
   subst hp
-  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
-  have hstep := imul_r16_m16_step s h [0x66, rex] (by simp [scanPrefix_66, hr.scanPrefix]) (by simp)
+  have hstep := imul_r16_m16_step_data s h [0x66, rex] (by simp [scanPrefix_66, hr.scanPrefix]) (by simp)
     (by rw [scanContext_66_rex _ _ hr]; exact hrex.operand_size_osz s.DS)
     (by rw [scanContext_66_rex _ _ hr]; rfl) (by rw [scanContext_66_rex _ _ hr]; rfl)
     (by rw [scanContext_66_rex _ _ hr]; rfl) reg am hv
@@ -345,6 +483,40 @@ theorem imul_r16_m16_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     rfl
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
     exact imulFlags_allows _ _ _
+
+theorem imul_r16_m16_rex_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataLoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (5 + am.tail.length))) 2)
+      (codeRange p (0x66 :: rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR16M16Effect p (5 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
+  refine StepExact.of_keeps ?_ (fun _ _ => by simp [imulR16M16Effect_components, Component.isMem])
+  have hr := hrex.rexPrefix
+  rintro s h hcode ⟨hp, hread⟩
+  subst hp
+  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := imul_r16_m16_step_data s h [0x66, rex] (by simp [scanPrefix_66, hr.scanPrefix]) (by simp)
+    (by rw [scanContext_66_rex _ _ hr]; exact hrex.operand_size_osz s.DS)
+    (by rw [scanContext_66_rex _ _ hr]; rfl) (by rw [scanContext_66_rex _ _ hr]; rfl)
+    (by rw [scanContext_66_rex _ _ hr]; rfl) reg am hv
+    (by rw [scanContext_66_rex _ _ hr]; exact (AddrContext.oszRex _ _ am hx hb).toSeg)
+    hcode.bytesAt hlow (by rw [scanContext_66_rex _ _ hr]; exact hread)
+  simp only [scanContext_66_rex _ _ hr] at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem imul_r16_m16_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (LoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 (5 + am.tail.length))) 2)
+      (codeRange p (0x66 :: rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR16M16Effect p (5 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  (imul_r16_m16_rex_effect_step_data p rex hrex reg am hv hx hb).mono_pre fun _ h => h.data
 
 theorem imul_r16_m16_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
@@ -610,25 +782,25 @@ theorem imul_r16_m16_rex_seg_triple_of_bytes [Bindings] (p : BitVec 64) (r : Seg
     (by rw [imulR16M16SegEffect_components]; simp [Component.Covers]) _)
     (imul_r16_m16_rex_seg_effect_step p r base rex hrex reg am hv hx hb)
 
-theorem imul_r64_m64_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem imul_r64_m64_a32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (LoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (5 + am.tail.length))) 8)
+    StepEffect (σ := σ) (DataLoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (5 + am.tail.length))) 8)
       (codeRange p (0x67 :: rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
       (imulR64M64A32Effect p (5 + am.tail.length)
         (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
   have hr := hrex.rexPrefix
   rintro s h hcode ⟨hp, hread⟩
   subst hp
-  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
       withAsz (rexContext s.DS rex.toBitVec) := by
     rw [scanContext_asz_cons, scanContext_rex _ _ hr]
-  have hstep := imul_r_m_a32_step s h [0x67, rex] (scanPrefix_asz_cons (by simpa using hr.scanPrefix)) (by simp) 64 (.inl rfl)
+  have hstep := imul_r_m_a32_step_data s h [0x67, rex] (scanPrefix_asz_cons (by simpa using hr.scanPrefix)) (by simp) 64 (.inl rfl)
     (by rw [hsc]; exact hrex.operand_size s.DS)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) reg am hv
@@ -649,6 +821,43 @@ theorem imul_r64_m64_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
     exact imulFlags_allows _ _ _
 
+theorem imul_r64_m64_a32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataLoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (5 + am.tail.length))) 8)
+      (codeRange p (0x67 :: rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR64M64A32Effect p (5 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
+  refine StepExact.of_keeps ?_ (fun _ _ => by simp [imulR64M64A32Effect_components, Component.isMem])
+  have hr := hrex.rexPrefix
+  rintro s h hcode ⟨hp, hread⟩
+  subst hp
+  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
+      withAsz (rexContext s.DS rex.toBitVec) := by
+    rw [scanContext_asz_cons, scanContext_rex _ _ hr]
+  have hstep := imul_r_m_a32_step_data s h [0x67, rex] (scanPrefix_asz_cons (by simpa using hr.scanPrefix)) (by simp) 64 (.inl rfl)
+    (by rw [hsc]; exact hrex.operand_size s.DS)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) reg am hv
+    (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).toSeg.withAsz)
+    hcode.bytesAt hlow (by rw [hsc]; exact hread)
+  simp only [hsc] at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem imul_r64_m64_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (LoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (5 + am.tail.length))) 8)
+      (codeRange p (0x67 :: rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR64M64A32Effect p (5 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  (imul_r64_m64_a32_effect_step_data p rex hrex reg am hv hx hb).mono_pre fun _ h => h.data
+
 theorem imul_r64_m64_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
@@ -660,24 +869,24 @@ theorem imul_r64_m64_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8
     (by rw [imulR64M64A32Effect_components]; simp [Component.Covers]) _)
     (imul_r64_m64_a32_effect_step p rex hrex reg am hv hx hb)
 
-theorem imul_r32_m32_a32_effect_step [Bindings] (p : BitVec 64) 
+theorem imul_r32_m32_a32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) 
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
-    StepEffect (LoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (4 + am.tail.length))) 4)
+    StepEffect (σ := σ) (DataLoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (4 + am.tail.length))) 4)
       (codeRange p (0x67 :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
       (imulR32M32A32Effect p (4 + am.tail.length)
         (gprNumber 0 0 reg) am) := by
   rintro s h hcode ⟨hp, hread⟩
   subst hp
-  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67] =
       withAsz (scanContext s.DS (PrefixSegments.ofState s) []) := by
     rw [scanContext_asz_cons]
-  have hstep := imul_r_m_a32_step s h [0x67] (scanPrefix_asz_cons (by simp)) (by simp) 32 (.inr rfl)
+  have hstep := imul_r_m_a32_step_data s h [0x67] (scanPrefix_asz_cons (by simp)) (by simp) 32 (.inr rfl)
     (by rw [hsc]; exact rfl)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) reg am hv
@@ -698,6 +907,42 @@ theorem imul_r32_m32_a32_effect_step [Bindings] (p : BitVec 64)
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
     exact imulFlags_allows _ _ _
 
+theorem imul_r32_m32_a32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) 
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ) (DataLoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (4 + am.tail.length))) 4)
+      (codeRange p (0x67 :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR32M32A32Effect p (4 + am.tail.length)
+        (gprNumber 0 0 reg) am) := by
+  refine StepExact.of_keeps ?_ (fun _ _ => by simp [imulR32M32A32Effect_components, Component.isMem])
+  rintro s h hcode ⟨hp, hread⟩
+  subst hp
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67] =
+      withAsz (scanContext s.DS (PrefixSegments.ofState s) []) := by
+    rw [scanContext_asz_cons]
+  have hstep := imul_r_m_a32_step_data s h [0x67] (scanPrefix_asz_cons (by simp)) (by simp) 32 (.inr rfl)
+    (by rw [hsc]; exact rfl)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) reg am hv
+    (by rw [hsc]; exact (AddrContext.legacy _ am hx hb).toSeg.withAsz)
+    hcode.bytesAt hlow (by rw [hsc]; exact hread)
+  simp only [hsc] at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem imul_r32_m32_a32_effect_step [Bindings] (p : BitVec 64) 
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepEffect (LoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (4 + am.tail.length))) 4)
+      (codeRange p (0x67 :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR32M32A32Effect p (4 + am.tail.length)
+        (gprNumber 0 0 reg) am) :=
+  (imul_r32_m32_a32_effect_step_data p reg am hv hx hb).mono_pre fun _ h => h.data
+
 theorem imul_r32_m32_a32_triple_of_bytes [Bindings] (p : BitVec 64) 
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
@@ -709,25 +954,25 @@ theorem imul_r32_m32_a32_triple_of_bytes [Bindings] (p : BitVec 64)
     (by rw [imulR32M32A32Effect_components]; simp [Component.Covers]) _)
     (imul_r32_m32_a32_effect_step p reg am hv hx hb)
 
-theorem imul_r32_m32_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem imul_r32_m32_rex_a32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (LoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (5 + am.tail.length))) 4)
+    StepEffect (σ := σ) (DataLoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (5 + am.tail.length))) 4)
       (codeRange p (0x67 :: rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
       (imulR32M32A32Effect p (5 + am.tail.length)
         (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
   have hr := hrex.rexPrefix
   rintro s h hcode ⟨hp, hread⟩
   subst hp
-  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
       withAsz (rexContext s.DS rex.toBitVec) := by
     rw [scanContext_asz_cons, scanContext_rex _ _ hr]
-  have hstep := imul_r_m_a32_step s h [0x67, rex] (scanPrefix_asz_cons (by simpa using hr.scanPrefix)) (by simp) 32 (.inr rfl)
+  have hstep := imul_r_m_a32_step_data s h [0x67, rex] (scanPrefix_asz_cons (by simpa using hr.scanPrefix)) (by simp) 32 (.inr rfl)
     (by rw [hsc]; exact hrex.operand_size s.DS)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) reg am hv
@@ -748,6 +993,43 @@ theorem imul_r32_m32_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
     exact imulFlags_allows _ _ _
 
+theorem imul_r32_m32_rex_a32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataLoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (5 + am.tail.length))) 4)
+      (codeRange p (0x67 :: rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR32M32A32Effect p (5 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
+  refine StepExact.of_keeps ?_ (fun _ _ => by simp [imulR32M32A32Effect_components, Component.isMem])
+  have hr := hrex.rexPrefix
+  rintro s h hcode ⟨hp, hread⟩
+  subst hp
+  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, rex] =
+      withAsz (rexContext s.DS rex.toBitVec) := by
+    rw [scanContext_asz_cons, scanContext_rex _ _ hr]
+  have hstep := imul_r_m_a32_step_data s h [0x67, rex] (scanPrefix_asz_cons (by simpa using hr.scanPrefix)) (by simp) 32 (.inr rfl)
+    (by rw [hsc]; exact hrex.operand_size s.DS)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) reg am hv
+    (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).toSeg.withAsz)
+    hcode.bytesAt hlow (by rw [hsc]; exact hread)
+  simp only [hsc] at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem imul_r32_m32_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (LoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (5 + am.tail.length))) 4)
+      (codeRange p (0x67 :: rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR32M32A32Effect p (5 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  (imul_r32_m32_rex_a32_effect_step_data p rex hrex reg am hv hx hb).mono_pre fun _ h => h.data
+
 theorem imul_r32_m32_rex_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
@@ -759,24 +1041,24 @@ theorem imul_r32_m32_rex_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : U
     (by rw [imulR32M32A32Effect_components]; simp [Component.Covers]) _)
     (imul_r32_m32_rex_a32_effect_step p rex hrex reg am hv hx hb)
 
-theorem imul_r16_m16_a32_effect_step [Bindings] (p : BitVec 64) 
+theorem imul_r16_m16_a32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) 
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
-    StepEffect (LoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (5 + am.tail.length))) 2)
+    StepEffect (σ := σ) (DataLoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (5 + am.tail.length))) 2)
       (codeRange p (0x67 :: 0x66 :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
       (imulR16M16A32Effect p (5 + am.tail.length)
         (gprNumber 0 0 reg) am) := by
   rintro s h hcode ⟨hp, hread⟩
   subst hp
-  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, 0x66] =
       withAsz (scanContext s.DS (PrefixSegments.ofState s) [0x66]) := by
     rw [scanContext_asz_cons]
-  have hstep := imul_r16_m16_a32_step s h [0x67, 0x66] (scanPrefix_asz_cons (by simpa using scanPrefix_66)) (by simp)
+  have hstep := imul_r16_m16_a32_step_data s h [0x67, 0x66] (scanPrefix_asz_cons (by simpa using scanPrefix_66)) (by simp)
     (by rw [hsc]; exact rfl)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) reg am hv
@@ -797,6 +1079,42 @@ theorem imul_r16_m16_a32_effect_step [Bindings] (p : BitVec 64)
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
     exact imulFlags_allows _ _ _
 
+theorem imul_r16_m16_a32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) 
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ) (DataLoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (5 + am.tail.length))) 2)
+      (codeRange p (0x67 :: 0x66 :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR16M16A32Effect p (5 + am.tail.length)
+        (gprNumber 0 0 reg) am) := by
+  refine StepExact.of_keeps ?_ (fun _ _ => by simp [imulR16M16A32Effect_components, Component.isMem])
+  rintro s h hcode ⟨hp, hread⟩
+  subst hp
+  have hlow : s.RIP.toNat + (5 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, 0x66] =
+      withAsz (scanContext s.DS (PrefixSegments.ofState s) [0x66]) := by
+    rw [scanContext_asz_cons]
+  have hstep := imul_r16_m16_a32_step_data s h [0x67, 0x66] (scanPrefix_asz_cons (by simpa using scanPrefix_66)) (by simp)
+    (by rw [hsc]; exact rfl)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) reg am hv
+    (by rw [hsc]; exact (AddrContext.osz _ am hx hb).toSeg.withAsz)
+    hcode.bytesAt hlow (by rw [hsc]; exact hread)
+  simp only [hsc] at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem imul_r16_m16_a32_effect_step [Bindings] (p : BitVec 64) 
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepEffect (LoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (5 + am.tail.length))) 2)
+      (codeRange p (0x67 :: 0x66 :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR16M16A32Effect p (5 + am.tail.length)
+        (gprNumber 0 0 reg) am) :=
+  (imul_r16_m16_a32_effect_step_data p reg am hv hx hb).mono_pre fun _ h => h.data
+
 theorem imul_r16_m16_a32_triple_of_bytes [Bindings] (p : BitVec 64) 
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0) (hb : am.rexB = 0) :
@@ -808,25 +1126,25 @@ theorem imul_r16_m16_a32_triple_of_bytes [Bindings] (p : BitVec 64)
     (by rw [imulR16M16A32Effect_components]; simp [Component.Covers]) _)
     (imul_r16_m16_a32_effect_step p reg am hv hx hb)
 
-theorem imul_r16_m16_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem imul_r16_m16_rex_a32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (LoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (6 + am.tail.length))) 2)
+    StepEffect (σ := σ) (DataLoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (6 + am.tail.length))) 2)
       (codeRange p (0x67 :: 0x66 :: rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
       (imulR16M16A32Effect p (6 + am.tail.length)
         (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
   have hr := hrex.rexPrefix
   rintro s h hcode ⟨hp, hread⟩
   subst hp
-  have hlow : s.RIP.toNat + (6 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (6 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, 0x66, rex] =
       withAsz (oszRexContext s.DS rex.toBitVec) := by
     rw [scanContext_asz_cons, scanContext_66_rex _ _ hr]
-  have hstep := imul_r16_m16_a32_step s h [0x67, 0x66, rex] (scanPrefix_asz_cons (by simp [scanPrefix_66, hr.scanPrefix])) (by simp)
+  have hstep := imul_r16_m16_a32_step_data s h [0x67, 0x66, rex] (scanPrefix_asz_cons (by simp [scanPrefix_66, hr.scanPrefix])) (by simp)
     (by rw [hsc]; exact hrex.operand_size_osz s.DS)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) reg am hv
@@ -846,6 +1164,43 @@ theorem imul_r16_m16_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8
     rfl
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
     exact imulFlags_allows _ _ _
+
+theorem imul_r16_m16_rex_a32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataLoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (6 + am.tail.length))) 2)
+      (codeRange p (0x67 :: 0x66 :: rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR16M16A32Effect p (6 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
+  refine StepExact.of_keeps ?_ (fun _ _ => by simp [imulR16M16A32Effect_components, Component.isMem])
+  have hr := hrex.rexPrefix
+  rintro s h hcode ⟨hp, hread⟩
+  subst hp
+  have hlow : s.RIP.toNat + (6 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hsc : scanContext s.DS (PrefixSegments.ofState s) [0x67, 0x66, rex] =
+      withAsz (oszRexContext s.DS rex.toBitVec) := by
+    rw [scanContext_asz_cons, scanContext_66_rex _ _ hr]
+  have hstep := imul_r16_m16_a32_step_data s h [0x67, 0x66, rex] (scanPrefix_asz_cons (by simp [scanPrefix_66, hr.scanPrefix])) (by simp)
+    (by rw [hsc]; exact hrex.operand_size_osz s.DS)
+    (by rw [hsc]; rfl) (by rw [hsc]; rfl)
+    (by rw [hsc]; rfl) reg am hv
+    (by rw [hsc]; exact (AddrContext.oszRex _ _ am hx hb).toSeg.withAsz)
+    hcode.bytesAt hlow (by rw [hsc]; exact hread)
+  simp only [hsc] at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem imul_r16_m16_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (LoadPre p (fun s => am.addr32 s (p + BitVec.ofNat 64 (6 + am.tail.length))) 2)
+      (codeRange p (0x67 :: 0x66 :: rex :: 0x0F :: 0xAF :: am.modrm reg :: am.tail))
+      (imulR16M16A32Effect p (6 + am.tail.length)
+        (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  (imul_r16_m16_rex_a32_effect_step_data p rex hrex reg am hv hx hb).mono_pre fun _ h => h.data
 
 theorem imul_r16_m16_rex_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid)
@@ -1033,7 +1388,7 @@ attribute [x86_compose] imulR64M64Effect imulR32M32Effect imulR16M16Effect imulR
 
 @[x86_local] theorem imulR64M64Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {am : AddrMode} :
-    Effect.Local (imulR64M64Effect p len dst am) := by
+    Effect.Local (σ := τ) (imulR64M64Effect p len dst am) := by
   effect_local [imulR64M64Effect, imulFlags]
 
 @[x86_local] theorem imulR64M64SegEffect_local {p : BitVec 64} {len : Nat} {base : BitVec 64}
@@ -1043,12 +1398,12 @@ attribute [x86_compose] imulR64M64Effect imulR32M32Effect imulR16M16Effect imulR
 
 @[x86_local] theorem imulR64M64A32Effect_local {p : BitVec 64} {len : Nat}
     {dst : BitVec 5} {am : AddrMode} :
-    Effect.Local (imulR64M64A32Effect p len dst am) := by
+    Effect.Local (σ := τ) (imulR64M64A32Effect p len dst am) := by
   effect_local [imulR64M64A32Effect, imulFlags]
 
 @[x86_local] theorem imulR32M32Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {am : AddrMode} :
-    Effect.Local (imulR32M32Effect p len dst am) := by
+    Effect.Local (σ := τ) (imulR32M32Effect p len dst am) := by
   effect_local [imulR32M32Effect, imulFlags]
 
 @[x86_local] theorem imulR32M32SegEffect_local {p : BitVec 64} {len : Nat} {base : BitVec 64}
@@ -1058,12 +1413,12 @@ attribute [x86_compose] imulR64M64Effect imulR32M32Effect imulR16M16Effect imulR
 
 @[x86_local] theorem imulR32M32A32Effect_local {p : BitVec 64} {len : Nat}
     {dst : BitVec 5} {am : AddrMode} :
-    Effect.Local (imulR32M32A32Effect p len dst am) := by
+    Effect.Local (σ := τ) (imulR32M32A32Effect p len dst am) := by
   effect_local [imulR32M32A32Effect, imulFlags]
 
 @[x86_local] theorem imulR16M16Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {am : AddrMode} :
-    Effect.Local (imulR16M16Effect p len dst am) := by
+    Effect.Local (σ := τ) (imulR16M16Effect p len dst am) := by
   effect_local [imulR16M16Effect, imulFlags]
 
 @[x86_local] theorem imulR16M16SegEffect_local {p : BitVec 64} {len : Nat} {base : BitVec 64}
@@ -1073,7 +1428,7 @@ attribute [x86_compose] imulR64M64Effect imulR32M32Effect imulR16M16Effect imulR
 
 @[x86_local] theorem imulR16M16A32Effect_local {p : BitVec 64} {len : Nat}
     {dst : BitVec 5} {am : AddrMode} :
-    Effect.Local (imulR16M16A32Effect p len dst am) := by
+    Effect.Local (σ := τ) (imulR16M16A32Effect p len dst am) := by
   effect_local [imulR16M16A32Effect, imulFlags]
 
 end X86Proofs

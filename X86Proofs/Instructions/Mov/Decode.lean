@@ -13,8 +13,8 @@ from the state the step wrapper hands to the decoder (`step_none_legacy0` for no
 `step_rex_legacy0` after a REX prefix) to the call of the form, from the state after the opcode
 and ModRM fetches; an immediate is fetched by the form itself.
 
-`89 /r` (`MOV r/m, r`, both operands registers): the same shape as the generated register-register
-ALU decode lemmas (`Instructions/Xor/Generated/RR/Decode.lean`, …), written here for opcode `89`.
+`89 /r` (`MOV r/m, r`, both operands registers): the same shape as the `alu_rr` family's decode
+lemmas (hand-written here from that template, rendered for opcode `89`).
 - `decodeLegacy0_run_of_opcode89` (`Step/Decode/Legacy0.lean`),
   `decodeLegacy0Opcode89_run_of_register` (`Step/Decode/Legacy0Opcode89.lean`, shared with
   `MovStore`): the two halves.
@@ -37,6 +37,10 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
 /-! ### `89 /r` -/
 
 /--
@@ -46,9 +50,9 @@ state after the prefix scan (two fetches), `Decode_Legacy_0` fetches the opcode 
 byte (two more fetches) and calls `MOV_GPRv_GPRv_89` with `Next_IP` = RIP + 3, the REX context and
 the ModRM `reg` and `rm` fields.
 -/
-theorem decodeLegacy0_run_of_rex_89 [Bindings] (s : RamState) (h : ReadyToStep s) (rex modrm : UInt8)
+theorem decodeLegacy0_run_of_rex_89 [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (rex modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hcode : BytesAt s s.RIP [rex, 0x89, modrm])
-    (hlow : s.RIP.toNat + 3 ≤ 2^32) :
+    (hlow : s.RIP.toNat + 3 ≤ memoryLimit σ) :
     (Decode_Legacy_0 (BitVec.add s.RIP 1#64) (rexContext s.DS rex.toBitVec)).run
         (afterFetches (beforeFetch s) 2) =
       some ((X86.Instructions.MOV_GPRv_GPRv_89 (BitVec.add s.RIP 3#64)
@@ -65,7 +69,7 @@ theorem decodeLegacy0_run_of_rex_89 [Bindings] (s : RamState) (h : ReadyToStep s
       BitVec.add_assoc s.RIP 1#64 1#64]
     exact memFetch_run_of_bytesAt (beforeFetch s) 3 hf hc hlow 2 (by simp) (by decide)
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) 4) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features
@@ -81,9 +85,9 @@ Decoding `89 modrm` with no prefix and `mod = 3` (both operands registers), stor
 again and the ModRM byte (two more fetches) and calls `MOV_GPRv_GPRv_89` with `Next_IP` = RIP + 2,
 the default 64-bit context (operand size 32) and the ModRM `reg` and `rm` fields.
 -/
-theorem decodeLegacy0_run_of_89 [Bindings] (s : RamState) (h : ReadyToStep s) (modrm : UInt8)
+theorem decodeLegacy0_run_of_89 [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hcode : BytesAt s s.RIP [0x89, modrm])
-    (hlow : s.RIP.toNat + 2 ≤ 2^32) :
+    (hlow : s.RIP.toNat + 2 ≤ memoryLimit σ) :
     (Decode_Legacy_0 s.RIP (legacyContext s.DS)).run (afterFetches (beforeFetch s) 1) =
       some ((X86.Instructions.MOV_GPRv_GPRv_89 (BitVec.add s.RIP 2#64)
         (legacyContext s.DS) (modrmReg modrm) (modrmRm modrm)).run
@@ -99,7 +103,7 @@ theorem decodeLegacy0_run_of_89 [Bindings] (s : RamState) (h : ReadyToStep s) (m
       (.ok modrm.toBitVec, afterFetches (beforeFetch s) 3) :=
     memFetch_run_of_bytesAt (beforeFetch s) 2 hf hc hlow 1 (by simp) (by decide)
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) 3) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features
@@ -129,7 +133,7 @@ theorem MovImmOpcode.legacyOpcode {op : UInt8} (h : MovImmOpcode op) : LegacyOpc
 legacy decoder passes its invalid-opcode checks, the opcode's decoder selects its only form, and
 it runs `MOV_GPRv_IMMv` from `u` with `Next_IP` `ip + 1` and the opcode byte.
 -/
-theorem decodeLegacy0_run_of_movImmOpcode [Bindings] (s u : RamState) (ip : BitVec 64)
+theorem decodeLegacy0_run_of_movImmOpcode [Bindings] [MemoryModel σ] (s u : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (hrex2 : context.rex2_prefix_present = false) (op : UInt8)
     (hop : MovImmOpcode op) (hfetch : (Mem_Fetch ip 8).run s = (.ok op.toBitVec, u))
     (hmode : In64BitMode u) (hf : DecoderFeatures u) :
@@ -138,7 +142,7 @@ theorem decodeLegacy0_run_of_movImmOpcode [Bindings] (s u : RamState) (ip : BitV
   rw [decodeLegacy0_run_of_opcodeB8toBF s u ip context hrex2 op hop hfetch hmode]
   refine congrArg some ?_
   unfold Decode_Legacy_0_Opcode_B8
-  refine (decoderSelect_run_noModRM u _ _ 1 hmode hf (by intros; rfl)).trans ?_
+  decoder_select u hmode hf [] (by intros; rfl)
   refine (specM_bind_run (liftM (Std.Bits.Add_int (n := 64) ip 1)) _ (s := u) rfl).trans ?_
   exact specM_bind_pure_unit_run _ u
 
@@ -148,9 +152,9 @@ any bytes `rest` (the immediate). From the state after the prefix scan (one fetc
 `Decode_Legacy_0` fetches the opcode again and calls `MOV_GPRv_IMMv` with `Next_IP` = RIP + 1
 (the immediate's address), the default 64-bit context and the opcode byte.
 -/
-theorem decodeLegacy0_run_of_movImm [Bindings] (s : RamState) (h : ReadyToStep s) (op : UInt8)
+theorem decodeLegacy0_run_of_movImm [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (op : UInt8)
     (hop : MovImmOpcode op) (rest : List UInt8) (hcode : BytesAt s s.RIP (op :: rest))
-    (hlow : s.RIP.toNat + (op :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (op :: rest).length ≤ memoryLimit σ) :
     (Decode_Legacy_0 s.RIP (legacyContext s.DS)).run (afterFetches (beforeFetch s) 1) =
       some ((X86.Instructions.MOV_GPRv_IMMv (BitVec.add s.RIP 1#64) (legacyContext s.DS)
         op.toBitVec).run (afterFetches (beforeFetch s) 2)) := by
@@ -162,7 +166,7 @@ theorem decodeLegacy0_run_of_movImm [Bindings] (s : RamState) (h : ReadyToStep s
     rwa [show BitVec.add (beforeFetch s).RIP (BitVec.ofNat 64 0) = (beforeFetch s).RIP
       from BitVec.add_zero _] at this
   have hmode : In64BitMode (afterFetches (beforeFetch s) 2) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) 2) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features
@@ -174,9 +178,9 @@ followed by any bytes `rest` (the immediate). From the state after the prefix sc
 `Decode_Legacy_0` fetches the opcode again and calls `MOV_GPRv_IMMv` with `Next_IP` = RIP + 2
 (the immediate's address), the REX context and the opcode byte.
 -/
-theorem decodeLegacy0_run_of_rex_movImm [Bindings] (s : RamState) (h : ReadyToStep s) (rex op : UInt8)
+theorem decodeLegacy0_run_of_rex_movImm [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (rex op : UInt8)
     (hop : MovImmOpcode op) (rest : List UInt8) (hcode : BytesAt s s.RIP (rex :: op :: rest))
-    (hlow : s.RIP.toNat + (rex :: op :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (rex :: op :: rest).length ≤ memoryLimit σ) :
     (Decode_Legacy_0 (BitVec.add s.RIP 1#64) (rexContext s.DS rex.toBitVec)).run
         (afterFetches (beforeFetch s) 2) =
       some ((X86.Instructions.MOV_GPRv_IMMv (BitVec.add s.RIP 2#64)
@@ -187,7 +191,7 @@ theorem decodeLegacy0_run_of_rex_movImm [Bindings] (s : RamState) (h : ReadyToSt
       (.ok op.toBitVec, afterFetches (beforeFetch s) 3) :=
     memFetch_run_of_bytesAt (beforeFetch s) 2 hf hc hlow 1 (by simp) (by decide)
   have hmode : In64BitMode (afterFetches (beforeFetch s) 3) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) 3) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features
@@ -204,10 +208,10 @@ fetches), `Decode_Legacy_0` fetches the opcode and the ModRM byte (two more fetc
 `MOV_GPRv_IMMz` with `Next_IP` = RIP + 3 (the immediate's address), the REX context and the ModRM
 `rm` field.
 -/
-theorem decodeLegacy0_run_of_rex_C7 [Bindings] (s : RamState) (h : ReadyToStep s) (rex modrm : UInt8)
+theorem decodeLegacy0_run_of_rex_C7 [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (rex modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 0) (rest : List UInt8)
     (hcode : BytesAt s s.RIP (rex :: 0xC7 :: modrm :: rest))
-    (hlow : s.RIP.toNat + (rex :: 0xC7 :: modrm :: rest).length ≤ 2^32) :
+    (hlow : s.RIP.toNat + (rex :: 0xC7 :: modrm :: rest).length ≤ memoryLimit σ) :
     (Decode_Legacy_0 (BitVec.add s.RIP 1#64) (rexContext s.DS rex.toBitVec)).run
         (afterFetches (beforeFetch s) 2) =
       some ((X86.Instructions.MOV_GPRv_IMMz (BitVec.add s.RIP 3#64)
@@ -223,7 +227,7 @@ theorem decodeLegacy0_run_of_rex_C7 [Bindings] (s : RamState) (h : ReadyToStep s
       BitVec.add_assoc s.RIP 1#64 1#64]
     exact memFetch_run_of_bytesAt (beforeFetch s) 3 hf hc hlow 2 (by simp) (by decide)
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) 4) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features

@@ -21,7 +21,7 @@ theorem lea_operation_except (n : Nat) (hn : n = 64 ∨ n = 32 ∨ n = 16) (a : 
     X86.Instructions.Operations.LEA n a = .ok (leaSpec n a) := by
   rcases hn with rfl | rfl | rfl <;>
   simp [X86.Instructions.Operations.LEA, x86_runtime, leaSpec, bind, pure, Except.bind,
-    Except.pure, X86.Runtime.CheckedSlice.read, ← BitVec.setWidth_eq_extractLsb']
+    Except.pure, ← BitVec.setWidth_eq_extractLsb']
 
 theorem lea_operation {σ : Type} (s : X86.State σ) (n : Nat) (hn : n = 64 ∨ n = 32 ∨ n = 16)
     (a : BitVec 64) :

@@ -39,11 +39,11 @@ theorem rsqrtps_operation [X86.Machine.Bindings] (s : X86.Machine.RamState) (a b
     have h1 : (i : Int) * 32 + 32 ≤ 128 := by omega
     have h2 : (i : Int) * 32 ≤ 96 := by omega
     simp only [Int.zero_add, h2, decide_true, assert_of_true, pure_bind,
-      sliceElement_bitVec_eq_pure _ h0 (by decide) h1, natCast_mul_toNat i 32 (by decide),
+      natCast_mul_toNat i 32 (by decide),
       Int.reduceToNat, extractLsb'_eq_lane]
     refine (specM_bind_run _ _ (fpRsqrt_run _ _ (hok i hik))).trans ?_
-    rw [setSliceChecked_eq_pure _ _ h0 (by decide) h1]
-    simp only [pure_bind, natCast_mul_toNat i 32 (by decide), Int.reduceToNat]
+    try rw [assignSlice_eq]
+    try simp only [pure_bind, natCast_mul_toNat i 32 (by decide), Int.reduceToNat]
     rfl
   · rfl
 

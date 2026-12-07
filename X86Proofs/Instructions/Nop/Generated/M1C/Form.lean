@@ -5,7 +5,8 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem nop_1c_m_form [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem nop_1c_m_form {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
+    [Bindings] (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (rm : BitVec 3)
     (haddr : ctx.address_size = 64) (hlock : ctx.lock_prefix_present = false)
     (off next : BitVec 64) (seg : Segment) (isRip : Bool) {baseUsesRsp : Bool}

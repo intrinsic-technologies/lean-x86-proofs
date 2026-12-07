@@ -21,17 +21,21 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
 
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
 /-- The effect of `xorps dst, src` at `p`, for an encoding of `len` bytes (3 without a REX prefix,
 4 with one), from state `s`: RIP = `p + len`, the XMM register `dst` set to the old `dst` xor the
 old `src` (128 bits). No flags. -/
-def xorpsXmmXmmEffect (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (s : RamState) : Effect where
-  rip := p + BitVec.ofNat 64 len
-  writes := [⟨(Operand.xmm dst : Operand 128),
-    (Operand.xmm dst : Operand 128).read s ^^^ (Operand.xmm src : Operand 128).read s⟩]
+def xorpsXmmXmmEffect {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (s : X86.State τ) : Effect :=
+  { rip := p + BitVec.ofNat 64 len
+    writes := [⟨(Operand.xmm dst : Operand 128),
+    (Operand.xmm dst : Operand 128).read s ^^^ (Operand.xmm src : Operand 128).read s⟩] }
 
 /-- XORPS changes the destination XMM register and RIP. -/
-@[simp] theorem xorpsXmmXmmEffect_components (p : BitVec 64) (len : Nat) (dst src : BitVec 5)
-    (s : RamState) : (xorpsXmmXmmEffect p len dst src s).components = [.xmm dst, .rip] := rfl
+@[simp] theorem xorpsXmmXmmEffect_components {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (dst src : BitVec 5)
+    (s : X86.State τ) : (xorpsXmmXmmEffect p len dst src s).components = [.xmm dst, .rip] := rfl
 
 /-- XORPS writes no memory. -/
 theorem xorpsXmmXmmEffect_avoids (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (s : RamState)
@@ -40,19 +44,30 @@ theorem xorpsXmmXmmEffect_avoids (p : BitVec 64) (len : Nat) (dst src : BitVec 5
 
 /-- The step behind `xorps_xmm_xmm_triple_of_bytes`: from a ready state with the instruction in
 memory and the precondition, one `step` reaches a ready state with the effect `xorpsXmmXmmEffect`. -/
-theorem xorps_xmm_xmm_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
+theorem xorps_xmm_xmm_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) :
-    StepEffect (SsePre p) (codeRange p [0x0F, 0x57, modrm])
+    StepEffect (σ := σ) (SsePre p) (codeRange p [0x0F, 0x57, modrm])
       (xorpsXmmXmmEffect p 3 (gprNumber 0 0 (modrmReg modrm))
         (gprNumber 0 0 (modrmRm modrm))) := by
   rintro s h hcode ⟨rfl, hsse⟩
   refine ⟨_, xorps_xmm_xmm_step s h hsse modrm hmod hcode.bytesAt
-    (hcode.low (by simp) (by simp)), ReadyToStep.afterStep_writeResult_xmm h 3 _ _ _,
+    (hcode.below (by simp) (by simp)), ReadyToStep.afterStep_writeResult_xmm h 3 _ _ _,
     ⟨afterStep_writeResult_rip h 3 _ _ _, ?_, trivial,
       AgreesExcept.afterStep_writeResult_xmm s 3 _ _ _⟩⟩
   show Operand.read _ _ = _
   rw [Operand.read_afterStep_writeResult_xmm]
   simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
+
+theorem xorps_xmm_xmm_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    StepExact (σ := σ) (SsePre p) (codeRange p [0x0F, 0x57, modrm])
+      (xorpsXmmXmmEffect p 3 (gprNumber 0 0 (modrmReg modrm))
+        (gprNumber 0 0 (modrmRm modrm))) := by
+  apply StepExact.of_keeps
+  · rintro s h hcode ⟨rfl, hsse⟩
+    exact ⟨_, xorps_xmm_xmm_step s h hsse modrm hmod hcode.bytesAt
+      (hcode.below (by simp) (by simp)), rfl⟩
+  · simp [Component.isMem]
 
 /--
 The triple for `xorps xmm, xmm` (`0F 57 /r`, no prefix, `mod = 3`) at address `p`, for any ModRM
@@ -68,19 +83,30 @@ theorem xorps_xmm_xmm_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
 
 /-- The step behind `xorps_xmm_xmm_rex_triple_of_bytes`: from a ready state with the instruction in
 memory and the precondition, one `step` reaches a ready state with the effect `xorpsXmmXmmEffect`. -/
-theorem xorps_xmm_xmm_rex_effect_step [Bindings] (p : BitVec 64) (rex modrm : UInt8)
+theorem xorps_xmm_xmm_rex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8)
     (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3) :
-    StepEffect (SsePre p) (codeRange p [rex, 0x0F, 0x57, modrm])
+    StepEffect (σ := σ) (SsePre p) (codeRange p [rex, 0x0F, 0x57, modrm])
       (xorpsXmmXmmEffect p 4 (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
         (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))) := by
   rintro s h hcode ⟨rfl, hsse⟩
   refine ⟨_, xorps_xmm_xmm_rex_step s h hsse rex modrm hrex hmod hcode.bytesAt
-    (hcode.low (by simp) (by simp)), ReadyToStep.afterStep_writeResult_xmm h 4 _ _ _,
+    (hcode.below (by simp) (by simp)), ReadyToStep.afterStep_writeResult_xmm h 4 _ _ _,
     ⟨afterStep_writeResult_rip h 4 _ _ _, ?_, trivial,
       AgreesExcept.afterStep_writeResult_xmm s 4 _ _ _⟩⟩
   show Operand.read _ _ = _
   rw [Operand.read_afterStep_writeResult_xmm]
   simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
+
+theorem xorps_xmm_xmm_rex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8)
+    (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3) :
+    StepExact (σ := σ) (SsePre p) (codeRange p [rex, 0x0F, 0x57, modrm])
+      (xorpsXmmXmmEffect p 4 (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
+        (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))) := by
+  apply StepExact.of_keeps
+  · rintro s h hcode ⟨rfl, hsse⟩
+    exact ⟨_, xorps_xmm_xmm_rex_step s h hsse rex modrm hrex hmod hcode.bytesAt
+      (hcode.below (by simp) (by simp)), rfl⟩
+  · simp [Component.isMem]
 
 /--
 The triple for `xorps xmm, xmm` after a REX prefix (`rex 0F 57 /r`, `mod = 3`) at address `p`:
@@ -132,8 +158,8 @@ example [Bindings] (p : BitVec 64) :
   xorps_xmm_xmm_rex_triple_of_bytes p 0x44 0xC9 (by unfold RexPrefix; decide) (by decide)
 attribute [x86_compose] xorpsXmmXmmEffect
 
-@[x86_local] theorem xorpsXmmXmmEffect_local {p : BitVec 64} {len : Nat} {dst src : BitVec 5} :
-    Effect.Local (xorpsXmmXmmEffect p len dst src) := by
+@[x86_local] theorem xorpsXmmXmmEffect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64} {len : Nat} {dst src : BitVec 5} :
+    Effect.Local (σ := τ) (xorpsXmmXmmEffect p len dst src) := by
   effect_local [xorpsXmmXmmEffect]
 
 end X86Proofs

@@ -32,7 +32,7 @@ theorem rep_stosq_f2_step [inst : Bindings] (hstride : Prelude.UnitStringStride 
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [rep_stosq_f2_form hstride (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) haddr hrex2 hlock hw hcpu.es
     hdf hcount (hwr.of_external_eq rfl)] at hdecode
   have hpreserve : scanPreservesRepeat (0xAB : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -94,7 +94,7 @@ theorem rep_stosd_f2_step [inst : Bindings] (hstride : Prelude.UnitStringStride 
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [rep_stosd_f2_form hstride (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) haddr hrex2 hlock hosz hw hcpu.es
     hdf hcount (hwr.of_external_eq rfl)] at hdecode
   have hpreserve : scanPreservesRepeat (0xAB : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -157,7 +157,7 @@ theorem rep_stosw_f2_step [inst : Bindings] (hstride : Prelude.UnitStringStride 
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [rep_stosw_f2_form hstride (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) haddr hrex2 hlock hw hcpu.es
     hdf hcount (hwr.of_external_eq rfl)] at hdecode
   have hpreserve : scanPreservesRepeat (0xAB : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
@@ -218,7 +218,7 @@ theorem rep_stosb_f2_step [inst : Bindings] (hstride : Prelude.UnitStringStride 
   have ht : DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
     h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [rep_stosb_f2_form hstride (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) haddr hrex2 hlock hcpu.es
     hdf hcount (hwr.of_external_eq rfl)] at hdecode
   have hpreserve : scanPreservesRepeat (0xAA : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by

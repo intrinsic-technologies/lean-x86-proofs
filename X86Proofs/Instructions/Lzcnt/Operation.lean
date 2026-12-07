@@ -13,6 +13,11 @@ flags `none`. The instruction exists only if CPUID reports LZCNT (`F3 0F BD` is 
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- Result and flags of `lzcnt x`, with `u` the unspecified bits for OF, SF, AF, PF. -/
 def lzcntSpec {n : Nat} (u : Nat → Bool) (x : BitVec n) : BitVec n × StatusFlags :=
   let r := BitVec.ofNat n (leadingZeros x)
@@ -38,7 +43,7 @@ theorem lzcnt_operation {σ : Type} (s : X86.State σ) (n : Nat) (hn : n = 16 �
   rcases hn with rfl | rfl | rfl
   all_goals
     unfold X86.Instructions.Operations.LZCNT
-    simp only [x86_runtime, pure_bind, countLeadingZeroBits_run]
+    simp only [x86_runtime, countLeadingZeroBits_run]
     repeat spec_bind_rfl
     simp only [lzcntSpec, Int.pow_zero, Int.ediv_one, BitVec.ofInt_natCast]
     rw [setFlags_eq_of_store]

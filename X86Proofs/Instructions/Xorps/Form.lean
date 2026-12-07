@@ -25,7 +25,7 @@ theorem calculateRM_run_of_mod3 (rm : BitVec 3) (ctx : Instruction_Context)
     (hevex : ctx.evex_prefix_present = false) :
     Calculate_RM 3 rm ctx = .ok (gprNumber ctx.rex_b4 ctx.rex_b3 rm) := by
   unfold Calculate_RM
-  simp [hevex, HAnd.hAnd, AndOp.and, strictAnd, x86_runtime, bind, pure, Except.bind, Except.pure]
+  simp [hevex, HAnd.hAnd, AndOp.and, strictAnd, x86_runtime, pure, Except.pure]
   generalize ctx.rex_x3 = x3
   generalize ctx.rex_b4 = b4
   generalize ctx.rex_b3 = b3
@@ -38,7 +38,8 @@ SSE enabled and no `F2`/`F3`, LOCK, `66`, VEX or EVEX prefix, the form succeeds 
 set `Next_IP := ip` and write the destination (`reg`) xor the source (`rm`) to the destination
 (`writeResult`; an XMM write keeps bits 128–511 of the ZMM register).
 -/
-theorem xorps_xmm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
+theorem xorps_xmm_xmm_form {σ : Type} [PhysicalMemory σ] [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+    (s : X86.State σ) (ip : BitVec 64) (ctx : Instruction_Context)
     (reg rm : BitVec 3) (hmode : In64BitMode s) (hsse : Prelude.SupportedSSE Bindings.processor s)
     (hrep : ctx.rep_prefix = 0) (hlock : ctx.lock_prefix_present = false)
     (hosz : ctx.osz_prefix_present = false) (hvex : ctx.vex_prefix_present = false)
@@ -57,9 +58,6 @@ theorem xorps_xmm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Ins
     X86.CR0.TS => cr0TS_run hsse,
     X86.Instructions.Operations.PXOR => pxor_operation _ _]
   refine (writeXMM128_run _ _ _ hm').trans ?_
-  have hnum : ∀ (a b : BitVec 1) (c : BitVec 3), (BitVec.ofNat (2 + 3 : Int).toNat
-      ((BitVec.ofNat (1 + 1 : Int).toNat (a.toNat <<< Int.toNat 1 + b.toNat)).toNat <<<
-        Int.toNat 3 + c.toNat) : BitVec 5) = gprNumber a b c := fun _ _ _ => rfl
-  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, hnum]
+  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_gprNumber]
 
 end X86Proofs

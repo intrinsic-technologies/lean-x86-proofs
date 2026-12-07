@@ -47,7 +47,7 @@ theorem pshufhw_xmm_m128_imm8_step [Bindings] (s : RamState) (h : ReadyToStep s)
       ((pre ++ [0x0F]) ++ 0x70 :: am.modrm reg :: (am.tail ++ immBytes 8 imm)).length ≤ 2^32 := by
     rw [hlen2]; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hsse' (k : Nat) : Prelude.SupportedSSE Bindings.processor (afterFetches (beforeFetch s) k) :=
     SupportedSSE.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       hsse
@@ -126,7 +126,7 @@ theorem pshufhw_xmm_m128_imm8_a32_step [Bindings] (s : RamState) (h : ReadyToSte
       ((pre ++ [0x0F]) ++ 0x70 :: am.modrm reg :: (am.tail ++ immBytes 8 imm)).length ≤ 2^32 := by
     rw [hlen2]; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hsse' (k : Nat) : Prelude.SupportedSSE Bindings.processor (afterFetches (beforeFetch s) k) :=
     SupportedSSE.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       hsse

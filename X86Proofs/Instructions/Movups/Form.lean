@@ -26,11 +26,6 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-/-- The 5-bit register number the SSE forms compute from REX.R4, REX.R and the `reg` field. -/
-theorem concatBits_xmm_reg (a b : BitVec 1) (c : BitVec 3) : (BitVec.ofNat (2 + 3 : Int).toNat
-    ((BitVec.ofNat (1 + 1 : Int).toNat (a.toNat <<< Int.toNat 1 + b.toNat)).toNat <<<
-      Int.toNat 3 + c.toNat) : BitVec 5) = gprNumber a b c := rfl
-
 /--
 Layer 2 for `MOVUPS_XMMps_MEMps` (`0F 10 /r`, `mod ≠ 3`) through any segment (an FS/GS override
 or the flat data segment). In 64-bit mode, with address size 64, SSE enabled and no LOCK, `66`,
@@ -69,7 +64,7 @@ theorem movups_xmm_m_seg_form [Bindings] (s t : RamState) (ip : BitVec 64)
     Logical_Mem_Read => hread]
   have hm' : In64BitMode { dataAccess t "load" with Next_IP := next } := hmode.of_cs_lma_eq rfl rfl
   refine (writeXMM128_run _ _ _ hm').trans ?_
-  simp only [writeResult, Operand.write_xmm, concatBits_xmm_reg]
+  simp only [writeResult, Operand.write_xmm, concatBits_gprNumber]
 
 /--
 Layer 2 for `MOVUPS_XMMps_MEMps` (`0F 10 /r`, `mod ≠ 3`). In 64-bit mode, with address size 64,

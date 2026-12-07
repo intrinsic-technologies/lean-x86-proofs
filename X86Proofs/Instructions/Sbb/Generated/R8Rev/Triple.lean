@@ -5,18 +5,22 @@ import X86Proofs.Instructions.Sbb.Generated.R8.Triple
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem sbb_r8_r8_rev_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8) (c : Bool)
+variable {τ : Type} [PhysicalMemory τ] {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem sbb_r8_r8_rev_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8) (c : Bool)
     (hmod : modrmMod modrm = 3)
     (hreg8 : (modrmReg modrm).toNat < 4) (hrm8 : (modrmRm modrm).toNat < 4) :
-    StepEffect (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
       (codeRange p [0x1A, modrm])
       (sbbR8R8Effect p 2 (gprNumber 0 0 (modrmReg modrm))
         (gprNumber 0 0 (modrmRm modrm)) c) := by
   rintro s h hcode ⟨rfl, rfl⟩
   refine ⟨_, sbb_r8_r8_rev_step s h modrm hmod hreg8 hrm8 hcode.bytesAt
-    (hcode.low (by simp) (by simp)), sbb_r8_r8_rev_ready h modrm,
+    (hcode.below (by simp) (by simp)), sbb_r8_r8_rev_ready h modrm,
     ⟨afterStep_writeOutputs_rip h 2 _ _ 0 _, ?_, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeOutputs s 2 _ _ 0 _⟩⟩
   · show Operand.read _ _ = _
@@ -24,6 +28,19 @@ theorem sbb_r8_r8_rev_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8) (c 
     simp only [Operand.read_writeOutputs_self_merge, sbbSpec, Operand.read_afterFetches,
       Operand.read_beforeFetch, afterFetches_RFLAGS, beforeFetch_RFLAGS]
   · exact StatusFlagsOutcome.allows_ofStatusFlags _
+
+theorem sbb_r8_r8_rev_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8) (c : Bool)
+    (hmod : modrmMod modrm = 3)
+    (hreg8 : (modrmReg modrm).toNat < 4) (hrm8 : (modrmRm modrm).toNat < 4) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+      (codeRange p [0x1A, modrm])
+      (sbbR8R8Effect p 2 (gprNumber 0 0 (modrmReg modrm))
+        (gprNumber 0 0 (modrmRm modrm)) c) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain ⟨rfl, rfl⟩ := hpre
+      exact ⟨_, sbb_r8_r8_rev_step s h modrm hmod hreg8 hrm8 hcode.bytesAt
+        (hcode.below (by simp) (by simp)), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem sbb_r8_r8_rev_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8) (c : Bool)
     (hmod : modrmMod modrm = 3)
@@ -35,15 +52,15 @@ theorem sbb_r8_r8_rev_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
   Triple.of_effect (fun s _ => sbbR8R8Effect_avoids p _ _ _ _ s _)
     (sbb_r8_r8_rev_effect_step p modrm c hmod hreg8 hrm8)
 
-theorem sbb_r8_r8_rev_rex_effect_step [Bindings] (p : BitVec 64) (rex modrm : UInt8) (c : Bool)
+theorem sbb_r8_r8_rev_rex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8) (c : Bool)
     (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3) :
-    StepEffect (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
       (codeRange p [rex, 0x1A, modrm])
       (sbbR8R8Effect p 3 (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
         (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) c) := by
   rintro s h hcode ⟨rfl, rfl⟩
   refine ⟨_, sbb_r8_r8_rev_rex_step s h rex modrm hrex hmod hcode.bytesAt
-    (hcode.low (by simp) (by simp)), sbb_r8_r8_rev_rex_ready h rex modrm,
+    (hcode.below (by simp) (by simp)), sbb_r8_r8_rev_rex_ready h rex modrm,
     ⟨afterStep_writeOutputs_rip h 3 _ _ 0 _, ?_, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeOutputs s 3 _ _ 0 _⟩⟩
   · show Operand.read _ _ = _
@@ -51,6 +68,18 @@ theorem sbb_r8_r8_rev_rex_effect_step [Bindings] (p : BitVec 64) (rex modrm : UI
     simp only [Operand.read_writeOutputs_self_merge, sbbSpec, Operand.read_afterFetches,
       Operand.read_beforeFetch, afterFetches_RFLAGS, beforeFetch_RFLAGS]
   · exact StatusFlagsOutcome.allows_ofStatusFlags _
+
+theorem sbb_r8_r8_rev_rex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8) (c : Bool)
+    (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+      (codeRange p [rex, 0x1A, modrm])
+      (sbbR8R8Effect p 3 (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
+        (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) c) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain ⟨rfl, rfl⟩ := hpre
+      exact ⟨_, sbb_r8_r8_rev_rex_step s h rex modrm hrex hmod hcode.bytesAt
+        (hcode.below (by simp) (by simp)), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem sbb_r8_r8_rev_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex modrm : UInt8) (c : Bool)
     (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3) :
@@ -73,13 +102,13 @@ theorem sbb_r8_r8_rev_triple [Bindings] (p : BitVec 64) (dst src : BitVec 4) (c 
   · rw [hbytes, ← hdst, ← hsrc]
     exact sbb_r8_r8_rev_rex_triple_of_bytes p rex modrm c hrex hmod
 
-theorem sbb_r8_r8_rev_norex_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8) (c : Bool)
+theorem sbb_r8_r8_rev_norex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8) (c : Bool)
     (hmod : modrmMod modrm = 3) :
-    StepEffect (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
       (codeRange p [0x1A, modrm])
       (sbbR8R8NoRexEffect p 2 (modrmReg modrm) (modrmRm modrm) c) := by
   rintro s h hcode ⟨rfl, rfl⟩
-  have hs := sbb_r8_r8_rev_norex_step s h modrm hmod hcode.bytesAt (hcode.low (by simp) (by simp))
+  have hs := sbb_r8_r8_rev_norex_step s h modrm hmod hcode.bytesAt (hcode.below (by simp) (by simp))
   have hr := sbb_r8_r8_rev_norex_ready h modrm
   simp only [writeOutputs_byteReg] at hs hr
   refine ⟨_, hs, hr,
@@ -92,6 +121,19 @@ theorem sbb_r8_r8_rev_norex_effect_step [Bindings] (p : BitVec 64) (modrm : UInt
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch, afterFetches_RFLAGS,
       beforeFetch_RFLAGS]
     exact StatusFlagsOutcome.allows_ofStatusFlags _
+
+theorem sbb_r8_r8_rev_norex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8) (c : Bool)
+    (hmod : modrmMod modrm = 3) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧ (StatusFlags.ofRFLAGS s.RFLAGS).CF = c)
+      (codeRange p [0x1A, modrm])
+      (sbbR8R8NoRexEffect p 2 (modrmReg modrm) (modrmRm modrm) c) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain ⟨rfl, rfl⟩ := hpre
+      have hs := sbb_r8_r8_rev_norex_step s h modrm hmod hcode.bytesAt
+        (hcode.below (by simp) (by simp))
+      simp only [writeOutputs_byteReg] at hs
+      exact ⟨_, hs, rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem sbb_r8_r8_rev_norex_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8) (c : Bool)
     (hmod : modrmMod modrm = 3) :

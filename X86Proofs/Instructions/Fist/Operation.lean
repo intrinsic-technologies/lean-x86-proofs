@@ -40,7 +40,5 @@ theorem fist_operation (s : RamState) (x : BitVec 80) (N : Nat) (hN : N = 16 ∨
     simp only [setExceptionFlags_or]
     spec_bind_with (liftM_run_of_ok (bit_eq _) _)
     spec_run [FP87.Is_Unmasked_Pre_Computation_Exception => isUnmaskedPre_masked _ _ (by exact hm)]
-    simp only [Int.reduceToNat, extractLsb'_zero_self]
-    rfl
 
 end X86Proofs

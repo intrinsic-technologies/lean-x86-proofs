@@ -5,9 +5,13 @@ import X86Proofs.Instructions.Test.Generated.RR.Triple
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
 
-def testR8R8Effect (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (s : RamState) : Effect :=
+variable {τ : Type} [PhysicalMemory τ] {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+def testR8R8Effect (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (s : X86.State τ) : Effect :=
   let a := (Operand.reg dst : Operand 8).read s
   let b := (Operand.reg src : Operand 8).read s
   let r := a &&& b
@@ -16,14 +20,14 @@ def testR8R8Effect (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (s : RamStat
     flags := some (testFlags r) }
 
 @[simp] theorem testR8R8Effect_components (p : BitVec 64) (len : Nat)
-    (dst src : BitVec 5) (s : RamState) :
+    (dst src : BitVec 5) (s : X86.State τ) :
     (testR8R8Effect p len dst src s).components = [.flags, .rip] := rfl
 
 theorem testR8R8Effect_avoids (p : BitVec 64) (len : Nat) (dst src : BitVec 5)
-    (s : RamState) (code : CodeMap) : (testR8R8Effect p len dst src s).Avoids code :=
+    (s : X86.State τ) (code : CodeMap) : (testR8R8Effect p len dst src s).Avoids code :=
   Effect.Avoids.of_noMem (by simp [Component.Covers]) code
 
-def testR8R8NoRexEffect (p : BitVec 64) (len : Nat) (dst src : BitVec 3) (s : RamState) : Effect :=
+def testR8R8NoRexEffect (p : BitVec 64) (len : Nat) (dst src : BitVec 3) (s : X86.State τ) : Effect :=
   let a := (Operand.byteReg dst).read s
   let b := (Operand.byteReg src).read s
   let r := a &&& b
@@ -32,26 +36,38 @@ def testR8R8NoRexEffect (p : BitVec 64) (len : Nat) (dst src : BitVec 3) (s : Ra
     flags := some (testFlags r) }
 
 @[simp] theorem testR8R8NoRexEffect_components (p : BitVec 64) (len : Nat)
-    (dst src : BitVec 3) (s : RamState) :
+    (dst src : BitVec 3) (s : X86.State τ) :
     (testR8R8NoRexEffect p len dst src s).components =
       [.flags, .rip] := rfl
 
 theorem testR8R8NoRexEffect_avoids (p : BitVec 64) (len : Nat) (dst src : BitVec 3)
-    (s : RamState) (code : CodeMap) : (testR8R8NoRexEffect p len dst src s).Avoids code :=
+    (s : X86.State τ) (code : CodeMap) : (testR8R8NoRexEffect p len dst src s).Avoids code :=
   Effect.Avoids.of_noMem (by simp [Component.Covers]) code
 
-theorem test_r8_r8_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
+theorem test_r8_r8_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3)
     (hreg8 : (modrmReg modrm).toNat < 4) (hrm8 : (modrmRm modrm).toNat < 4) :
-    StepEffect (fun s => s.RIP = p) (codeRange p [0x84, modrm])
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p [0x84, modrm])
       (testR8R8Effect p 2 (gprNumber 0 0 (modrmRm modrm))
         (gprNumber 0 0 (modrmReg modrm))) := by
   rintro s h hcode rfl
   refine ⟨_, test_r8_r8_step s h modrm hmod hreg8 hrm8 hcode.bytesAt
-    (hcode.low (by simp) (by simp)), test_r8_r8_ready h modrm,
+    (hcode.below (by simp) (by simp)), test_r8_r8_ready h modrm,
     ⟨afterStep_writeFlagsOutputs_rip h 2 _ 1 _, trivial, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeFlagsOutputs s 2 _ 1 _⟩⟩
   · exact ⟨rfl, rfl, trivial, rfl, rfl, rfl⟩
+
+theorem test_r8_r8_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3)
+    (hreg8 : (modrmReg modrm).toNat < 4) (hrm8 : (modrmRm modrm).toNat < 4) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p [0x84, modrm])
+      (testR8R8Effect p 2 (gprNumber 0 0 (modrmRm modrm))
+        (gprNumber 0 0 (modrmReg modrm))) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain rfl := hpre
+      exact ⟨_, test_r8_r8_step s h modrm hmod hreg8 hrm8 hcode.bytesAt
+        (hcode.below (by simp) (by simp)), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem test_r8_r8_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3)
@@ -62,17 +78,28 @@ theorem test_r8_r8_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
   Triple.of_effect (fun s _ => testR8R8Effect_avoids p _ _ _ s _)
     (test_r8_r8_effect_step p modrm hmod hreg8 hrm8)
 
-theorem test_r8_r8_rex_effect_step [Bindings] (p : BitVec 64) (rex modrm : UInt8)
+theorem test_r8_r8_rex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8)
     (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3) :
-    StepEffect (fun s => s.RIP = p) (codeRange p [rex, 0x84, modrm])
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p [rex, 0x84, modrm])
       (testR8R8Effect p 3 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))
         (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))) := by
   rintro s h hcode rfl
   refine ⟨_, test_r8_r8_rex_step s h rex modrm hrex hmod hcode.bytesAt
-    (hcode.low (by simp) (by simp)), test_r8_r8_rex_ready h rex modrm,
+    (hcode.below (by simp) (by simp)), test_r8_r8_rex_ready h rex modrm,
     ⟨afterStep_writeFlagsOutputs_rip h 3 _ 1 _, trivial, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeFlagsOutputs s 3 _ 1 _⟩⟩
   · exact ⟨rfl, rfl, trivial, rfl, rfl, rfl⟩
+
+theorem test_r8_r8_rex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex modrm : UInt8)
+    (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p [rex, 0x84, modrm])
+      (testR8R8Effect p 3 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))
+        (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain rfl := hpre
+      exact ⟨_, test_r8_r8_rex_step s h rex modrm hrex hmod hcode.bytesAt
+        (hcode.below (by simp) (by simp)), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem test_r8_r8_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex modrm : UInt8)
     (hrex : RexPrefix rex.toBitVec) (hmod : modrmMod modrm = 3) :
@@ -93,18 +120,29 @@ theorem test_r8_r8_triple [Bindings] (p : BitVec 64) (dst src : BitVec 4) :
   · rw [hbytes, ← hdst, ← hsrc]
     exact test_r8_r8_rex_triple_of_bytes p rex modrm hrex hmod
 
-theorem test_r8_r8_norex_effect_step [Bindings] (p : BitVec 64) (modrm : UInt8)
+theorem test_r8_r8_norex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) :
-    StepEffect (fun s => s.RIP = p) (codeRange p [0x84, modrm])
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p [0x84, modrm])
       (testR8R8NoRexEffect p 2 (modrmRm modrm) (modrmReg modrm)) := by
   rintro s h hcode rfl
-  have hs := test_r8_r8_norex_step s h modrm hmod hcode.bytesAt (hcode.low (by simp) (by simp))
+  have hs := test_r8_r8_norex_step s h modrm hmod hcode.bytesAt (hcode.below (by simp) (by simp))
   have hr := test_r8_r8_norex_ready h modrm
   refine ⟨_, hs, hr,
     ⟨afterStep_writeFlagsOutputs_rip h 2 _ 1 _, trivial, StatusFlagsOutcome.allows_store ?_ _,
       AgreesExcept.afterStep_writeFlagsOutputs s 2 _ 1 _⟩⟩
   · simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
     exact ⟨rfl, rfl, trivial, rfl, rfl, rfl⟩
+
+theorem test_r8_r8_norex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p [0x84, modrm])
+      (testR8R8NoRexEffect p 2 (modrmRm modrm) (modrmReg modrm)) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain rfl := hpre
+      have hs := test_r8_r8_norex_step s h modrm hmod hcode.bytesAt
+        (hcode.below (by simp) (by simp))
+      exact ⟨_, hs, rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem test_r8_r8_norex_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) :
@@ -122,11 +160,11 @@ theorem test_r8_r8_norex_triple [Bindings] (p : BitVec 64) (dst src : BitVec 3) 
 attribute [x86_compose] testR8R8Effect testR8R8NoRexEffect
 
 @[x86_local] theorem testR8R8Effect_local {p : BitVec 64} {len : Nat} {dst src : BitVec 5} :
-    Effect.Local (testR8R8Effect p len dst src) := by
+    Effect.Local (σ := τ) (testR8R8Effect p len dst src) := by
   effect_local [testR8R8Effect]
 
 @[x86_local] theorem testR8R8NoRexEffect_local {p : BitVec 64} {len : Nat} {dst src : BitVec 3} :
-    Effect.Local (testR8R8NoRexEffect p len dst src) := by
+    Effect.Local (σ := τ) (testR8R8NoRexEffect p len dst src) := by
   effect_local [testR8R8NoRexEffect]
 
 end X86Proofs

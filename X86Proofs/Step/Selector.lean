@@ -57,11 +57,11 @@ theorem isValidSegmentIndex_read (r : BitVec 3) (hr : r.toNat < 6) :
 @[simp] theorem segSelector_gs {σ : Type} (s : X86.State σ) : segSelector s 5 = s.GS.selector := rfl
 
 /-- The fetches of a step keep the segment registers. -/
-@[simp] theorem segSelector_afterFetches (s : RamState) (k : Nat) (r : BitVec 3) :
+@[simp] theorem segSelector_afterFetches {σ : Type} (s : X86.State σ) (k : Nat) (r : BitVec 3) :
     segSelector (afterFetches s k) r = segSelector s r := rfl
 
 /-- The start of a step keeps the segment registers. -/
-@[simp] theorem segSelector_beforeFetch (s : RamState) (r : BitVec 3) :
+@[simp] theorem segSelector_beforeFetch {σ : Type} (s : X86.State σ) (r : BitVec 3) :
     segSelector (beforeFetch s) r = segSelector s r := rfl
 
 end X86Proofs

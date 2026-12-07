@@ -26,6 +26,12 @@ The 5-bit register number lean-x86 builds from the REX2 bit `hi4`, the REX bit `
 def gprNumber (hi4 hi3 : BitVec 1) (low : BitVec 3) : BitVec 5 :=
   BitVec.ofNat 5 (((BitVec.ofNat 2 (hi4.toNat <<< 1 + hi3.toNat)).toNat <<< 3) + low.toNat)
 
+/-- lean-x86's register number `concatBits (concatBits hi4 hi3) low` is `gprNumber hi4 hi3 low`. -/
+@[simp] theorem concatBits_gprNumber (hi4 hi3 : BitVec 1) (low : BitVec 3) :
+    X86.Runtime.concatBits (leftSize := 2) (rightSize := 3)
+      (X86.Runtime.concatBits (leftSize := 1) (rightSize := 1) hi4 hi3) low = gprNumber hi4 hi3 low :=
+  rfl
+
 /-- The slot of register number `r` in `State.GPR`. -/
 def gprIndex (r : BitVec 5) : Fin 32 := ⟨r.toNat, r.isLt⟩
 
@@ -53,7 +59,7 @@ theorem readGPR_run_eq_get {σ : Type} (s : X86.State σ) (index : Fin 32)
     (do
       X86.Runtime.assert (decide (N ≤ 64))
       let value ← X86.GPR.get (Int.ofNat index.val)
-      X86.Runtime.CheckedSlice.read value 0 N :
+      pure (X86.Runtime.BitSlice.get value 0 N) :
         X86.Runtime.SpecM X86.Exception (X86.State σ) (X86.Runtime.Bits N)).run s := by
   unfold Read_GPR
   simp only [hn, decide_true, x86_runtime, pure_bind]
@@ -106,7 +112,7 @@ theorem readGPR64_run {σ : Type} (s : X86.State σ) (r : BitVec 5) (mode : In64
   simp only [gprIndex, BitVec.ofNat_toNat, BitVec.setWidth_eq] at h
   rw [h]
   have hindex : (r.toNat : Int) < 32 := by have := r.isLt; omega
-  simp [X86.GPR.get, x86_runtime, X86.Runtime.CheckedSlice.read, hindex]
+  simp [X86.GPR.get, x86_runtime, hindex]
   rfl
 
 /-- In 64-bit mode, `Write_GPR r v` (64-bit `v`) sets register `r` to `v` and changes nothing else. -/
@@ -137,7 +143,7 @@ theorem readGPR_run {σ : Type} (s : X86.State σ) (r : BitVec 5) (N : Int) (h0 
   simp only [gprIndex, BitVec.ofNat_toNat, BitVec.setWidth_eq] at h
   rw [h, BitVec.setWidth_eq_extractLsb' (by omega)]
   have hindex : (r.toNat : Int) < 32 := by have := r.isLt; omega
-  simp [X86.GPR.get, x86_runtime, X86.Runtime.CheckedSlice.read, hindex, h64, h0]
+  simp [X86.GPR.get, x86_runtime, hindex, h64]
   rfl
 
 /--
@@ -352,14 +358,11 @@ theorem gprNumber_zero_lt_four {low : BitVec 3} (h : low.toNat < 4) : (gprNumber
   rw [gprNumber_zero_toNat]
   exact h
 
-/-- The low `N` bits (`0 ≤ N ≤ 64`) of a 64-bit value, as lean-x86's checked slice reads them. -/
-theorem checkedSliceRead_zero_run {σ : Type} (s : X86.State σ) (x : BitVec 64) (N : Int) (h0 : 0 ≤ N)
-    (h64 : N ≤ 64) :
-    (X86.Runtime.CheckedSlice.read x 0 N :
-      X86.Runtime.SpecM X86.Exception (X86.State σ) (X86.Runtime.Bits N)).run s =
-      (.ok (x.setWidth N.toNat), s) := by
+/-- The low `N` bits (`0 ≤ N ≤ 64`) of a 64-bit value, as lean-x86's slice `x[0 +: N]` reads them. -/
+theorem bitSliceGet_zero {x : BitVec 64} {N : Int} (h0 : 0 ≤ N) (h64 : N ≤ 64) :
+    X86.Runtime.BitSlice.get x 0 N = x.setWidth N.toNat := by
   rw [BitVec.setWidth_eq_extractLsb' (by omega)]
-  simp [X86.Runtime.CheckedSlice.read, x86_runtime, h0, h64]
+  simp [x86_runtime]
 
 /-- `RAX` returns register 0. -/
 theorem rax_run {σ : Type} (s : X86.State σ) :
@@ -440,7 +443,7 @@ theorem al_run {σ : Type} (s : X86.State σ) :
     (AL : Runtime.SpecM Exception (X86.State σ) (BitVec 8)).run s =
       (.ok (s.GPR[gprIndex 0].setWidth 8), s) := by
   rw [BitVec.setWidth_eq_extractLsb' (by decide)]
-  simp [AL, X86.GPR.get, X86.Runtime.CheckedSlice.read, x86_runtime]
+  simp [AL, X86.GPR.get, x86_runtime]
   rfl
 
 /-- `CL` returns the low byte of register 1 (the count of a shift or rotate by CL). -/
@@ -448,7 +451,7 @@ theorem cl_run {σ : Type} (s : X86.State σ) :
     (CL : Runtime.SpecM Exception (X86.State σ) (BitVec 8)).run s =
       (.ok (s.GPR[gprIndex 1].setWidth 8), s) := by
   rw [BitVec.setWidth_eq_extractLsb' (by decide)]
-  simp [CL, X86.GPR.get, X86.Runtime.CheckedSlice.read, x86_runtime]
+  simp [CL, X86.GPR.get, x86_runtime]
   rfl
 
 /-- `AL_write v` replaces the low byte of register 0 with `v`, keeping the bits above
@@ -517,7 +520,7 @@ theorem ax_run {σ : Type} (s : X86.State σ) :
     (AX : Runtime.SpecM Exception (X86.State σ) (BitVec 16)).run s =
       (.ok (s.GPR[gprIndex 0].setWidth 16), s) := by
   rw [BitVec.setWidth_eq_extractLsb' (by decide)]
-  simp [AX, X86.GPR.get, X86.Runtime.CheckedSlice.read, x86_runtime]
+  simp [AX, X86.GPR.get, x86_runtime]
   rfl
 
 /-- `DX` returns the low 16 bits of register 2. -/
@@ -525,7 +528,7 @@ theorem dx_run {σ : Type} (s : X86.State σ) :
     (DX : Runtime.SpecM Exception (X86.State σ) (BitVec 16)).run s =
       (.ok (s.GPR[gprIndex 2].setWidth 16), s) := by
   rw [BitVec.setWidth_eq_extractLsb' (by decide)]
-  simp [DX, X86.GPR.get, X86.Runtime.CheckedSlice.read, x86_runtime]
+  simp [DX, X86.GPR.get, x86_runtime]
   rfl
 
 /-- `EAX` returns the low 32 bits of register 0. -/
@@ -533,7 +536,7 @@ theorem eax_run {σ : Type} (s : X86.State σ) :
     (EAX : Runtime.SpecM Exception (X86.State σ) (BitVec 32)).run s =
       (.ok (s.GPR[gprIndex 0].setWidth 32), s) := by
   rw [BitVec.setWidth_eq_extractLsb' (by decide)]
-  simp [EAX, RAX, X86.GPR.get, X86.Runtime.CheckedSlice.read, x86_runtime]
+  simp [EAX, RAX, X86.GPR.get, x86_runtime]
   rfl
 
 /-- `EDX` returns the low 32 bits of register 2. -/
@@ -541,7 +544,7 @@ theorem edx_run {σ : Type} (s : X86.State σ) :
     (EDX : Runtime.SpecM Exception (X86.State σ) (BitVec 32)).run s =
       (.ok (s.GPR[gprIndex 2].setWidth 32), s) := by
   rw [BitVec.setWidth_eq_extractLsb' (by decide)]
-  simp [EDX, RDX, X86.GPR.get, X86.Runtime.CheckedSlice.read, x86_runtime]
+  simp [EDX, RDX, X86.GPR.get, x86_runtime]
   rfl
 
 /-- `ECX` returns the low 32 bits of register 1 (CMPXCHG8B's ECX:EBX). -/
@@ -549,7 +552,7 @@ theorem ecx_run {σ : Type} (s : X86.State σ) :
     (ECX : Runtime.SpecM Exception (X86.State σ) (BitVec 32)).run s =
       (.ok (s.GPR[gprIndex 1].setWidth 32), s) := by
   rw [BitVec.setWidth_eq_extractLsb' (by decide)]
-  simp [ECX, X86.Runtime.CheckedSlice.read, x86_runtime]
+  simp [ECX, x86_runtime]
   rfl
 
 /-- `EBX` returns the low 32 bits of register 3 (CMPXCHG8B's ECX:EBX). -/
@@ -557,7 +560,7 @@ theorem ebx_run {σ : Type} (s : X86.State σ) :
     (EBX : Runtime.SpecM Exception (X86.State σ) (BitVec 32)).run s =
       (.ok (s.GPR[gprIndex 3].setWidth 32), s) := by
   rw [BitVec.setWidth_eq_extractLsb' (by decide)]
-  simp [EBX, X86.Runtime.CheckedSlice.read, x86_runtime]
+  simp [EBX, x86_runtime]
   rfl
 
 /-- `AX_write v` replaces the low 16 bits of register 0 with `v` (`mergeGPR 16`). -/

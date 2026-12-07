@@ -7,6 +7,10 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
 theorem btr_m_imm8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hlen : pre.length ≤ 6) (n : Nat) (hn : n = 64 ∨ n = 32)
     (hsize : (scanContext s.DS (PrefixSegments.ofState s) pre).operand_size = n)
@@ -40,7 +44,7 @@ theorem btr_m_imm8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : Lis
       ((pre ++ [0x0F]) ++ 0xBA :: am.modrm 6 :: (am.tail ++ immBytes 8 imm)).length ≤ 2^32 := by
     rw [hlen2]; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy1_run_of_BA_r6_memory s h _ (pre.length + 1) (am.modrm 6)
     (by rw [AddrMode.modrmMod_modrm]; exact am.mod_ne_three) (AddrMode.modrmReg_modrm _ _) hcode hlow'
     (getElem?_pre_esc_op _ _ _ _) (getElem?_pre_esc_modrm _ _ _ _) (by omega) _ hrex2 hlock
@@ -106,7 +110,7 @@ theorem btr_m_imm8_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre :
       ((pre ++ [0x0F]) ++ 0xBA :: am.modrm 6 :: (am.tail ++ immBytes 8 imm)).length ≤ 2^32 := by
     rw [hlen2]; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy1_run_of_BA_r6_memory s h _ (pre.length + 1) (am.modrm 6)
     (by rw [AddrMode.modrmMod_modrm]; exact am.mod_ne_three) (AddrMode.modrmReg_modrm _ _) hcode hlow'
     (getElem?_pre_esc_op _ _ _ _) (getElem?_pre_esc_modrm _ _ _ _) (by omega) _ hrex2 hlock
@@ -172,7 +176,7 @@ theorem btr_m16_imm8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : L
       ((pre ++ [0x0F]) ++ 0xBA :: am.modrm 6 :: (am.tail ++ immBytes 8 imm)).length ≤ 2^32 := by
     rw [hlen2]; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy1_run_of_BA_r6_memory s h _ (pre.length + 1) (am.modrm 6)
     (by rw [AddrMode.modrmMod_modrm]; exact am.mod_ne_three) (AddrMode.modrmReg_modrm _ _) hcode hlow'
     (getElem?_pre_esc_op _ _ _ _) (getElem?_pre_esc_modrm _ _ _ _) (by omega) _ hrex2 hlock
@@ -238,7 +242,7 @@ theorem btr_m16_imm8_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre
       ((pre ++ [0x0F]) ++ 0xBA :: am.modrm 6 :: (am.tail ++ immBytes 8 imm)).length ≤ 2^32 := by
     rw [hlen2]; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy1_run_of_BA_r6_memory s h _ (pre.length + 1) (am.modrm 6)
     (by rw [AddrMode.modrmMod_modrm]; exact am.mod_ne_three) (AddrMode.modrmReg_modrm _ _) hcode hlow'
     (getElem?_pre_esc_op _ _ _ _) (getElem?_pre_esc_modrm _ _ _ _) (by omega) _ hrex2 hlock

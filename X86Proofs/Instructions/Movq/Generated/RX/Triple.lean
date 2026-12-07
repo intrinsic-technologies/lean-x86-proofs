@@ -7,27 +7,32 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
 
-def movqR64XmmEffect (p : BitVec 64) (len : Nat) (dst src : BitVec 5) (s : RamState) :
-    Effect :=
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
+def movqR64XmmEffect {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat) (dst src : BitVec 5)
+    (s : X86.State τ) : Effect :=
   let a := (Operand.xmm src : Operand 128).read s
   { rip := p + BitVec.ofNat 64 len
     writes := [⟨(Operand.reg dst : Operand 64), movdSpec 64 64 a⟩] }
 
-@[simp] theorem movqR64XmmEffect_components (p : BitVec 64) (len : Nat) (dst src : BitVec 5)
-    (s : RamState) : (movqR64XmmEffect p len dst src s).components = [.reg dst, .rip] := rfl
+@[simp] theorem movqR64XmmEffect_components {τ : Type} [PhysicalMemory τ] (p : BitVec 64) (len : Nat)
+    (dst src : BitVec 5) (s : X86.State τ) :
+    (movqR64XmmEffect p len dst src s).components = [.reg dst, .rip] := rfl
 
-theorem movq_r64_xmm_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem movq_r64_xmm_rex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
     (hr : RexWPrefix rex.toBitVec) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) :
-    StepEffect
+    StepEffect (σ := σ)
       (Sse2Pre p)
       (codeRange p ([0x66, rex, 0x0F, 0x7E, modrm]))
       (movqR64XmmEffect p 5 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))
         (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))) := by
   rintro s h hcode ⟨⟨hp, hsse⟩, hfeat⟩
   subst hp
-  have hlow : s.RIP.toNat + 5 ≤ 2^32 := by
-    have := hcode.low (by simp) (by simp)
+  have hlow : s.RIP.toNat + 5 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
     simp only [List.length_cons, List.length_nil] at this
     omega
   have hc := scanContext_66_rex s.DS (PrefixSegments.ofState s) hr.rexPrefix
@@ -50,6 +55,29 @@ theorem movq_r64_xmm_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
   show Operand.read _ _ = _
   rw [Operand.read_afterStep]
   simp only [Operand.read_writeResult_self, Operand.read_afterFetches, Operand.read_beforeFetch]
+
+theorem movq_r64_xmm_rex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hr : RexWPrefix rex.toBitVec) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    StepExact (σ := σ)
+      (Sse2Pre p)
+      (codeRange p ([0x66, rex, 0x0F, 0x7E, modrm]))
+      (movqR64XmmEffect p 5 (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))
+        (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+    obtain ⟨⟨hp, hsse⟩, hfeat⟩ := hpre
+    subst hp
+    have hlow : s.RIP.toNat + 5 ≤ memoryLimit σ := by
+      have := hcode.below (by simp) (by simp)
+      simp only [List.length_cons, List.length_nil] at this
+      omega
+    have hc := scanContext_66_rex s.DS (PrefixSegments.ofState s) hr.rexPrefix
+    exact ⟨_, movq_r64_xmm_step s h hsse hfeat [0x66, rex]
+      (by simp [scanPrefix_66, hr.rexPrefix.scanPrefix]) (by simp)
+      (by rw [hc]; rfl) (by rw [hc]; rfl) (by rw [hc]; rfl)
+      (by rw [hc]; rfl) (by rw [hc]; exact hr.rex_w s.DS)
+      modrm hmod hcode.bytesAt hlow, rfl⟩)
+    (fun _ _ => by simp [movqR64XmmEffect_components, Component.isMem])
 
 theorem movq_r64_xmm_rex_triple_of_bytes [Bindings]
     (p : BitVec 64) (rex : UInt8)
@@ -75,8 +103,8 @@ theorem movq_r64_xmm_triple [Bindings] (p : BitVec 64) (dst src : BitVec 4) :
 
 attribute [x86_compose] movqR64XmmEffect
 
-@[x86_local] theorem movqR64XmmEffect_local {p : BitVec 64} {len : Nat} {dst src : BitVec 5} :
-    Effect.Local (movqR64XmmEffect p len dst src) := by
+@[x86_local] theorem movqR64XmmEffect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64} {len : Nat}
+    {dst src : BitVec 5} : Effect.Local (σ := τ) (movqR64XmmEffect p len dst src) := by
   effect_local [movqR64XmmEffect]
 
 end X86Proofs

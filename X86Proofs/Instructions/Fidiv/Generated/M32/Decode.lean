@@ -14,11 +14,11 @@ theorem decodeLegacy0_run_of_fidiv_m32 [Bindings] (s : RamState) (h : ReadyToSte
     (ctx : Instruction_Context) (hrex2 : ctx.rex2_prefix_present = false) :
     (Decode_Legacy_0 (BitVec.add s.RIP (BitVec.ofNat 64 j)) ctx).run
         (afterFetches (beforeFetch s) (j + 1)) =
-      (X86.Instructions.FIDIV_ST0_MEMmem32int (BitVec.add s.RIP (BitVec.ofNat 64 (j + 2))) ctx
+      some ((X86.Instructions.FIDIV_ST0_MEMmem32int (BitVec.add s.RIP (BitVec.ofNat 64 (j + 2))) ctx
         (modrmMod modrm) (modrmReg modrm) (modrmRm modrm) 0xDA).run
-          (afterFetches (beforeFetch s) (j + 3)) := by
+          (afterFetches (beforeFetch s) (j + 3))) := by
   rw [← add_ofNat_add]
-  exact decodeLegacy0_run_of_modrm_at_partial s h bytes j 0xDA modrm hcode hlow hop hm hj
+  exact decodeLegacy0_run_of_modrm_at s h bytes j 0xDA modrm hcode hlow hop hm hj
     ctx _ _ (fun a u hf hmode => decodeLegacy0_run_of_opcodeDA a u _ ctx hrex2 hf hmode)
     (fun a u hf hmode hfe => decodeLegacy0OpcodeDA_run_of_r6_memory a u _ ctx _ hmod
       hreg hmode hfe hf)

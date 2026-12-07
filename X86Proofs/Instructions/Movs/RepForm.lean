@@ -14,7 +14,8 @@ With the binding returning stride 1 for positive counts (`Prelude.UnitStringStri
 one `movsSpec 64` followed by `repCount` (`rep_movsq_form`). With RCX = 0 nothing is copied and the
 flag is cleared (`rep_movsq_form_zero`). Behind an FS or GS prefix the source is at
 `segBase + RSI` (`rep_movsq_seg_form`, used by the `rep_string` family's `_seg` chain). This is
-the one file that unfolds `REP_MOVSQ_0` (architecture rule 5); `rep_movsq_a32_form` and
+the one file that unfolds `REP_MOVSQ_0` (architecture rule 5); `rep_movsq_form_data` is its form
+on any machine with a data model (and `rep_movsq_form_zero` holds on any machine); `rep_movsq_a32_form` and
 `rep_movsq_a32_form_zero` are its forms at address size 32 (`67`), and `rep_movsq_down_form`
 its form with DF = 1, used by the generated `_a32` and DF = 1 chains.
 -/
@@ -56,12 +57,9 @@ theorem rep_movsq_form [inst : Bindings] (hstride : Prelude.UnitStringStride ins
     show ((1 : BitVec 1) == 0) = false from rfl]
   rw [specM_bind_run (modify (fun a : RamState => { a with Next_IP := ip })) _ (s := t) rfl]
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  have hslice (a : RamState) (v : BitVec 64) : (X86.Runtime.CheckedSlice.read v 0 64 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run a = (.ok v, a) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
   rw [specM_bind_run _ _ (rcx_run _)]
-  refine (specM_bind_run _ _ (hslice _ _)).trans ?_
   simp only [hlock, hrex2, hw] at hop
   have hnz : (X86.Runtime.Unsigned (rcx.read { t with Next_IP := ip }) == (0 : Int)) = false := by
     simp only [x86_runtime, beq_eq_false_iff_ne]
@@ -74,22 +72,82 @@ theorem rep_movsq_form [inst : Bindings] (hstride : Prelude.UnitStringStride ins
   simp only [show X86.Runtime.intRange 0 ((1 : Int) - 1) = [0] from rfl, List.forIn_cons,
     List.forIn_nil, bind_assoc]
   refine (specM_bind_run _ _ hop).trans ?_
-  rw [specM_bind_run _ _ (rcx_run _), specM_bind_run _ _ (hslice _ _)]
+  rw [specM_bind_run _ _ (rcx_run _)]
   have hsub (a : RamState) (v : BitVec 64) :
       (liftM (Std.Bits.Subtract_int (n := 64) v 1) :
         X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run a = (.ok (v - 1), a) := rfl
   rw [specM_bind_run _ _ (hsub _ _), specM_bind_run _ _ (writeRCX64_run _ _)]
   simp only [pure_bind]
-  rw [specM_bind_run _ _ (rcx_run _), specM_bind_run _ _ (hslice _ _)]
+  rw [specM_bind_run _ _ (rcx_run _)]
   have hzero (a : RamState) (v : BitVec 64) :
       (liftM (Std.Bits.Is_Zero (size := 64) v) :
         X86.Runtime.SpecM X86.Exception RamState Bool).run a = (.ok (v == 0#64), a) := rfl
   rw [specM_bind_run _ _ (hzero _ _), rcx_read_write]
   rfl
 
+/--
+Layer 2 for `REP_MOVSQ_0` with RCX ≠ 0, on any machine with a data model: as `rep_movsq_form`, the
+source and destination through the null data segments of DS and ES (flat once their flags are
+initialized), the 8 bytes read and the 8 bytes written accessible (they may cross a page).
+-/
+theorem rep_movsq_form_data {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] (hstride : Prelude.UnitStringStride inst)
+    (t : X86.State σ) (ip : BitVec 64) (ctx : Instruction_Context)
+    (h : DataModel.DataReady t) (hmode : In64BitMode t)
+    (haddr : ctx.address_size = 64) (hrex2 : ctx.rex2_prefix_present = false)
+    (hlock : ctx.lock_prefix_present = false) (hw : ctx.rex_w = 1)
+    (hseg : ctx.seg_prefix_present = false) (hm64 : ctx.is_mode64 = true)
+    (hds : t.DS.is_code.isSome ∧ t.DS.is_64bit_mode_data_segment.isSome)
+    (hes : t.ES.is_code.isSome ∧ t.ES.is_64bit_mode_data_segment.isSome)
+    (hdf : DirectionFlagClear t.RFLAGS) (hcount : rcx.read t ≠ 0)
+    (hrd : DataReadable t (rsi.read t) 8) (hwr : DataWritable t (rdi.read t) 8) :
+    (X86.Instructions.REP_MOVSQ_0 ip ctx).run t =
+      (.ok (), repCount (movsSpec 64 { t with Next_IP := ip })) := by
+  have hop := mov_string_operation_data { t with Next_IP := ip }
+    (DataModel.dataReady_of_fixedPart h (by simp only [fixedPart, beforeFetch, resetStepFields]) rfl)
+    (hmode.of_cs_lma_eq rfl rfl) 64 (.inr (.inr (.inr rfl))) ctx hseg hm64 hds hes hdf
+    (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)
+  have hc : { ctx with address_size := 64 } = ctx := by cases ctx; simp_all
+  rw [← hc] at hop ⊢
+  unfold X86.Instructions.REP_MOVSQ_0
+  simp only [hrex2, hlock, hw, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    show ((1 : BitVec 1) == 0) = false from rfl]
+  rw [specM_bind_run (modify (fun a : X86.State σ => { a with Next_IP := ip })) _ (s := t) rfl]
+  simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [specM_bind_run _ _ (rcx_run _)]
+  simp only [hlock, hrex2, hw] at hop
+  have hnz : (X86.Runtime.Unsigned (rcx.read { t with Next_IP := ip }) == (0 : Int)) = false := by
+    simp only [x86_runtime, beq_eq_false_iff_ne]
+    intro he
+    exact hcount (BitVec.eq_of_toNat_eq (by simpa using he))
+  rw [hnz]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [specM_bind_run _ _ (getRepeatStringStride_run hstride _ 64 _ (by
+    simp only [X86.Runtime.Unsigned]; have := BitVec.toNat_ne_iff_ne.mpr hcount; simp at this ⊢; omega))]
+  simp only [show X86.Runtime.intRange 0 ((1 : Int) - 1) = [0] from rfl, List.forIn_cons,
+    List.forIn_nil, bind_assoc]
+  refine (specM_bind_run _ _ hop).trans ?_
+  rw [specM_bind_run _ _ (rcx_run _)]
+  have hsub (a : X86.State σ) (v : BitVec 64) :
+      (liftM (Std.Bits.Subtract_int (n := 64) v 1) :
+        X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run a = (.ok (v - 1), a) := rfl
+  rw [specM_bind_run _ _ (hsub _ _), specM_bind_run _ _ (writeRCX64_run _ _)]
+  simp only [pure_bind]
+  rw [specM_bind_run _ _ (rcx_run _)]
+  have hzero (a : X86.State σ) (v : BitVec 64) :
+      (liftM (Std.Bits.Is_Zero (size := 64) v) :
+        X86.Runtime.SpecM X86.Exception (X86.State σ) Bool).run a = (.ok (v == 0#64), a) := rfl
+  rw [specM_bind_run _ _ (hzero _ _), rcx_read_write]
+  rfl
+
 /-- Layer 2 for `REP_MOVSQ_0` with RCX = 0: nothing is copied; `Next_IP` is set and the repeat
 flag cleared. -/
-theorem rep_movsq_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
+theorem rep_movsq_form_zero {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] (t : X86.State σ) (ip : BitVec 64)
+    (ctx : Instruction_Context)
     (haddr : ctx.address_size = 64) (hrex2 : ctx.rex2_prefix_present = false)
     (hlock : ctx.lock_prefix_present = false) (hw : ctx.rex_w = 1) (hcount : rcx.read t = 0) :
     (X86.Instructions.REP_MOVSQ_0 ip ctx).run t =
@@ -99,20 +157,17 @@ theorem rep_movsq_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ctx : In
   unfold X86.Instructions.REP_MOVSQ_0
   simp only [hrex2, hlock, hw, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     show ((1 : BitVec 1) == 0) = false from rfl]
-  rw [specM_bind_run (modify (fun a : RamState => { a with Next_IP := ip })) _ (s := t) rfl]
+  rw [specM_bind_run (modify (fun a : X86.State σ => { a with Next_IP := ip })) _ (s := t) rfl]
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  have hslice (a : RamState) (v : BitVec 64) : (X86.Runtime.CheckedSlice.read v 0 64 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run a = (.ok v, a) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
   rw [specM_bind_run _ _ (rcx_run _)]
-  refine (specM_bind_run _ _ (hslice _ _)).trans ?_
   have hz : rcx.read { t with Next_IP := ip } = 0 := hcount
   rw [hz]
   simp only [show (X86.Runtime.Unsigned (0 : BitVec 64) == (0 : Int)) = true from rfl, ↓reduceIte]
-  rw [specM_bind_run (modify (fun a : RamState => { a with Repeat_String_Operation := false })) _
+  rw [specM_bind_run (modify (fun a : X86.State σ => { a with Repeat_String_Operation := false })) _
     (s := { t with Next_IP := ip }) rfl]
-  rw [specM_bind_run _ _ (rcx_run _), specM_bind_run _ _ (hslice _ _)]
+  rw [specM_bind_run _ _ (rcx_run _)]
   have hz' : rcx.read { t with Next_IP := ip, Repeat_String_Operation := false } = 0 := hcount
   rw [hz']
   rfl
@@ -161,19 +216,19 @@ theorem rep_movsq_seg_form [inst : Bindings] (hstride : Prelude.UnitStringStride
     show ((1 : BitVec 1) == 0) = false from rfl]
   rw [specM_bind_run (modify (fun a : RamState => { a with Next_IP := ip })) _ (s := t) rfl]
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
   rw [specM_bind_run _ _ (rcx_run _)]
-  refine (specM_bind_run _ _ (checkedSliceRead64_run _ _)).trans ?_
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [specM_bind_run _ _ (getRepeatStringStride_run hstride _ 64 _ hpos)]
   simp only [show X86.Runtime.intRange 0 ((1 : Int) - 1) = [0] from rfl, List.forIn_cons,
     List.forIn_nil, bind_assoc]
   refine (specM_bind_run _ _ hop).trans ?_
-  rw [specM_bind_run _ _ (rcx_run _), specM_bind_run _ _ (checkedSliceRead64_run _ _)]
+  rw [specM_bind_run _ _ (rcx_run _)]
   rw [specM_bind_run _ _ (hsub _ _), specM_bind_run _ _ (writeRCX64_run _ _)]
   simp only [pure_bind]
-  rw [specM_bind_run _ _ (rcx_run _), specM_bind_run _ _ (checkedSliceRead64_run _ _)]
+  rw [specM_bind_run _ _ (rcx_run _)]
   rw [specM_bind_run _ _ (hzero _ _), rcx_read_write]
   rfl
 
@@ -229,19 +284,19 @@ theorem rep_movsq_a32_form [inst : Bindings] (hstride : Prelude.UnitStringStride
     show ((1 : BitVec 1) == 0) = false from rfl]
   rw [specM_bind_run (modify (fun a : RamState => { a with Next_IP := ip })) _ (s := t) rfl]
   simp only [show decide ((32 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc]
+    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
   rw [specM_bind_run _ _ (rcx_run _)]
-  refine (specM_bind_run _ _ (checkedSliceRead32_run _ _)).trans ?_
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [specM_bind_run _ _ (getRepeatStringStride_run hstride _ 64 _ hpos)]
   simp only [show X86.Runtime.intRange 0 ((1 : Int) - 1) = [0] from rfl, List.forIn_cons,
     List.forIn_nil, bind_assoc]
   refine (specM_bind_run _ _ hop).trans ?_
-  rw [specM_bind_run _ _ (rcx_run _), specM_bind_run _ _ (checkedSliceRead32_run _ _)]
+  rw [specM_bind_run _ _ (rcx_run _)]
   rw [specM_bind_run _ _ (hsub _ _), specM_bind_run _ _ (writeRCX32_run _ _)]
   simp only [pure_bind]
-  rw [specM_bind_run _ _ (rcx_run _), specM_bind_run _ _ (checkedSliceRead32_run _ _)]
+  rw [specM_bind_run _ _ (rcx_run _)]
   rw [specM_bind_run _ _ (hzero _ _), rcx_read_write]
   unfold repCount
   rw [hkeep, setWidth64_sub_one_of_lt hcl hcount,
@@ -263,16 +318,16 @@ theorem rep_movsq_a32_form_zero [Bindings] (t : RamState) (ip : BitVec 64)
     show ((1 : BitVec 1) == 0) = false from rfl]
   rw [specM_bind_run (modify (fun a : RamState => { a with Next_IP := ip })) _ (s := t) rfl]
   simp only [show decide ((32 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc]
+    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
   rw [specM_bind_run _ _ (rcx_run _)]
-  refine (specM_bind_run _ _ (checkedSliceRead32_run _ _)).trans ?_
   have hz : rcx.read { t with Next_IP := ip } = 0 := hcount
   rw [hz]
   simp only [show (X86.Runtime.Unsigned ((0 : BitVec 64).setWidth 32) == (0 : Int)) = true from rfl,
     ↓reduceIte]
   rw [specM_bind_run (modify (fun a : RamState => { a with Repeat_String_Operation := false })) _
     (s := { t with Next_IP := ip }) rfl]
-  rw [specM_bind_run _ _ (rcx_run _), specM_bind_run _ _ (checkedSliceRead32_run _ _)]
+  rw [specM_bind_run _ _ (rcx_run _)]
   have hz' : rcx.read { t with Next_IP := ip, Repeat_String_Operation := false } = 0 := hcount
   rw [hz']
   rfl
@@ -303,12 +358,9 @@ theorem rep_movsq_down_form [inst : Bindings] (hstride : Prelude.UnitStringStrid
     show ((1 : BitVec 1) == 0) = false from rfl]
   rw [specM_bind_run (modify (fun a : RamState => { a with Next_IP := ip })) _ (s := t) rfl]
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  have hslice (a : RamState) (v : BitVec 64) : (X86.Runtime.CheckedSlice.read v 0 64 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run a = (.ok v, a) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
   rw [specM_bind_run _ _ (rcx_run _)]
-  refine (specM_bind_run _ _ (hslice _ _)).trans ?_
   simp only [hlock, hrex2, hw] at hop
   have hnz : (X86.Runtime.Unsigned (rcx.read { t with Next_IP := ip }) == (0 : Int)) = false := by
     simp only [x86_runtime, beq_eq_false_iff_ne]
@@ -322,13 +374,13 @@ theorem rep_movsq_down_form [inst : Bindings] (hstride : Prelude.UnitStringStrid
   simp only [show X86.Runtime.intRange 0 ((1 : Int) - 1) = [0] from rfl, List.forIn_cons,
     List.forIn_nil, bind_assoc]
   refine (specM_bind_run _ _ hop).trans ?_
-  rw [specM_bind_run _ _ (rcx_run _), specM_bind_run _ _ (hslice _ _)]
+  rw [specM_bind_run _ _ (rcx_run _)]
   have hsub (a : RamState) (v : BitVec 64) :
       (liftM (Std.Bits.Subtract_int (n := 64) v 1) :
         X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run a = (.ok (v - 1), a) := rfl
   rw [specM_bind_run _ _ (hsub _ _), specM_bind_run _ _ (writeRCX64_run _ _)]
   simp only [pure_bind]
-  rw [specM_bind_run _ _ (rcx_run _), specM_bind_run _ _ (hslice _ _)]
+  rw [specM_bind_run _ _ (rcx_run _)]
   have hzero (a : RamState) (v : BitVec 64) :
       (liftM (Std.Bits.Is_Zero (size := 64) v) :
         X86.Runtime.SpecM X86.Exception RamState Bool).run a = (.ok (v == 0#64), a) := rfl

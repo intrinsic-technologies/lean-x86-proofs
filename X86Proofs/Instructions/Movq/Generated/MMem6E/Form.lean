@@ -32,6 +32,7 @@ theorem movq_mm_m64_6e_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec
   simp only [writeResult, mmxEnter, Operand.write_mmx]
   refine (specM_bind_run _ _ hea).trans ?_
   simp only [hrip, liftM_ok]
+  try simp only [bitSlice_get_bits_self]
   spec_run [
     X86.CR0.EM => cr0EM_run_of_cr0 hcr0,
     X86.CR0.TS => cr0TS_run_of_cr0 hcr0,

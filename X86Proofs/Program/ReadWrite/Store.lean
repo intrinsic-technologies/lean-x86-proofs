@@ -165,7 +165,7 @@ theorem memLoad_memStore_of_le (m : Ram) (addr : BitVec 64) {n : Nat} (hn : n % 
 
 /-- Byte `i` of an `n`-bit memory read, as `memStore` would store it, is the byte at `addr + i`
 (any `n`, not only up to 64: `rep movsq` reads its whole source range as one value). -/
-theorem storedByte_memLoad (m : Ram) (addr : BitVec 64) {n : Nat} (i : Nat) (hi : i < n / 8) :
+theorem storedByte_memLoad {σ : Type} [PhysicalMemory σ] (m : σ) (addr : BitVec 64) {n : Nat} (i : Nat) (hi : i < n / 8) :
     storedByte (memLoad m addr n) i = memByte m (addr + BitVec.ofNat 64 i) := by
   apply UInt8.toNat_inj.mp
   apply Nat.eq_of_testBit_eq
@@ -181,7 +181,7 @@ theorem storedByte_memLoad (m : Ram) (addr : BitVec 64) {n : Nat} (i : Nat) (hi 
     rw [Nat.testBit_lt_two_pow (hlt _), Nat.testBit_lt_two_pow (hlt _)]
 
 /-- Two `n`-bit memory reads are equal if their bytes are. -/
-theorem memLoad_congr {m m' : Ram} {a b : BitVec 64} {n : Nat}
+theorem memLoad_congr {σ : Type} [PhysicalMemory σ] {m m' : σ} {a b : BitVec 64} {n : Nat}
     (h : ∀ i < n / 8, memByte m (a + BitVec.ofNat 64 i) = memByte m' (b + BitVec.ofNat 64 i)) :
     memLoad m a n = memLoad m' b n := by
   apply BitVec.eq_of_getLsbD_eq
@@ -192,14 +192,14 @@ theorem memLoad_congr {m m' : Ram} {a b : BitVec 64} {n : Nat}
   · simp [hk']
 
 /-- Equal `n`-bit memory reads have equal bytes. -/
-theorem memByte_of_memLoad_eq {m m' : Ram} {a b : BitVec 64} {n : Nat}
+theorem memByte_of_memLoad_eq {σ : Type} [PhysicalMemory σ] {m m' : σ} {a b : BitVec 64} {n : Nat}
     (h : memLoad m a n = memLoad m' b n) (i : Nat) (hi : i < n / 8) :
     memByte m (a + BitVec.ofNat 64 i) = memByte m' (b + BitVec.ofNat 64 i) := by
   rw [← storedByte_memLoad m a i hi, h, storedByte_memLoad m' b i hi]
 
 /-- An `n`-bit memory read (`n` a multiple of 8, any width) is `v` if its bytes are `v`'s, as
 `memStore` would store them. -/
-theorem memLoad_eq_of_memByte {m : Ram} {a : BitVec 64} {n : Nat} {v : BitVec n} (hn : n % 8 = 0)
+theorem memLoad_eq_of_memByte {σ : Type} [PhysicalMemory σ] {m : σ} {a : BitVec 64} {n : Nat} {v : BitVec n} (hn : n % 8 = 0)
     (h : ∀ i < n / 8, memByte m (a + BitVec.ofNat 64 i) = storedByte v i) : memLoad m a n = v := by
   apply BitVec.eq_of_getLsbD_eq
   intro k hk
@@ -248,20 +248,55 @@ theorem storedByte_replicate {w : Nat} (x : BitVec w) (hw : w % 8 = 0) (c i : Na
 
 /-! ### After a store step -/
 
+/-- Bytes the bare machine can write in place are writable in the data model's sense. -/
+theorem MemWritable.writable [Bindings] {s : RamState} {addr : BitVec 64} {len : Nat}
+    (h : MemWritable s addr len) : DataWritable s addr len :=
+  ⟨h.low, h.mem, h.tables⟩
+
+section Model
+
+variable {σ : Type} [PhysicalMemory σ]
+
+/-- Memory after a store step: the write. -/
+@[simp] theorem afterStep_store_external (s : X86.State σ) (length : Nat) {n : Nat} (a : BitVec 64)
+    (v : BitVec n) (nextIP : BitVec 64) :
+    (afterStep s length fun t =>
+      writeResult (dataAccess t "store") (.mem a : Operand n) v nextIP).external =
+      memStore s.external a v := rfl
+
+/-- A store step keeps the fixed part of the state. -/
+theorem fixedPart_afterStep_store (s : X86.State σ) (length : Nat) {n : Nat} (a : BitVec 64)
+    (v : BitVec n) (nextIP : BitVec 64) :
+    fixedPart (afterStep s length fun t =>
+      writeResult (dataAccess t "store") (.mem a : Operand n) v nextIP) = fixedPart s := by
+  simp only [fixedPart, afterStep, finishStep, writeResult, Operand.write, dataAccess,
+    afterFetches, beforeFetch, resetStepFields]
+
+variable [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+  [Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+
 /-- After a store form ending in `writeResult … nextIP`, RIP is `nextIP`. -/
-theorem afterStep_store_rip [Bindings] {s : RamState} (h : ReadyToStep s) (length : Nat) {n : Nat}
+theorem afterStep_store_rip {s : X86.State σ} (h : ReadyToStep s) (length : Nat) {n : Nat}
     (a : BitVec 64) (v : BitVec n) (nextIP : BitVec 64) :
     (afterStep s length fun t =>
       writeResult (dataAccess t "store") (.mem a : Operand n) v nextIP).RIP = nextIP := by
   simp [afterStep, finishStep, writeResult, Operand.write, dataAccess, afterFetches, beforeFetch,
     resetStepFields, h.ready.repeatClear, h.ready.msr]
 
-/-- Memory after a store step: the write. -/
-@[simp] theorem afterStep_store_external (s : RamState) (length : Nat) {n : Nat} (a : BitVec 64)
-    (v : BitVec n) (nextIP : BitVec 64) :
-    (afterStep s length fun t =>
-      writeResult (dataAccess t "store") (.mem a : Operand n) v nextIP).external =
-      memStore s.external a v := rfl
+/-- Preservation for a store: if the bytes written lie below the model's limit and the store is
+safe (`DataModel.StoreSafe`: outside the page-table frames on the bare machine), the state after
+the step is ready to step again. Only memory, the oracle, the trace, `Next_IP`, RIP and per-step
+bookkeeping change. -/
+theorem ReadyToStep.afterStep_store [DataModel σ] {s : X86.State σ} (h : ReadyToStep s)
+    (length : Nat) {n : Nat} (a : BitVec 64) (v : BitVec n) (nextIP : BitVec 64)
+    (hlow : a.toNat + n / 8 ≤ memoryLimit σ) (hsafe : DataModel.StoreSafe (σ := σ) a (n / 8)) :
+    ReadyToStep (afterStep s length fun t =>
+      writeResult (dataAccess t "store") (.mem a : Operand n) v nextIP) :=
+  h.of_fixedPart_model (fixedPart_afterStep_store s length a v nextIP)
+    (DataModel.modelReady_memStore a v h.model hlow hsafe
+      (fixedPart_afterStep_store s length a v nextIP) rfl)
+
+end Model
 
 /-- `SegStorePre p codeLen r base addr len`: `StorePre` at `base + addr s` for an operand with a
   segment override `r` (FS or GS), and the segment ready with base `base`.
@@ -273,40 +308,61 @@ theorem Operand.read_afterStep_store (s : RamState) (length : Nat) {n : Nat} (hn
   simp only [Operand.read, afterStep_store_external]
   exact memLoad_memStore _ _ hn h64 v
 
-/-- Preservation for a store: if the bytes written lie below 4 GiB and outside the page-table
-frames, the state after the step is ready to step again. Only memory, the oracle, the trace,
-`Next_IP`, RIP and per-step bookkeeping change. -/
-theorem ReadyToStep.afterStep_store [Bindings] {s : RamState} (h : ReadyToStep s) (length : Nat) {n : Nat}
-    (a : BitVec 64) (v : BitVec n) (nextIP : BitVec 64) (hlow : a.toNat + n / 8 ≤ 2^32)
-    (htables : PageTableEntriesApart a.toNat (n / 8)) :
-    ReadyToStep (afterStep s length fun t =>
-      writeResult (dataAccess t "store") (.mem a : Operand n) v nextIP) := by
-  have hst : SameControls s (afterStep s length fun t =>
-      writeResult (dataAccess t "store") (.mem a : Operand n) v nextIP) :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hc := h.cpu
-  have hr := h.ready
-  have hmem : Prelude.IdentityMappedMemory (afterStep s length fun t =>
-      writeResult (dataAccess t "store") (.mem a : Operand n) v nextIP) := by
-    refine ⟨h.memory.cr3, ?_⟩
-    rw [afterStep_store_external]
-    exact IdentityPageTableMemory.memStore h.memory.tables _ _ hlow htables
-  exact ⟨⟨hc.cs, hc.ss, hc.ds, hc.es, hc.cpl, hc.cr0, hc.cr4, hc.efer, hc.maxPhysical, hc.early,
-      reportsCPUFeature_of_sameControls hst hc.lam, reportsCPUFeature_of_sameControls hst hc.lass, hc.debug,
-      hc.aet⟩,
-    hmem,
-    ⟨hr.event, hr.active, hr.sti, hr.movss, hr.singleStep, hr.taskSwitch, hr.breakpoint,
-      hr.busLock, hr.tf, hr.rf, hr.repeatClear, hr.msr⟩,
-    smrrUnblocked_of_sameControls hst h.smrr, writeBackMemoryType_of_sameControls hst h.memoryType,
-    h.features.of_sameControls hst⟩
+/-! ### Stores on any memory
 
-/-- A store of `n` bits at `a` changes only those `n / 8` bytes and RIP (besides the per-step
-bookkeeping). -/
-theorem AgreesExcept.afterStep_store (s : RamState) (length : Nat) {n : Nat} (a : BitVec 64)
+A store writes its bytes one at a time (`memStore`). With the memory's layout laws, it keeps the
+layout (`memStore_grows`) and leaves every storage cell none of its addresses resolve to
+(`memStore_cellByte`), so the frame of a store is stated over cells: on LinuxUser, a byte of a
+backing page that another address also maps is written too, and every other byte stays. With the
+data model's laws, a store to bytes a write may touch reads back (`memLoad_memStore_of_accessible`).
+-/
+
+section Cells
+
+variable {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
+
+private theorem foldl_write_grows (items : List Nat) (addr : BitVec 64) (b : Nat → UInt8)
+    (m : σ) : MemoryLayout.Grows m
+      (items.foldl (fun m i => PhysicalMemory.write m (addr + BitVec.ofNat 64 i) (b i)) m) := by
+  induction items generalizing m with
+  | nil => exact MemoryLayout.grows_refl m
+  | cons j items ih => exact MemoryLayout.grows_trans (MemoryLayout.grows_write m _ _) (ih _)
+
+private theorem foldl_write_cellByte (items : List Nat) (addr : BitVec 64) (b : Nat → UInt8)
+    (m : σ) (cell : MemoryLayout.Cell (σ := σ))
+    (h : ∀ i ∈ items, ¬ MemoryLayout.Touches m (· = addr + BitVec.ofNat 64 i) cell) :
+    MemoryLayout.cellByte
+        (items.foldl (fun m i => PhysicalMemory.write m (addr + BitVec.ofNat 64 i) (b i)) m) cell =
+      MemoryLayout.cellByte m cell := by
+  induction items generalizing m with
+  | nil => rfl
+  | cons j items ih =>
+    rw [List.foldl_cons, ih _ fun i hi ht => h i (List.mem_cons_of_mem _ hi)
+      (MemoryLayout.touches_of_grows (MemoryLayout.grows_write m _ _) _ _ ht),
+      MemoryLayout.cellByte_write m _ _ cell (h j List.mem_cons_self)]
+
+/-- A store keeps the memory's layout. -/
+theorem memStore_grows (m : σ) (addr : BitVec 64) {n : Nat} (v : BitVec n) :
+    MemoryLayout.Grows m (memStore m addr v) := by
+  unfold memStore
+  exact foldl_write_grows _ _ _ m
+
+/-- A store leaves every cell that none of its addresses resolve to. -/
+theorem memStore_cellByte (m : σ) (addr : BitVec 64) {n : Nat} (v : BitVec n)
+    (cell : MemoryLayout.Cell (σ := σ))
+    (h : ¬ MemoryLayout.Touches m (Component.Covers (.mem addr (n / 8))) cell) :
+    MemoryLayout.cellByte (memStore m addr v) cell = MemoryLayout.cellByte m cell := by
+  unfold memStore
+  exact foldl_write_cellByte _ _ _ m cell fun i hi ht =>
+    h (MemoryLayout.touches_mono (fun x hx => ⟨i, List.mem_range.mp hi, hx⟩) ht)
+
+/-- A store of `n` bits at `a` changes only those `n / 8` bytes, the cells they resolve to, and
+RIP (besides the per-step bookkeeping). -/
+theorem AgreesExcept.afterStep_store (s : X86.State σ) (length : Nat) {n : Nat} (a : BitVec 64)
     (v : BitVec n) (nextIP : BitVec 64) :
     AgreesExcept [.mem a (n / 8), .rip] s (afterStep s length fun t =>
       writeResult (dataAccess t "store") (.mem a : Operand n) v nextIP) := by
-  refine ⟨fun c hc hm => ?_, fun x hx => ?_, ?_, fun x hx => ?_⟩
+  refine ⟨fun c hc hm => ?_, fun cell hcell => ?_, ?_, ?_⟩
   · cases c with
     | reg r => rfl
     | flags => rfl
@@ -319,28 +375,115 @@ theorem AgreesExcept.afterStep_store (s : RamState) (length : Nat) {n : Nat} (a 
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => rfl
   · rw [afterStep_store_external]
-    apply memStore_getElem?_of_ne
-    intro i hi he
-    exact hx (.mem a (n / 8)) (by simp) ⟨i, hi, he.symm⟩
+    exact memStore_cellByte _ _ _ cell (hcell _ List.mem_cons_self)
   · simp only [fixedPart, afterStep, finishStep, writeResult, Operand.write, dataAccess,
       afterFetches, beforeFetch, resetStepFields]
   · rw [afterStep_store_external]
-    exact memStore_isSome _ _ _ x hx
+    exact memStore_grows _ _ _
+
+end Cells
+
+section Data
+
+variable {σ : Type} [PhysicalMemory σ] [Bindings]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ]
+
+private theorem foldl_write_read_of_offset (items : List Nat) (addr x : BitVec 64)
+    (b : Nat → UInt8) (m : σ)
+    (h : ∀ i ∈ items, (addr + BitVec.ofNat 64 i).toNat % 4096 ≠ x.toNat % 4096) :
+    PhysicalMemory.read
+        (items.foldl (fun m i => PhysicalMemory.write m (addr + BitVec.ofNat 64 i) (b i)) m) x =
+      PhysicalMemory.read m x := by
+  induction items generalizing m with
+  | nil => rfl
+  | cons j items ih =>
+    rw [List.foldl_cons, ih _ fun i hi => h i (List.mem_cons_of_mem _ hi),
+      DataModel.read_write_offset m _ x _ (h j List.mem_cons_self)]
+
+private theorem foldl_write_read_self (items : List Nat) (addr : BitVec 64) (b : Nat → UInt8)
+    (m : σ) (len : Nat) (hacc : DataModel.Accessible .Memory_Write m addr len)
+    (hlow : addr.toNat + len ≤ memoryLimit σ) (i : Nat) (hi : i ∈ items) (hilen : i < len)
+    (hinj : ∀ j ∈ items, j ≠ i →
+      (addr + BitVec.ofNat 64 j).toNat % 4096 ≠ (addr + BitVec.ofNat 64 i).toNat % 4096) :
+    PhysicalMemory.read
+        (items.foldl (fun m i => PhysicalMemory.write m (addr + BitVec.ofNat 64 i) (b i)) m)
+        (addr + BitVec.ofNat 64 i) = some (b i) := by
+  induction items generalizing m with
+  | nil => simp at hi
+  | cons j items ih =>
+    rw [List.foldl_cons]
+    by_cases hrest : i ∈ items
+    · exact ih _ (DataModel.accessible_write _ _ hacc) hrest
+        fun k hk => hinj k (List.mem_cons_of_mem _ hk)
+    · have hj : j = i := by
+        rcases List.mem_cons.mp hi with h | h
+        · exact h.symm
+        · exact absurd h hrest
+      subst hj
+      rw [foldl_write_read_of_offset _ _ _ _ _ fun k hk =>
+        hinj k (List.mem_cons_of_mem _ hk) fun he => hrest (he ▸ hk)]
+      exact DataModel.read_write_self m addr len _ hacc hlow j hilen
+
+/-- Byte `i` of an `n`-bit store (at most 128 bits) to bytes a write may touch reads back as byte
+`i` of the value. -/
+theorem memStore_read_self (m : σ) (addr : BitVec 64) {n : Nat} (v : BitVec n) (hn : n ≤ 128)
+    (hacc : DataModel.Accessible .Memory_Write m addr (n / 8))
+    (hlow : addr.toNat + n / 8 ≤ memoryLimit σ) (i : Nat) (hi : i < n / 8) :
+    PhysicalMemory.read (memStore m addr v) (addr + BitVec.ofNat 64 i) = some (storedByte v i) := by
+  unfold memStore
+  refine foldl_write_read_self _ addr (storedByte v) m (n / 8) hacc hlow i
+    (List.mem_range.mpr hi) hi fun j hj hne => ?_
+  have hj' := List.mem_range.mp hj
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+  rw [Nat.mod_eq_of_lt (a := j) (by omega), Nat.mod_eq_of_lt (a := i) (by omega)]
+  omega
+
+/-- Reading back an `n`-bit store (`n` a multiple of 8, at most 128) to bytes a write may
+touch. -/
+theorem memLoad_memStore_of_accessible (m : σ) (addr : BitVec 64) {n : Nat} (hn : n % 8 = 0)
+    (h128 : n ≤ 128) (v : BitVec n) (hacc : DataModel.Accessible .Memory_Write m addr (n / 8))
+    (hlow : addr.toNat + n / 8 ≤ memoryLimit σ) : memLoad (memStore m addr v) addr n = v :=
+  memLoad_eq_of_memByte hn fun i hi => by
+    rw [memByte, memStore_read_self m addr v h128 hacc hlow i hi]
+    rfl
+
+/-- After a store step to bytes a write may touch, the written operand reads the value written. -/
+theorem Operand.read_afterStep_store_of_accessible (s : X86.State σ) (length : Nat) {n : Nat}
+    (hn : n % 8 = 0) (h128 : n ≤ 128) (a : BitVec 64) (v : BitVec n) (nextIP : BitVec 64)
+    (hacc : DataModel.Accessible .Memory_Write s.external a (n / 8))
+    (hlow : a.toNat + n / 8 ≤ memoryLimit σ) :
+    (Operand.mem a : Operand n).read (afterStep s length fun t =>
+      writeResult (dataAccess t "store") (.mem a : Operand n) v nextIP) = v := by
+  simp only [Operand.read, afterStep_store_external]
+  exact memLoad_memStore_of_accessible _ _ hn h128 v hacc hlow
+
+/-- The precondition of a store at `p` on any machine with a data model: RIP = `p`, and the
+`len` bytes at the operand's address (a function of the start state) can be written in place
+(`DataWritable`). -/
+structure DataStorePre (p : BitVec 64) (addr : X86.State σ → BitVec 64) (len : Nat)
+    (s : X86.State σ) : Prop where
+  rip : s.RIP = p
+  write : DataWritable s (addr s) len
+
+end Data
 
 /-! ### Effect and triple -/
 
 /-- The effect of a store at `p` of an instruction `len` bytes long: RIP = `p + len`, and the
 `n`-bit memory operand at `addr s` set to `v s` (both functions of the start state `s`). -/
-def storeEffect (p : BitVec 64) (len : Nat) {n : Nat} (addr : RamState → BitVec 64)
-    (v : RamState → BitVec n) (s : RamState) : Effect where
+def storeEffect {σ : Type} (p : BitVec 64) (len : Nat) {n : Nat}
+    (addr : X86.State σ → BitVec 64) (v : X86.State σ → BitVec n) (s : X86.State σ) : Effect where
   rip := p + BitVec.ofNat 64 len
   writes := [⟨(Operand.mem (addr s) : Operand n), v s⟩]
 
-@[simp] theorem storeEffect_components (p : BitVec 64) (len : Nat) {n : Nat}
-    (addr : RamState → BitVec 64) (v : RamState → BitVec n) (s : RamState) :
+@[simp] theorem storeEffect_components {σ : Type} (p : BitVec 64) (len : Nat) {n : Nat}
+    (addr : X86.State σ → BitVec 64) (v : X86.State σ → BitVec n) (s : X86.State σ) :
     (storeEffect p len addr v s).components = [.mem (addr s) (n / 8), .rip] := rfl
 
 /-- An effect that writes only memory bytes apart from the code (and RIP) avoids the code. -/
@@ -366,11 +509,59 @@ theorem storeEffect_avoids {p : BitVec 64} {bytes : List UInt8} {len : Nat}
   exact Effect.avoids_of_components_mem_rip (storeEffect_components p _ addr v s) h.code
 
 /--
+The step of a store form at `p` with its effect, on any machine with a data model, under a
+precondition `P` that implies `DataStorePre`. If from every ready state with the instruction
+`bytes` at `p` and `P`, one `step` runs the form, ending in an `n`-bit store of `v s` at `addr s`
+with `Next_IP` = `p + len`, then that step reaches a ready state with the effect
+`storeEffect p len addr v`: the stored bytes read back, and every other register and storage cell
+is unchanged.
+-/
+theorem StepEffect.of_store_data {σ : Type} [PhysicalMemory σ] [Bindings]
+    [translation : Translate_Linear_To_Physical.Semantics σ]
+    [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ]
+    {P : X86.State σ → Prop} {p : BitVec 64} {bytes : List UInt8} {len : Nat} {n : Nat}
+    (hn : n % 8 = 0) (h128 : n ≤ 128)
+    (addr : X86.State σ → BitVec 64) (v : X86.State σ → BitVec n)
+    (hpre : ∀ s, P s → DataStorePre p addr (n / 8) s)
+    (hstep : ∀ s, ReadyToStep s → CodeIn (codeRange p bytes) s → P s →
+      X86.Machine.step s translation events = some (.next (afterStep s len fun t =>
+        writeResult (dataAccess t "store") (.mem (addr s) : Operand n) (v s)
+          (BitVec.add p (BitVec.ofNat 64 len))))) :
+    StepEffect P (codeRange p bytes) (storeEffect p len addr v) := by
+  intro s h hcode hs
+  have hp := hpre s hs
+  exact ⟨_, hstep s h hcode hs,
+    ReadyToStep.afterStep_store h _ _ _ _ hp.write.low hp.write.safe,
+    ⟨afterStep_store_rip h _ _ _ _,
+      Operand.read_afterStep_store_of_accessible s _ hn h128 _ _ _ hp.write.mem hp.write.low,
+      trivial, AgreesExcept.afterStep_store s _ _ _ _⟩⟩
+
+/--
+The step of a store form writes memory exactly as `storeEffect` says, on any machine: if the step
+ends in the `n`-bit store of `v s` at `addr s`, the memory after it is the start state's with that
+store applied (`StepEffect.of_store_data` gives its bytes).
+-/
+theorem StepExact.of_store_data {σ : Type} [PhysicalMemory σ] [Bindings]
+    [translation : Translate_Linear_To_Physical.Semantics σ]
+    [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+    {P : X86.State σ → Prop} {p : BitVec 64} {bytes : List UInt8} {len : Nat} {n : Nat}
+    (addr : X86.State σ → BitVec 64) (v : X86.State σ → BitVec n)
+    (hstep : ∀ s, ReadyToStep s → CodeIn (codeRange p bytes) s → P s →
+      X86.Machine.step s translation events = some (.next (afterStep s len fun t =>
+        writeResult (dataAccess t "store") (.mem (addr s) : Operand n) (v s)
+          (BitVec.add p (BitVec.ofNat 64 len))))) :
+    StepExact P (codeRange p bytes) (storeEffect p len addr v) :=
+  StepExact.of_step fun s h hcode hs => ⟨_, hstep s h hcode hs, rfl⟩
+
+/-- The bare machine's store precondition gives the data model's. -/
+theorem StorePre.data [Bindings] {p : BitVec 64} {codeLen : Nat} {addr : RamState → BitVec 64}
+    {len : Nat} {s : RamState} (h : StorePre p codeLen addr len s) : DataStorePre p addr len s :=
+  ⟨h.rip, h.write.writable⟩
+
+/--
 The step of a store form at `p` with its effect, under a precondition `P` that implies `StorePre`
-(e.g. `StorePre` plus SSE support and alignment, for `movaps`), from its step theorem. If from
-every ready state with the instruction `bytes` at `p` and `P`, one `step` runs the form, ending in
-an `n`-bit store of `v s` at `addr s` with `Next_IP` = `p + len`, then that step reaches a ready
-state with the effect `storeEffect p len addr v`.
+(e.g. `StorePre` plus SSE support and alignment, for `movaps`), from its step theorem: on the bare
+machine, `StepEffect.of_store_data`.
 -/
 theorem StepEffect.of_store_pre [Bindings] {P : RamState → Prop} {p : BitVec 64}
     {bytes : List UInt8} {len : Nat} {n : Nat} (hn : n % 8 = 0) (h64 : n ≤ 128)
@@ -380,13 +571,8 @@ theorem StepEffect.of_store_pre [Bindings] {P : RamState → Prop} {p : BitVec 6
       X86.Machine.step s = some (.next (afterStep s len fun t =>
         writeResult (dataAccess t "store") (.mem (addr s) : Operand n) (v s)
           (BitVec.add p (BitVec.ofNat 64 len))))) :
-    StepEffect P (codeRange p bytes) (storeEffect p len addr v) := by
-  intro s h hcode hs
-  have hp := hpre s hs
-  exact ⟨_, hstep s h hcode hs,
-    ReadyToStep.afterStep_store h _ _ _ _ hp.write.low hp.write.tables,
-    ⟨afterStep_store_rip h _ _ _ _, Operand.read_afterStep_store s _ hn h64 _ _ _, trivial,
-      AgreesExcept.afterStep_store s _ _ _ _⟩⟩
+    StepEffect P (codeRange p bytes) (storeEffect p len addr v) :=
+  StepEffect.of_store_data hn h64 addr v (fun s hs => (hpre s hs).data) hstep
 
 /-- The step of a store form with its effect, under `StorePre`: `StepEffect.of_store_pre` with
 `P = StorePre`. -/

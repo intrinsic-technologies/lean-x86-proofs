@@ -26,7 +26,7 @@ theorem fwait_step [Bindings] (s : RamState) (h : ReadyToStep s)
   have hdecode := decodeLegacy0_run_of_fwait s h _ hrex2 _ pre.length (by omega) (by simp) hcode
       hlow'
   let t := afterFetches (beforeFetch s) (pre.length + 2)
-  have hmode : In64BitMode t := in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   rw [fwait_form t _ _ hlock hcr0 hes] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear

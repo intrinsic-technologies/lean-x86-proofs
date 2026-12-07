@@ -49,7 +49,7 @@ theorem checkSTR_run (s : RamState) (ctx : Instruction_Context)
   unfold Check_STR
   simp only [hlock, Bool.false_eq_true, ↓reduceIte]
   refine (specM_bind_run _ _ (s := s) (t := s) (value := false) ?_).trans ?_
-  · rw [specM_bind_run _ _ (currentMode_run s hcr0 hlma)]
+  · rw [specM_bind_run _ _ (currentMode_run s hcr0.toProtectedModePaging hlma)]
     rfl
   simp only [Bool.false_eq_true, ↓reduceIte]
   spec_run [MonadState.get => get_run _, CR4.UMIP => cr4UMIP_run _]

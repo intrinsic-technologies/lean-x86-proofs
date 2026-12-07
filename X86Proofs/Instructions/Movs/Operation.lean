@@ -10,6 +10,8 @@ written through `Operand.mem`; the bookkeeping of the two data accesses (oracle 
 segment override, the source read at `base + RSI`.
 `movsDownSpec n t`, `movsDownSegSpec base n t`: the same with the direction flag set (DF = 1), the
 addresses stepping down by `n / 8` (`mov_string_operation_down`, `_down_seg`).
+`mov_string_operation_data`: the move on any machine with a data model (DF = 0, address size 64,
+no segment override).
 -/
 
 namespace X86Proofs
@@ -20,7 +22,7 @@ open X86 X86.Machine
 One string move of `n` bits with DF = 0, from state `t`: the `n`-bit value at RSI is stored at
 RDI, then RSI and RDI each advance by `n / 8`.
 -/
-def movsSpec (n : Nat) (t : RamState) : RamState :=
+def movsSpec {σ : Type} [PhysicalMemory σ] (n : Nat) (t : X86.State σ) : X86.State σ :=
   let src : Operand n := .mem (rsi.read t)
   let dst : Operand n := .mem (rdi.read t)
   let u := dst.write (dataAccess (dataAccess t "load") "store") (src.read t)
@@ -86,32 +88,21 @@ theorem mov_string_operation [Bindings] (t : RamState) (h : DataReady t) (hmode 
   simp only [hges]
   have hg (u : RamState) : (get : X86.Runtime.SpecM X86.Exception RamState RamState).run u =
       (.ok u, u) := rfl
-  have hslice (x : BitVec 64) (u : RamState) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hadd (x : BitVec 64) (k : Int) (u : RamState) :
       (liftM (Std.Bits.Add_int (n := 64) x k) :
         X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u =
         (.ok (x + BitVec.ofInt 64 k), u) := rfl
-  have hrsi (u : RamState) : (do
-      let x ← (RSI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-      X86.Runtime.CheckedSlice.read x 0 64).run u = (.ok (rsi.read u), u) :=
-    (specM_bind_run _ _ (rsi_run u)).trans (hslice _ u)
-  have hrdi (u : RamState) : (do
-      let x ← (RDI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-      X86.Runtime.CheckedSlice.read x 0 64).run u = (.ok (rdi.read u), u) :=
-    (specM_bind_run _ _ (rdi_run u)).trans (hslice _ u)
   rcases hn with rfl | rfl | rfl | rfl <;>
-  · simp (config := { decide := true }) only [assert_of_true, pure_bind]
+  · simp (config := { decide := true }) only [assert_of_true, pure_bind, bitSlice_get_bits_self]
     rw [specM_bind_run _ _ (hg t)]
     refine (specM_bind_run _ _ rfl).trans ?_
     rw [specM_bind_run _ _ hmode]
     simp only [↓reduceIte]
     rw [specM_bind_run _ _ (hg t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (hrsi t)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
-    refine (specM_bind_run _ _ (hrdi t)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
     rw [hds, hes]
     refine (specM_bind_run _ _ hread).trans ?_
@@ -119,10 +110,73 @@ theorem mov_string_operation [Bindings] (t : RamState) (h : DataReady t) (hmode 
     refine (specM_bind_run _ _ rfl).trans ?_
     refine (specM_bind_run _ _ (hdfRun _ (by simp [Operand.write, dataAccess]))).trans ?_
     simp only [beq_self_eq_true, ↓reduceIte]
-    refine (specM_bind_run _ _ (hrsi _)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run _)).trans ?_
     refine (specM_bind_run _ _ (hadd _ _ _)).trans ?_
     refine (specM_bind_run _ _ (writeRSI64_run _ _)).trans ?_
-    refine (specM_bind_run _ _ (hrdi _)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run _)).trans ?_
+    refine (specM_bind_run _ _ (hadd _ _ _)).trans ?_
+    refine (writeRDI64_run _ _).trans ?_
+    simp only [movsSpec, Operand.read_reg_write_mem, Operand.read_reg_dataAccess,
+      Operand.read_write_reg_of_ne _ (show (6 : BitVec 5) ≠ 7 by decide), ofInt_div8]
+
+/-- `mov_string_operation` on any machine with a data model: the source DS:RSI and the
+destination ES:RDI go through the null data segments of DS and ES, which are flat
+(`SegAccess.nullData`), and the bytes read and written may cross a page. -/
+theorem mov_string_operation_data {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] (t : X86.State σ) (h : DataModel.DataReady t)
+    (hmode : In64BitMode t) (n : Nat) (hn : n = 8 ∨ n = 16 ∨ n = 32 ∨ n = 64)
+    (ctx : Instruction_Context) (hseg : ctx.seg_prefix_present = false)
+    (hm64 : ctx.is_mode64 = true)
+    (hds : t.DS.is_code.isSome ∧ t.DS.is_64bit_mode_data_segment.isSome)
+    (hes : t.ES.is_code.isSome ∧ t.ES.is_64bit_mode_data_segment.isSome)
+    (hdf : DirectionFlagClear t.RFLAGS) (hrd : DataReadable t (rsi.read t) (n / 8))
+    (hwr : DataWritable t (rdi.read t) (n / 8)) :
+    (X86.Instructions.Operations.MOV_STRING 64 n ctx).run t = (.ok (), movsSpec n t) := by
+  have hread := logicalMemRead_run_seg t h _ _ _ (SegAccess.nullData t.DS hds.1 hds.2 (rsi.read t))
+    n hn .Memory_Read (.inl rfl) hrd.low hrd.mem
+  have hu : DataModel.DataReady (dataAccess t "load") :=
+    DataModel.dataReady_of_fixedPart h (by simp only [fixedPart, dataAccess, beforeFetch,
+      resetStepFields]) rfl
+  have hwrite := logicalMemWrite_run_seg (dataAccess t "load") hu _ _ _
+    (SegAccess.nullData t.ES hes.1 hes.2 (rdi.read t)) n hn
+    ((Operand.mem (rsi.read t) : Operand n).read t) hwr.low hwr.mem
+  have hdfRun (u : X86.State σ) (hu : u.RFLAGS = t.RFLAGS) :
+      (X86.RFLAGS.DF : X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 1)).run u =
+        (.ok 0, u) := by
+    change (Except.ok (BitVec.extractLsb' 10 1 u.RFLAGS), u) = _
+    rw [hu, show BitVec.extractLsb' 10 1 t.RFLAGS = dfBit t.RFLAGS from rfl, hdf]
+  have hges : ∀ seg, Get_Effective_Segment ctx seg = .ok (nullDataSegment seg) :=
+    fun seg => getEffectiveSegment_run ctx seg hseg hm64
+  unfold X86.Instructions.Operations.MOV_STRING
+  simp only [hges]
+  have hg (u : X86.State σ) : (get : X86.Runtime.SpecM X86.Exception (X86.State σ)
+      (X86.State σ)).run u = (.ok u, u) := rfl
+  have hadd (x : BitVec 64) (k : Int) (u : X86.State σ) :
+      (liftM (Std.Bits.Add_int (n := 64) x k) :
+        X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u =
+        (.ok (x + BitVec.ofInt 64 k), u) := rfl
+  rcases hn with rfl | rfl | rfl | rfl <;>
+  · simp (config := { decide := true }) only [assert_of_true, pure_bind, bitSlice_get_bits_self]
+    rw [specM_bind_run _ _ (hg t)]
+    refine (specM_bind_run _ _ rfl).trans ?_
+    rw [specM_bind_run _ _ hmode]
+    simp only [↓reduceIte]
+    rw [specM_bind_run _ _ (hg t)]
+    refine (specM_bind_run _ _ rfl).trans ?_
+    refine (specM_bind_run _ _ (rsi_run t)).trans ?_
+    refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run t)).trans ?_
+    refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
+    refine (specM_bind_run _ _ hread).trans ?_
+    refine (specM_bind_run _ _ hwrite).trans ?_
+    refine (specM_bind_run _ _ rfl).trans ?_
+    refine (specM_bind_run _ _ (hdfRun _ (by simp [Operand.write, dataAccess]))).trans ?_
+    simp only [beq_self_eq_true, ↓reduceIte]
+    refine (specM_bind_run _ _ (rsi_run _)).trans ?_
+    refine (specM_bind_run _ _ (hadd _ _ _)).trans ?_
+    refine (specM_bind_run _ _ (writeRSI64_run _ _)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run _)).trans ?_
     refine (specM_bind_run _ _ (hadd _ _ _)).trans ?_
     refine (writeRDI64_run _ _).trans ?_
     simp only [movsSpec, Operand.read_reg_write_mem, Operand.read_reg_dataAccess,
@@ -155,32 +209,21 @@ theorem mov_string_operation_seg [Bindings] (t : RamState) (h : DataReady t) (hm
   simp only [hges]
   have hg (u : RamState) : (get : X86.Runtime.SpecM X86.Exception RamState RamState).run u =
       (.ok u, u) := rfl
-  have hslice (x : BitVec 64) (u : RamState) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hadd (x : BitVec 64) (k : Int) (u : RamState) :
       (liftM (Std.Bits.Add_int (n := 64) x k) :
         X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u =
         (.ok (x + BitVec.ofInt 64 k), u) := rfl
-  have hrsi (u : RamState) : (do
-      let x ← (RSI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-      X86.Runtime.CheckedSlice.read x 0 64).run u = (.ok (rsi.read u), u) :=
-    (specM_bind_run _ _ (rsi_run u)).trans (hslice _ u)
-  have hrdi (u : RamState) : (do
-      let x ← (RDI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-      X86.Runtime.CheckedSlice.read x 0 64).run u = (.ok (rdi.read u), u) :=
-    (specM_bind_run _ _ (rdi_run u)).trans (hslice _ u)
   rcases hn with rfl | rfl | rfl | rfl <;>
-  · simp (config := { decide := true }) only [assert_of_true, pure_bind]
+  · simp (config := { decide := true }) only [assert_of_true, pure_bind, bitSlice_get_bits_self]
     rw [specM_bind_run _ _ (hg t)]
     refine (specM_bind_run _ _ rfl).trans ?_
     rw [specM_bind_run _ _ hmode]
     simp only [↓reduceIte]
     rw [specM_bind_run _ _ (hg t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (hrsi t)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
-    refine (specM_bind_run _ _ (hrdi t)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
     rw [hes]
     refine (specM_bind_run _ _ hread).trans ?_
@@ -188,10 +231,10 @@ theorem mov_string_operation_seg [Bindings] (t : RamState) (h : DataReady t) (hm
     refine (specM_bind_run _ _ rfl).trans ?_
     refine (specM_bind_run _ _ (hdfRun _ (by simp [Operand.write, dataAccess]))).trans ?_
     simp only [beq_self_eq_true, ↓reduceIte]
-    refine (specM_bind_run _ _ (hrsi _)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run _)).trans ?_
     refine (specM_bind_run _ _ (hadd _ _ _)).trans ?_
     refine (specM_bind_run _ _ (writeRSI64_run _ _)).trans ?_
-    refine (specM_bind_run _ _ (hrdi _)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run _)).trans ?_
     refine (specM_bind_run _ _ (hadd _ _ _)).trans ?_
     refine (writeRDI64_run _ _).trans ?_
     simp only [movsSegSpec, Operand.read_reg_write_mem, Operand.read_reg_dataAccess,
@@ -224,32 +267,21 @@ theorem mov_string_operation_down [Bindings] (t : RamState) (h : DataReady t)
   simp only [hges]
   have hg (u : RamState) : (get : X86.Runtime.SpecM X86.Exception RamState RamState).run u =
       (.ok u, u) := rfl
-  have hslice (x : BitVec 64) (u : RamState) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hadd (x : BitVec 64) (k : Int) (u : RamState) :
       (liftM (Std.Bits.Add_int (n := 64) x k) :
         X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u =
         (.ok (x + BitVec.ofInt 64 k), u) := rfl
-  have hrsi (u : RamState) : (do
-      let x ← (RSI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-      X86.Runtime.CheckedSlice.read x 0 64).run u = (.ok (rsi.read u), u) :=
-    (specM_bind_run _ _ (rsi_run u)).trans (hslice _ u)
-  have hrdi (u : RamState) : (do
-      let x ← (RDI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-      X86.Runtime.CheckedSlice.read x 0 64).run u = (.ok (rdi.read u), u) :=
-    (specM_bind_run _ _ (rdi_run u)).trans (hslice _ u)
   rcases hn with rfl | rfl | rfl | rfl <;>
-  · simp (config := { decide := true }) only [assert_of_true, pure_bind]
+  · simp (config := { decide := true }) only [assert_of_true, pure_bind, bitSlice_get_bits_self]
     rw [specM_bind_run _ _ (hg t)]
     refine (specM_bind_run _ _ rfl).trans ?_
     rw [specM_bind_run _ _ hmode]
     simp only [↓reduceIte]
     rw [specM_bind_run _ _ (hg t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (hrsi t)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
-    refine (specM_bind_run _ _ (hrdi t)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
     rw [hds, hes]
     refine (specM_bind_run _ _ hread).trans ?_
@@ -257,10 +289,10 @@ theorem mov_string_operation_down [Bindings] (t : RamState) (h : DataReady t)
     refine (specM_bind_run _ _ rfl).trans ?_
     refine (specM_bind_run _ _ (hdfRun _ (by simp [Operand.write, dataAccess]))).trans ?_
     simp (config := { decide := true }) only [↓reduceIte]
-    refine (specM_bind_run _ _ (hrsi _)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run _)).trans ?_
     refine (specM_bind_run _ _ (hadd _ _ _)).trans ?_
     refine (specM_bind_run _ _ (writeRSI64_run _ _)).trans ?_
-    refine (specM_bind_run _ _ (hrdi _)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run _)).trans ?_
     refine (specM_bind_run _ _ (hadd _ _ _)).trans ?_
     refine (writeRDI64_run _ _).trans ?_
     simp only [movsDownSpec, Operand.read_reg_write_mem, Operand.read_reg_dataAccess,
@@ -295,32 +327,21 @@ theorem mov_string_operation_down_seg [Bindings] (t : RamState) (h : DataReady t
   simp only [hges]
   have hg (u : RamState) : (get : X86.Runtime.SpecM X86.Exception RamState RamState).run u =
       (.ok u, u) := rfl
-  have hslice (x : BitVec 64) (u : RamState) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hadd (x : BitVec 64) (k : Int) (u : RamState) :
       (liftM (Std.Bits.Add_int (n := 64) x k) :
         X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u =
         (.ok (x + BitVec.ofInt 64 k), u) := rfl
-  have hrsi (u : RamState) : (do
-      let x ← (RSI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-      X86.Runtime.CheckedSlice.read x 0 64).run u = (.ok (rsi.read u), u) :=
-    (specM_bind_run _ _ (rsi_run u)).trans (hslice _ u)
-  have hrdi (u : RamState) : (do
-      let x ← (RDI : X86.Runtime.SpecM X86.Exception RamState (BitVec 64))
-      X86.Runtime.CheckedSlice.read x 0 64).run u = (.ok (rdi.read u), u) :=
-    (specM_bind_run _ _ (rdi_run u)).trans (hslice _ u)
   rcases hn with rfl | rfl | rfl | rfl <;>
-  · simp (config := { decide := true }) only [assert_of_true, pure_bind]
+  · simp (config := { decide := true }) only [assert_of_true, pure_bind, bitSlice_get_bits_self]
     rw [specM_bind_run _ _ (hg t)]
     refine (specM_bind_run _ _ rfl).trans ?_
     rw [specM_bind_run _ _ hmode]
     simp only [↓reduceIte]
     rw [specM_bind_run _ _ (hg t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (hrsi t)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
-    refine (specM_bind_run _ _ (hrdi t)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
     rw [hes]
     refine (specM_bind_run _ _ hread).trans ?_
@@ -328,10 +349,10 @@ theorem mov_string_operation_down_seg [Bindings] (t : RamState) (h : DataReady t
     refine (specM_bind_run _ _ rfl).trans ?_
     refine (specM_bind_run _ _ (hdfRun _ (by simp [Operand.write, dataAccess]))).trans ?_
     simp (config := { decide := true }) only [↓reduceIte]
-    refine (specM_bind_run _ _ (hrsi _)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run _)).trans ?_
     refine (specM_bind_run _ _ (hadd _ _ _)).trans ?_
     refine (specM_bind_run _ _ (writeRSI64_run _ _)).trans ?_
-    refine (specM_bind_run _ _ (hrdi _)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run _)).trans ?_
     refine (specM_bind_run _ _ (hadd _ _ _)).trans ?_
     refine (writeRDI64_run _ _).trans ?_
     simp only [movsDownSegSpec, Operand.read_reg_write_mem, Operand.read_reg_dataAccess,
@@ -368,16 +389,17 @@ theorem mov_string_operation_a32 [Bindings] (t : RamState) (h : DataReady t)
   unfold X86.Instructions.Operations.MOV_STRING
   simp only [hges]
   rcases hn with rfl | rfl | rfl | rfl <;>
-  · simp (config := { decide := true }) only [assert_of_true, pure_bind]
+  · simp (config := { decide := true }) only [assert_of_true, pure_bind,
+      bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
     rw [specM_bind_run _ _ (get_run t)]
     refine (specM_bind_run _ _ rfl).trans ?_
     rw [specM_bind_run _ _ hmode]
     simp only [↓reduceIte]
     rw [specM_bind_run _ _ (get_run t)]
     refine (specM_bind_run _ _ rfl).trans ?_
-    refine (specM_bind_run _ _ (rsiSlice32_run t)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend32_run _ _)).trans ?_
-    refine (specM_bind_run _ _ (rdiSlice32_run t)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run t)).trans ?_
     refine (specM_bind_run _ _ (zeroExtend32_run _ _)).trans ?_
     rw [has, had, hds, hes]
     refine (specM_bind_run _ _ hread).trans ?_
@@ -385,10 +407,10 @@ theorem mov_string_operation_a32 [Bindings] (t : RamState) (h : DataReady t)
     refine (specM_bind_run _ _ rfl).trans ?_
     refine (specM_bind_run _ _ (hdfRun _ (by simp [Operand.write, dataAccess]))).trans ?_
     simp only [beq_self_eq_true, ↓reduceIte]
-    refine (specM_bind_run _ _ (rsiSlice32_run _)).trans ?_
+    refine (specM_bind_run _ _ (rsi_run _)).trans ?_
     refine (specM_bind_run _ _ (addInt32_run _ _ _)).trans ?_
     refine (specM_bind_run _ _ (writeRSI32_run _ _)).trans ?_
-    refine (specM_bind_run _ _ (rdiSlice32_run _)).trans ?_
+    refine (specM_bind_run _ _ (rdi_run _)).trans ?_
     refine (specM_bind_run _ _ (addInt32_run _ _ _)).trans ?_
     refine (writeRDI32_run _ _).trans ?_
     simp only [movsSpec, Operand.read_reg_write_mem, Operand.read_reg_dataAccess,

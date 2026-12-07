@@ -30,7 +30,7 @@ theorem fcomi_operation (s : RamState) (x y : BitVec 80) (j : BitVec 3) (ordered
   have hj' : (ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status + j) == 3) = false := by simpa using hj
   x87_cond [h0', hj']
   spec_run_until [liftM => liftM_run_of_ok hok.eq _]
-  x87_cond [fcwMasked_im hm, Int.reduceToNat, show ((1#1 : BitVec 1) == 1) = true from rfl]
+  x87_cond [bitSlice_get_bitVec, fcwMasked_im hm, Int.reduceToNat, show ((1#1 : BitVec 1) == 1) = true from rfl]
   spec_run [FP87.Is_Unmasked_Pre_Computation_Exception => isUnmaskedPre_masked _ _ (by exact hm),
     FP87.Process_Exceptions => processExceptions_run _ _ (by exact hm)]
   have hr : (fpCompareFlags (x87Compare ordered x y).1).store s.RFLAGS =

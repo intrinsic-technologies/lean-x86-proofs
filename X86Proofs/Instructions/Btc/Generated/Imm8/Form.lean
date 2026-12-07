@@ -7,7 +7,9 @@ namespace X86Proofs
 
 open X86 X86.Helpers
 
-theorem btc_r_imm8_form [X86.Machine.Bindings] (s t : X86.Machine.RamState) (ip : BitVec 64)
+theorem btc_r_imm8_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (rm : BitVec 3) (imm : BitVec 8) (hmode : In64BitMode s)
     (n : Nat) (hn : n = 64 ∨ n = 32) (hsize : ctx.operand_size = n)
     (hlock : ctx.lock_prefix_present = false)
@@ -42,7 +44,9 @@ theorem btc_r_imm8_form [X86.Machine.Bindings] (s t : X86.Machine.RamState) (ip 
       X86.Instructions.Operations.BTC => btc_operation _ 32 (by decide) _ _,
       Write_GPR => writeGPR32_run _ _ _ (htmode.of_cs_lma_eq rfl rfl)]
 
-theorem btc_r16_imm8_form [X86.Machine.Bindings] (s t : X86.Machine.RamState) (ip : BitVec 64)
+theorem btc_r16_imm8_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (rm : BitVec 3) (imm : BitVec 8) (hmode : In64BitMode s)
     (hsize : ctx.operand_size = 16)
     (hlock : ctx.lock_prefix_present = false)

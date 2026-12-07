@@ -6,16 +6,22 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem cmp_m8_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem cmp_m8_imm8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t u : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (rm : BitVec 3) (haddr : ctx.address_size = asz)
     (hlock : ctx.lock_prefix_present = false)
     (off next addr : BitVec 64) (seg : Segment) (isRip : Bool) {baseUsesRsp : Bool} (imm : BitVec 8)
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s = (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hfetch : (Mem_Fetch next 8).run t = (.ok imm, u))
     (hrip : Handle_RIP_Relative_Address asz isRip off (BitVec.add next 1#64) = .ok addr)
-    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (hu : DataReady u)
-    (hlow : lin.toNat + 1 ≤ 2^32)
-    (hmem : ∀ i, i < 1 → (u.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (lin : BitVec 64) (hseg : SegAccess seg addr lin)
+    (hu : DataModel.DataReady u)
+    (hlow : lin.toNat + 1 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read u.external lin (1)) :
     (X86.Instructions.CMP_MEMb_IMMb_80r7 ip ctx mod rm).run s =
       (.ok (), writeFlagsOutputs (dataAccess u "load")
         (cmpSpec
@@ -35,7 +41,7 @@ theorem cmp_m8_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 
   spec_bind_rfl
   refine (specM_bind_run _ _ (s := u) (value := addr) (by
     show (liftM (Handle_RIP_Relative_Address asz isRip off (BitVec.add next 1#64)) :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = _
+      X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = _
     rw [hrip]; rfl)).trans ?_
   spec_run [
     Logical_Mem_Read => hread,

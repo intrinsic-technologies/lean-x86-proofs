@@ -22,16 +22,21 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
 /--
 Layer 2 for `MOV_MEMv_GPRv_1` (`89 /r`, `mod ≠ 3`) at operand size `n` (64 or 32). In 64-bit mode,
 at address size `asz` (64, or 32 after `67`) and with no LOCK prefix: if the address computation
 returns offset `off` through segment `seg` and leaves state `t`, RIP-relative handling gives `addr`,
 whose linear address in `seg` is `lin` (`SegAccess`: `addr` for a flat segment, `base + addr` for FS
-or GS), and the `n / 8` bytes at `lin` can be written in place (`MemWritable`), the form succeeds
+or GS), and the `n / 8` bytes at `lin` can be written in place (`DataWritable`), the form succeeds
 and equals: read the `reg` register (extended by REX.R) in `t`, set `Next_IP := next`, and write its
 value to those bytes (`dataAccess t "store"`: the write's bookkeeping).
 -/
-theorem mov_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem mov_m_r_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (reg rm : BitVec 3) (n : Nat) (hn : n = 64 ∨ n = 32)
     (hsize : ctx.operand_size = n) (haddr : ctx.address_size = asz)
@@ -40,7 +45,7 @@ theorem mov_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s = (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t) (hw : MemWritable t lin (n / 8)) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t) (hw : DataWritable t lin (n / 8)) :
     (X86.Instructions.MOV_MEMv_GPRv_1 ip ctx mod reg rm).run s =
       let src : Operand n := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "store") (.mem lin : Operand n) (movSpec (src.read t))
@@ -51,7 +56,8 @@ theorem mov_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       cases ctx
       simp_all
     rw [← hcontext]
-    have hwrite := logicalMemWrite_run_seg _ (ht.withNextIP next) seg addr lin hseg 64 (by decide)
+    have hwrite := logicalMemWrite_run_seg (withNextIP t next)
+      (DataModel.dataReady_of_fixedPart ht rfl rfl) seg addr lin hseg 64 (by decide)
       ((Operand.reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 64).read t) hw.low hw.mem
     unfold X86.Instructions.MOV_MEMv_GPRv_1
     refine (specM_bind_run _ _ hea).trans ?_
@@ -64,7 +70,8 @@ theorem mov_m_r_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       cases ctx
       simp_all
     rw [← hcontext]
-    have hwrite := logicalMemWrite_run_seg _ (ht.withNextIP next) seg addr lin hseg 32 (by decide)
+    have hwrite := logicalMemWrite_run_seg (withNextIP t next)
+      (DataModel.dataReady_of_fixedPart ht rfl rfl) seg addr lin hseg 32 (by decide)
       ((Operand.reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 32).read t) hw.low hw.mem
     unfold X86.Instructions.MOV_MEMv_GPRv_1
     refine (specM_bind_run _ _ hea).trans ?_
@@ -78,7 +85,8 @@ Layer 2 for `MOV_MEMv_GPRv_1` at operand size 16 (`66 89 /r`, `mod ≠ 3`): as `
 16 bits of the `reg` register stored to the 2 bytes at `addr`. The generated
 `Instructions/Mov/Generated/MR` uses it.
 -/
-theorem mov_m16_r16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem mov_m16_r16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (hsize : ctx.operand_size = 16)
     (haddr : ctx.address_size = asz) (hlock : ctx.lock_prefix_present = false)
@@ -87,7 +95,7 @@ theorem mov_m16_r16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t) (hw : MemWritable t lin 2) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t) (hw : DataWritable t lin 2) :
     (X86.Instructions.MOV_MEMv_GPRv_1 ip ctx mod reg rm).run s =
       let src : Operand 16 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "store") (.mem lin : Operand 16) (movSpec (src.read t))
@@ -97,7 +105,8 @@ theorem mov_m16_r16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64
     cases ctx
     simp_all
   rw [← hcontext]
-  have hwrite := logicalMemWrite_run_seg _ (ht.withNextIP next) seg addr lin hseg 16 (by decide)
+  have hwrite := logicalMemWrite_run_seg (withNextIP t next)
+      (DataModel.dataReady_of_fixedPart ht rfl rfl) seg addr lin hseg 16 (by decide)
     ((Operand.reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 16).read t) hw.low hw.mem
   unfold X86.Instructions.MOV_MEMv_GPRv_1
   refine (specM_bind_run _ _ hea).trans ?_
@@ -113,7 +122,8 @@ Layer 2 for `MOV_MEMv_IMMz_1` (`C7 /0 id`, `mod ≠ 3`) at operand size `n` (64 
 source is the 32-bit immediate fetched at `next` (the address after the displacement; state `t`
 to `u`), sign-extended to `n` bits, and both `Next_IP` and the RIP-relative base are `next + 4`.
 -/
-theorem mov_m_imm32_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 64)
+theorem mov_m_imm32_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t u : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (rm : BitVec 3) (n : Nat) (hn : n = 64 ∨ n = 32)
     (hsize : ctx.operand_size = n) (haddr : ctx.address_size = asz)
@@ -123,7 +133,7 @@ theorem mov_m_imm32_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 
     (hfetch : (Mem_Fetch next 32).run t = (.ok imm, u))
     (hrip : Handle_RIP_Relative_Address asz isRip off (BitVec.add next 4#64) = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (hu : DataReady u) (hw : MemWritable u lin (n / 8)) :
+    (hu : DataModel.DataReady u) (hw : DataWritable u lin (n / 8)) :
     (X86.Instructions.MOV_MEMv_IMMz_1 ip ctx mod rm).run s =
       (.ok (), writeResult (dataAccess u "store") (.mem lin : Operand n)
         (movSpec (imm.signExtend n)) (BitVec.add next 4#64)) := by
@@ -133,7 +143,8 @@ theorem mov_m_imm32_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 
       cases ctx
       simp_all
     rw [← hcontext]
-    have hwrite := logicalMemWrite_run_seg _ (hu.withNextIP (BitVec.add next 4#64)) seg addr lin
+    have hwrite := logicalMemWrite_run_seg (withNextIP u (BitVec.add next 4#64))
+      (DataModel.dataReady_of_fixedPart hu rfl rfl) seg addr lin
       hseg 64
       (by decide) (imm.signExtend 64) hw.low hw.mem
     unfold X86.Instructions.MOV_MEMv_IMMz_1
@@ -150,7 +161,8 @@ theorem mov_m_imm32_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 
       cases ctx
       simp_all
     rw [← hcontext]
-    have hwrite := logicalMemWrite_run_seg _ (hu.withNextIP (BitVec.add next 4#64)) seg addr lin
+    have hwrite := logicalMemWrite_run_seg (withNextIP u (BitVec.add next 4#64))
+      (DataModel.dataReady_of_fixedPart hu rfl rfl) seg addr lin
       hseg 32
       (by decide) (imm.signExtend 32) hw.low hw.mem
     unfold X86.Instructions.MOV_MEMv_IMMz_1
@@ -167,7 +179,8 @@ theorem mov_m_imm32_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 
 Layer 2 for `MOV_MEMv_IMMz_1` at operand size 16 (`66 C7 /0 iw`): as `mov_m_imm32_form`, with a
 16-bit immediate and `Next_IP` = `next + 2`.
 -/
-theorem mov_m_imm16_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 64)
+theorem mov_m_imm16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t u : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (rm : BitVec 3)
     (hsize : ctx.operand_size = 16) (haddr : ctx.address_size = asz)
     (hlock : ctx.lock_prefix_present = false) (off next addr : BitVec 64) (seg : Segment)
@@ -176,7 +189,7 @@ theorem mov_m_imm16_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 
     (hfetch : (Mem_Fetch next 16).run t = (.ok imm, u))
     (hrip : Handle_RIP_Relative_Address asz isRip off (BitVec.add next 2#64) = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (hu : DataReady u) (hw : MemWritable u lin 2) :
+    (hu : DataModel.DataReady u) (hw : DataWritable u lin 2) :
     (X86.Instructions.MOV_MEMv_IMMz_1 ip ctx mod rm).run s =
       (.ok (), writeResult (dataAccess u "store") (.mem lin : Operand 16)
         (movSpec (imm.signExtend 16)) (BitVec.add next 2#64)) := by
@@ -185,7 +198,8 @@ theorem mov_m_imm16_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 
     cases ctx
     simp_all
   rw [← hcontext]
-  have hwrite := logicalMemWrite_run_seg _ (hu.withNextIP (BitVec.add next 2#64)) seg addr lin
+  have hwrite := logicalMemWrite_run_seg (withNextIP u (BitVec.add next 2#64))
+      (DataModel.dataReady_of_fixedPart hu rfl rfl) seg addr lin
     hseg 16
     (by decide) (imm.signExtend 16) hw.low hw.mem
   unfold X86.Instructions.MOV_MEMv_IMMz_1
@@ -202,7 +216,8 @@ theorem mov_m_imm16_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 
 Layer 2 for `MOV_MEMb_IMMb_1` (`C6 /0 ib`, `mod ≠ 3`): as `mov_m_imm32_form`, with an 8-bit
 immediate written to one byte and `Next_IP` = `next + 1`.
 -/
-theorem mov_m8_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 64)
+theorem mov_m8_imm8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t u : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (rm : BitVec 3)
     (haddr : ctx.address_size = asz)
     (hlock : ctx.lock_prefix_present = false) (off next addr : BitVec 64) (seg : Segment)
@@ -211,7 +226,7 @@ theorem mov_m8_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 
     (hfetch : (Mem_Fetch next 8).run t = (.ok imm, u))
     (hrip : Handle_RIP_Relative_Address asz isRip off (BitVec.add next 1#64) = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (hu : DataReady u) (hw : MemWritable u lin 1) :
+    (hu : DataModel.DataReady u) (hw : DataWritable u lin 1) :
     (X86.Instructions.MOV_MEMb_IMMb_1 ip ctx mod rm).run s =
       (.ok (), writeResult (dataAccess u "store") (.mem lin : Operand 8)
         (movSpec (imm.signExtend 8)) (BitVec.add next 1#64)) := by
@@ -219,7 +234,8 @@ theorem mov_m8_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 
     cases ctx
     simp_all
   rw [← hcontext]
-  have hwrite := logicalMemWrite_run_seg _ (hu.withNextIP (BitVec.add next 1#64)) seg addr lin
+  have hwrite := logicalMemWrite_run_seg (withNextIP u (BitVec.add next 1#64))
+      (DataModel.dataReady_of_fixedPart hu rfl rfl) seg addr lin
     hseg 8
     (by decide) (imm.signExtend 8) hw.low hw.mem
   unfold X86.Instructions.MOV_MEMb_IMMb_1
@@ -230,6 +246,31 @@ theorem mov_m8_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 
   spec_bind_with hfetch
   iterate 2 spec_bind_rfl
   refine (specM_bind_run _ _ (s := u) (value := addr) (by rw [hrip' _ ?_]; rfl; rfl)).trans ?_
+  spec_run [Logical_Mem_Write => hwrite]
+
+omit events in
+/-- The 64-bit register-to-memory MOV propagates its write's exception. -/
+theorem mov_m64_r64_form_error [Bindings] {asz : Int} (s t : X86.State σ) (ip : BitVec 64) (ctx : Instruction_Context)
+    (mod : BitVec 2) (reg rm : BitVec 3) (hsize : ctx.operand_size = 64)
+    (haddr : ctx.address_size = asz) (hlock : ctx.lock_prefix_present = false)
+    (off next addr : BitVec 64) (seg : Segment) (isRip : Bool) {baseUsesRsp : Bool}
+    (hea : (Effective_Address asz ctx mod rm 1 ip).run s = (.ok (off, seg, next, isRip, baseUsesRsp), t))
+    (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
+    (hmode : In64BitMode t) (e : Runtime.Error X86.Exception) (u : X86.State σ)
+    (hwrite : (Logical_Mem_Write (size := 64) seg addr
+      ((Operand.reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 64).read t)
+      .Normal_Alignment false false .Memory_Type_Unknown false).run (withNextIP t next) = (.error e, u)) :
+    (X86.Instructions.MOV_MEMv_GPRv_1 ip ctx mod reg rm).run s = (.error e, u) := by
+  have hcontext :
+      {ctx with operand_size := 64, address_size := asz, lock_prefix_present := false} = ctx := by
+    cases ctx
+    simp_all
+  rw [← hcontext]
+  unfold X86.Instructions.MOV_MEMv_GPRv_1
+  refine (specM_bind_run _ _ hea).trans ?_
+  repeat spec_bind_rfl
+  spec_bind_with (readGPR64_run _ _ hmode)
+  refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
   spec_run [Logical_Mem_Write => hwrite]
 
 end X86Proofs

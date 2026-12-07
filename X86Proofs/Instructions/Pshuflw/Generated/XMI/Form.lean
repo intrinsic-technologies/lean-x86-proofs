@@ -51,6 +51,6 @@ theorem pshuflw_xmm_m_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : 
   have hm' : In64BitMode { dataAccess u "load" with Next_IP := BitVec.add next 1#64 } :=
     hmode.of_cs_lma_eq rfl rfl
   refine (writeXMM128_run _ _ _ hm').trans ?_
-  simp only [writeResult, Operand.write_xmm, concatBits_xmm_reg]
+  simp only [writeResult, Operand.write_xmm, concatBits_gprNumber]
 
 end X86Proofs

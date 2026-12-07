@@ -25,7 +25,7 @@ theorem mov_r_sreg_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : Lis
   have hlow' : s.RIP.toNat + (pre ++ [0x8C, modrm]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_8C_register s h _ hrex2 modrm hmod _ pre.length (by omega)
     (getElem?_pre_op _ _ _ _) (getElem?_pre_modrm _ _ _ _) hcode hlow'
   rw [mov_r_sreg_form _ _ _ _ _ (hmode _) n hn hsize hlock hsreg] at hdecode

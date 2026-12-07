@@ -5,15 +5,21 @@ import X86Proofs.Core.Hardware
 /-!
 # lean-x86's runtime helpers
 
-The one place that looks inside lean-x86's runtime helpers (`X86.Runtime.*`: `assert`, `slice`,
-`Zero_Extend`, `setSlice`, …, and their `X86.Helpers.Std.*` wrappers); every other file uses the
-lemmas below (architecture rule 5).
+The one place that looks inside lean-x86's runtime helpers (`X86.Runtime.*`: `assert`,
+`BitSlice`, `Zero_Extend`, `assignSlice`, …, and their `X86.Helpers.Std.*` wrappers); every other
+file uses the lemmas below (architecture rule 5).
 
-Each checked helper is monadic in any monad with runtime errors: it asserts its side conditions
-and then returns a plain value. Its lemma takes the side conditions as hypotheses and states the
-result as `pure` of a plain `BitVec`/`Int`/`Nat` term, for every lawful monad (`Except`, `SpecM`,
-`PartialSpecM`). The lemmas are in the `x86_runtime` simp set; `simp` discharges the hypotheses
-when they are closed arithmetic facts, or from hypotheses passed to it.
+A bitslice (`BitSlice.get`, `sliceInclusive`, `sliceHigh`, `sliceElement`), a
+concatenation (`concatBits`) and a slice assignment (`assignSlice`) are pure; their lemmas unfold
+them to `extractLsb'`, `BitVec.ofInt`, `BitVec.ofNat` and `setSlice` (`bitSlice_get_bitVec`, …;
+the whole of a value, `x[0 +: w]`, is `x`: `bitSlice_get_bits_self`).
+
+Each checked helper (the `require` slice forms, `Zero_Extend`, …) is monadic in any monad with
+runtime errors: it asserts its side conditions and then returns a plain value. Its lemma takes the
+side conditions as hypotheses and states the result as `pure` of a plain `BitVec`/`Int`/`Nat`
+term, for every lawful monad (`Except`, `SpecM`, `PartialSpecM`). The lemmas are in the
+`x86_runtime` simp set; `simp` discharges the hypotheses when they are closed arithmetic facts, or
+from hypotheses passed to it.
 
 Not in the simp set:
 - `assert_eq_ite`, the unconditional form of `assert`, for a condition decided later (by
@@ -43,7 +49,7 @@ The hypotheses below are closed arithmetic facts at most sites (`0 ≤ 6`, `6 + 
 simprocs and core lemmas let `simp only [x86_runtime]` discharge them without the default simp set;
 they also normalize the literals in the results (`(6 : Int).toNat` to `6`). -/
 attribute [x86_runtime] Int.reduceLE Int.reduceLT Int.reduceAdd Int.reduceSub Int.reduceMul
-  Int.reduceToNat Int.cast_ofNat_Int Int.natCast_nonneg decide_true decide_eq_true_eq
+  Int.reduceToNat Int.reduceMod Int.cast_ofNat_Int Int.natCast_nonneg decide_true decide_eq_true_eq
   Bool.and_true Bool.true_and Bool.and_self and_self and_true true_and
 
 variable {m : Type → Type} [Monad m] {ε : Type} [MonadExcept (Error ε) m]
@@ -74,37 +80,119 @@ theorem remember_bind_ok {e α β : Type} (a : Except e α) (v : α) (h : a = .o
   subst h
   rfl
 
-/-! ### Checked bit operations -/
+/-! ### Bitslices
+
+A slice is pure (`BitSlice.get`, and `sliceInclusive`, `sliceHigh`,
+`sliceElement` over it); only the `require` forms check the slice's requirement (`BitSlice.valid*`)
+at run time. The lemmas below unfold the pure forms to `extractLsb'` (bit vectors) or
+`BitVec.ofInt` (integers), and state each `require` form as `pure` of its slice when its
+requirement holds; the `valid*` lemmas unfold a requirement to arithmetic that `simp` decides. -/
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- `x[lo +: width]` on a bit vector: bits `lo` to `lo + width - 1` of `x`. -/
+@[simp, x86_runtime] theorem bitSlice_get_bitVec {n : Nat} (x : BitVec n) (lo width : Int) :
+    BitSlice.get x lo width = x.extractLsb' lo.toNat width.toNat := rfl
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- The whole of a `Bits w` value, `x[0 +: w]`, is `x`. -/
+@[simp, x86_runtime] theorem bitSlice_get_bits_self {w : Int} (x : Bits w) :
+    BitSlice.get x 0 w = x := by
+  simp [bitSlice_get_bitVec, BitVec.extractLsb'_eq_self]
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- `x[lo +: width]` on an integer: two's complement, so `x / 2 ^ lo` (rounding down) wrapped to
+`width` bits. -/
+@[simp, x86_runtime] theorem bitSlice_get_int (x lo width : Int) :
+    BitSlice.get x lo width = BitVec.ofInt width.toNat (x / 2 ^ lo.toNat) := rfl
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- `x[hi:lo]` is the slice of width `hi - lo + 1` at `lo`. -/
+@[x86_runtime] theorem sliceInclusive_eq {α : Type} [BitSlice α] (x : α) (hi lo : Int) :
+    sliceInclusive x hi lo = BitSlice.get x lo (hi - lo + 1) := rfl
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- `x[hi -: width]` is the slice of width `width` at `hi - width + 1`. -/
+@[x86_runtime] theorem sliceHigh_eq {α : Type} [BitSlice α] (x : α) (hi width : Int) :
+    sliceHigh x hi width = BitSlice.get x (hi - width + 1) width := rfl
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- Element `index` of width `width`: the slice at `index * width`. -/
+@[x86_runtime] theorem sliceElement_eq {α : Type} [BitSlice α] (x : α) (width index : Int) :
+    sliceElement x width index = BitSlice.get x (index * width) width := rfl
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+@[x86_runtime] theorem bitSlice_size_bitVec {n : Nat} (x : BitVec n) :
+    BitSlice.size x = some (n : Int) := rfl
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+@[x86_runtime] theorem bitSlice_size_int (x : Int) : BitSlice.size x = none := rfl
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- The requirement of `x[lo +: width]` on a bit vector of `n` bits. -/
+@[x86_runtime] theorem validLow_bitVec {n : Nat} (x : BitVec n) (lo width : Int) :
+    BitSlice.validLow x lo width =
+      (decide (0 ≤ lo) && decide (0 ≤ width) && (decide (lo ≤ n - 1) && decide (width ≤ n - lo))) :=
+  rfl
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- The requirement of `x[hi:lo]` on a bit vector of `n` bits. -/
+@[x86_runtime] theorem validInclusive_bitVec {n : Nat} (x : BitVec n) (hi lo : Int) :
+    BitSlice.validInclusive x hi lo =
+      (decide (0 ≤ lo) && decide (lo ≤ hi + 1) && decide (hi ≤ n - 1)) := rfl
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- The requirement of `x[hi -: width]` on a bit vector of `n` bits. -/
+@[x86_runtime] theorem validHigh_bitVec {n : Nat} (x : BitVec n) (hi width : Int) :
+    BitSlice.validHigh x hi width =
+      (decide (0 ≤ hi) && decide (0 ≤ width) && decide (width ≤ hi + 1) && decide (hi ≤ n - 1)) :=
+  rfl
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- The requirement of `x[index *: width]` on a bit vector of `n` bits. -/
+@[x86_runtime] theorem validElement_bitVec {n : Nat} (x : BitVec n) (width index : Int) :
+    BitSlice.validElement x width index =
+      (decide (0 < width) && decide (0 ≤ index) &&
+        ((n : Int) % width == 0 && decide (index * width + width ≤ n))) := rfl
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- The requirement of `x[lo +: width]` on an integer. -/
+@[x86_runtime] theorem validLow_int (x lo width : Int) :
+    BitSlice.validLow x lo width = (decide (0 ≤ lo) && decide (0 ≤ width)) := by
+  simp [BitSlice.validLow, BitSlice.size]
+
+/-- Proves a slice requirement on a bit vector from arithmetic hypotheses in context. -/
+local macro "valid_bitVec" : tactic => `(tactic| (
+  simp only [validLow_bitVec, validInclusive_bitVec, validHigh_bitVec, validElement_bitVec,
+    Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+  omega))
 
 section Lawful
 
 variable [LawfulMonad m]
 
-/-- `x[lo +: width]`: bits `lo` to `lo + width - 1` of `x`. -/
-@[x86_runtime] theorem slice_eq_pure {n : Nat} (x : BitVec n) {lo width : Int} (hlo : 0 ≤ lo)
-    (hw : 0 ≤ width) (hle : lo + width ≤ n) :
-    (slice x lo width : m (Bits width)) = pure (x.extractLsb' lo.toNat width.toNat) := by
-  simp [slice, assert_eq_ite, hlo, hw, hle]
+/-- `require x[lo +: width]` whose requirement holds. -/
+theorem requireSliceLow_eq_pure {α : Type} [BitSlice α] (x : α) {lo width : Int}
+    (h : BitSlice.validLow x lo width = true) :
+    (requireSliceLow x lo width : m (Bits width)) = pure (BitSlice.get x lo width) := by
+  simp [requireSliceLow, assert_of_true h]
 
-/-- The checked slice syntax on a bit vector is `slice`. -/
-@[x86_runtime] theorem checkedSliceRead_eq_pure {n : Nat} (x : BitVec n) {lo width : Int}
-    (hlo : 0 ≤ lo) (hw : 0 ≤ width) (hle : lo + width ≤ n) :
-    (CheckedSlice.read x lo width : m (Bits width)) = pure (x.extractLsb' lo.toNat width.toNat) :=
-  slice_eq_pure x hlo hw hle
+/-- `require x[hi:lo]` whose requirement holds. -/
+theorem requireSliceInclusive_eq_pure {α : Type} [BitSlice α] (x : α) {hi lo : Int}
+    (h : BitSlice.validInclusive x hi lo = true) :
+    (requireSliceInclusive x hi lo : m (Bits (hi - lo + 1))) = pure (sliceInclusive x hi lo) := by
+  simp only [requireSliceInclusive, assert_of_true h, pure_bind]
 
-/-- `x[hi:lo]`: bits `lo` to `hi` of `x`, the checked slice of width `hi - lo + 1`. -/
-@[x86_runtime] theorem sliceInclusive_eq_pure {n : Nat} (x : BitVec n) {hi lo : Int}
-    (hlo : 0 ≤ lo) (hw : 0 ≤ hi - lo + 1) (hle : lo + (hi - lo + 1) ≤ n) :
-    (sliceInclusive x hi lo : m (Bits (hi - lo + 1))) =
-      pure (x.extractLsb' lo.toNat (hi - lo + 1).toNat) :=
-  slice_eq_pure x hlo hw hle
+/-- `require x[hi -: width]` whose requirement holds. -/
+theorem requireSliceHigh_eq_pure {α : Type} [BitSlice α] (x : α) {hi width : Int}
+    (h : BitSlice.validHigh x hi width = true) :
+    (requireSliceHigh x hi width : m (Bits width)) = pure (sliceHigh x hi width) := by
+  simp only [requireSliceHigh, assert_of_true h, pure_bind]
 
-/-- Element `index` of width `width`: the slice at `index * width`. -/
-@[x86_runtime] theorem sliceElement_bitVec_eq_pure {n : Nat} (x : BitVec n) {width index : Int}
-    (hlo : 0 ≤ index * width) (hw : 0 ≤ width) (hle : index * width + width ≤ n) :
-    (sliceElement x width index : m (Bits width)) =
-      pure (x.extractLsb' (index * width).toNat width.toNat) :=
-  slice_eq_pure x hlo hw hle
+/-- `require x[index *: width]` whose requirement holds. -/
+theorem requireSliceElement_eq_pure {α : Type} [BitSlice α] (x : α)
+    {width index : Int} (h : BitSlice.validElement x width index = true) :
+    (requireSliceElement x width index : m (Bits width)) = pure (sliceElement x width index) := by
+  simp only [requireSliceElement, assert_of_true h, pure_bind]
 
 /-- Zero extension to `target` bits. -/
 @[x86_runtime] theorem zeroExtend_eq_pure {n : Nat} (x : BitVec n) {target : Int}
@@ -156,19 +244,132 @@ variable [LawfulMonad m]
     (X86.Helpers.Std.Bits.All_Ones size : m (Bits size)) = pure (BitVec.allOnes size.toNat) := by
   simp [X86.Helpers.Std.Bits.All_Ones, allOnes_eq_pure h]
 
-/-- `left ++ right`, as a number: `left` shifted above `right`'s bits. -/
-@[x86_runtime] theorem concatBits_eq_pure {l r : Int} (left : Bits l) (right : Bits r) (hl : 0 ≤ l)
-    (hr : 0 ≤ r) :
-    (concatBits left right : m (Bits (l + r))) =
-      pure (BitVec.ofNat (l + r).toNat ((left.toNat <<< r.toNat) + right.toNat)) := by
-  simp [concatBits, assert_eq_ite, hl, hr]
 
-/-- The checked bit update is `setSlice`. -/
-@[x86_runtime] theorem setSliceChecked_eq_pure {n : Nat} (x : BitVec n) {lo width : Int}
-    (value : Bits width) (hlo : 0 ≤ lo) (hw : 0 ≤ width) (hle : lo + width ≤ n) :
-    (setSliceChecked x lo width value : m (BitVec n)) =
-      pure (setSlice x lo.toNat width.toNat value) := by
-  simp [setSliceChecked, assert_eq_ite, hlo, hw, hle]
+/-! The `require` forms on bit vectors and integers, with their requirements as separate
+arithmetic hypotheses (which `simp` discharges one at a time, by its discharger or `omega`). -/
+
+@[x86_runtime] theorem requireSliceLow_bitVec_eq_pure {n : Nat} (x : BitVec n) {lo width : Int}
+    (hlo : 0 ≤ lo) (hw : 0 ≤ width) (hlt : lo ≤ n - 1) (hle : width ≤ n - lo) :
+    (requireSliceLow x lo width : m (Bits width)) = pure (x.extractLsb' lo.toNat width.toNat) :=
+  requireSliceLow_eq_pure x (by valid_bitVec)
+
+@[x86_runtime] theorem requireSliceInclusive_bitVec_eq_pure {n : Nat} (x : BitVec n) {hi lo : Int}
+    (hlo : 0 ≤ lo) (hw : lo ≤ hi + 1) (hhi : hi ≤ n - 1) :
+    (requireSliceInclusive x hi lo : m (Bits (hi - lo + 1))) =
+      pure (x.extractLsb' lo.toNat (hi - lo + 1).toNat) :=
+  requireSliceInclusive_eq_pure x (by valid_bitVec)
+
+@[x86_runtime] theorem requireSliceHigh_bitVec_eq_pure {n : Nat} (x : BitVec n) {hi width : Int}
+    (hhi0 : 0 ≤ hi) (hw : 0 ≤ width) (hwh : width ≤ hi + 1) (hhi : hi ≤ n - 1) :
+    (requireSliceHigh x hi width : m (Bits width)) =
+      pure (x.extractLsb' (hi - width + 1).toNat width.toNat) :=
+  requireSliceHigh_eq_pure x (by valid_bitVec)
+
+@[x86_runtime] theorem requireSliceElement_bitVec_eq_pure {n : Nat} (x : BitVec n)
+    {width index : Int} (hw : 0 < width) (hi : 0 ≤ index) (hd : (n : Int) % width = 0)
+    (hle : index * width + width ≤ n) :
+    (requireSliceElement x width index : m (Bits width)) =
+      pure (x.extractLsb' (index * width).toNat width.toNat) :=
+  requireSliceElement_eq_pure x (by valid_bitVec)
+
+@[x86_runtime] theorem requireSliceLow_int_eq_pure (x : Int) {lo width : Int} (hlo : 0 ≤ lo)
+    (hw : 0 ≤ width) :
+    (requireSliceLow x lo width : m (Bits width)) =
+      pure (BitVec.ofInt width.toNat (x / 2 ^ lo.toNat)) :=
+  requireSliceLow_eq_pure x (by simp [BitSlice.validLow, BitSlice.size, hlo, hw])
+
+@[x86_runtime] theorem requireSliceInclusive_int_eq_pure (x : Int) {hi lo : Int} (hlo : 0 ≤ lo)
+    (hw : lo ≤ hi + 1) :
+    (requireSliceInclusive x hi lo : m (Bits (hi - lo + 1))) =
+      pure (BitVec.ofInt (hi - lo + 1).toNat (x / 2 ^ lo.toNat)) :=
+  requireSliceInclusive_eq_pure x (by simp [BitSlice.validInclusive, BitSlice.size, hlo, hw])
+
+@[x86_runtime] theorem requireSliceHigh_int_eq_pure (x : Int) {hi width : Int} (hhi0 : 0 ≤ hi)
+    (hw : 0 ≤ width) (hwh : width ≤ hi + 1) :
+    (requireSliceHigh x hi width : m (Bits width)) =
+      pure (BitVec.ofInt width.toNat (x / 2 ^ (hi - width + 1).toNat)) :=
+  requireSliceHigh_eq_pure x (by simp [BitSlice.validHigh, BitSlice.size, hhi0, hw, hwh])
+
+@[x86_runtime] theorem requireSliceElement_int_eq_pure (x : Int) {width index : Int}
+    (hw : 0 < width) (hi : 0 ≤ index) :
+    (requireSliceElement x width index : m (Bits width)) =
+      pure (BitVec.ofInt width.toNat (x / 2 ^ (index * width).toNat)) :=
+  requireSliceElement_eq_pure x (by simp [BitSlice.validElement, BitSlice.size, hw, hi])
+
+
+end Lawful
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- `left ++ right`, as a number: `left` shifted above `right`'s bits. -/
+@[simp, x86_runtime] theorem concatBits_eq {l r : Int} (left : Bits l) (right : Bits r) :
+    concatBits left right = BitVec.ofNat (l + r).toNat ((left.toNat <<< r.toNat) + right.toNat) :=
+  rfl
+
+omit [Monad m] [MonadExcept (Error ε) m] in
+/-- The assignment `x[lo +: width] := value` is `setSlice`. -/
+@[simp, x86_runtime] theorem assignSlice_eq {n : Nat} (x : BitVec n) (lo width : Int)
+    (value : Bits width) : assignSlice x lo width value = setSlice x lo.toNat width.toNat value :=
+  rfl
+
+section Lawful
+
+variable [LawfulMonad m]
+
+/-- `require x[lo +: width] := value` whose requirement holds. -/
+theorem requireAssignSliceLow_eq_pure {n : Nat} (x : BitVec n) {lo width : Int}
+    (value : Bits width) (h : BitSlice.validLow x lo width = true) :
+    (requireAssignSliceLow x lo width value : m (BitVec n)) =
+      pure (assignSlice x lo width value) := by
+  simp only [requireAssignSliceLow, assert_of_true h, pure_bind]
+
+/-- `require x[hi:lo] := value` whose requirement holds. -/
+theorem requireAssignSliceInclusive_eq_pure {n : Nat} (x : BitVec n) {hi lo : Int}
+    (value : Bits (hi - lo + 1)) (h : BitSlice.validInclusive x hi lo = true) :
+    (requireAssignSliceInclusive x hi lo value : m (BitVec n)) =
+      pure (assignSlice x lo (hi - lo + 1) value) := by
+  simp only [requireAssignSliceInclusive, assert_of_true h, pure_bind]
+
+/-- `require x[hi -: width] := value` whose requirement holds. -/
+theorem requireAssignSliceHigh_eq_pure {n : Nat} (x : BitVec n) {hi width : Int}
+    (value : Bits width) (h : BitSlice.validHigh x hi width = true) :
+    (requireAssignSliceHigh x hi width value : m (BitVec n)) =
+      pure (assignSlice x (hi - width + 1) width value) := by
+  simp only [requireAssignSliceHigh, assert_of_true h, pure_bind]
+
+/-- `require x[index *: width] := value` whose requirement holds. -/
+theorem requireAssignSliceElement_eq_pure {n : Nat} (x : BitVec n)
+    {width index : Int} (value : Bits width) (h : BitSlice.validElement x width index = true) :
+    (requireAssignSliceElement x width index value : m (BitVec n)) =
+      pure (assignSlice x (index * width) width value) := by
+  simp only [requireAssignSliceElement, assert_of_true h, pure_bind]
+
+@[x86_runtime] theorem requireAssignSliceLow_bitVec_eq_pure {n : Nat} (x : BitVec n)
+    {lo width : Int} (value : Bits width)
+    (hlo : 0 ≤ lo) (hw : 0 ≤ width) (hlt : lo ≤ n - 1) (hle : width ≤ n - lo) :
+    (requireAssignSliceLow x lo width value : m (BitVec n)) =
+      pure (setSlice x lo.toNat width.toNat value) :=
+  requireAssignSliceLow_eq_pure x value (by valid_bitVec)
+
+@[x86_runtime] theorem requireAssignSliceInclusive_bitVec_eq_pure {n : Nat} (x : BitVec n)
+    {hi lo : Int} (value : Bits (hi - lo + 1)) (hlo : 0 ≤ lo) (hw : lo ≤ hi + 1)
+    (hhi : hi ≤ n - 1) :
+    (requireAssignSliceInclusive x hi lo value : m (BitVec n)) =
+      pure (setSlice x lo.toNat (hi - lo + 1).toNat value) :=
+  requireAssignSliceInclusive_eq_pure x value (by valid_bitVec)
+
+@[x86_runtime] theorem requireAssignSliceHigh_bitVec_eq_pure {n : Nat} (x : BitVec n)
+    {hi width : Int} (value : Bits width)
+    (hhi0 : 0 ≤ hi) (hw : 0 ≤ width) (hwh : width ≤ hi + 1) (hhi : hi ≤ n - 1) :
+    (requireAssignSliceHigh x hi width value : m (BitVec n)) =
+      pure (setSlice x (hi - width + 1).toNat width.toNat value) :=
+  requireAssignSliceHigh_eq_pure x value (by valid_bitVec)
+
+@[x86_runtime] theorem requireAssignSliceElement_bitVec_eq_pure {n : Nat} (x : BitVec n)
+    {width index : Int} (value : Bits width) (hw : 0 < width) (hi : 0 ≤ index)
+    (hd : (n : Int) % width = 0) (hle : index * width + width ≤ n) :
+    (requireAssignSliceElement x width index value : m (BitVec n)) =
+      pure (setSlice x (index * width).toNat width.toNat value) :=
+  requireAssignSliceElement_eq_pure x value (by valid_bitVec)
 
 /-! ### Checked integer operations -/
 
@@ -192,26 +393,6 @@ variable [LawfulMonad m]
 @[x86_runtime] theorem stdAlignDown_eq_pure {a b : Int} (hb : b ≠ 0) :
     (X86.Helpers.Std.Integer.Align_Down a b : m Int) = pure (b * a.tdiv b) := by
   simp [X86.Helpers.Std.Integer.Align_Down, alignDown, truncatedDivide, assert_eq_ite, hb]
-
-/-- An integer's bits `lo` to `lo + width - 1` (`x[lo +: width]` on an `Int`): two's complement,
-so `x / 2 ^ lo` (rounding down) wrapped to `width` bits. -/
-@[x86_runtime] theorem checkedSliceRead_int_eq_pure (x lo width : Int) (hlo : 0 ≤ lo)
-    (hw : 0 ≤ width) :
-    (CheckedSlice.read x lo width : m (Bits width)) =
-      pure (BitVec.ofInt width.toNat (x / 2 ^ lo.toNat)) := by
-  simp [CheckedSlice.read, intSlice, assert_eq_ite, hlo, hw]
-
-/-- Element `index` of width `width` of an integer: its slice at `index * width`. -/
-@[x86_runtime] theorem sliceElement_int_eq_pure (x width index : Int) (hlo : 0 ≤ index * width)
-    (hw : 0 ≤ width) :
-    (sliceElement x width index : m (Bits width)) =
-      pure (BitVec.ofInt width.toNat (x / 2 ^ (index * width).toNat)) := by
-  simp [sliceElement, checkedSliceRead_int_eq_pure x _ width hlo hw]
-
-omit [LawfulMonad m] in
-/-- The inclusive slice `x[hi:lo]` is the slice of width `hi - lo + 1` at `lo`. -/
-theorem sliceInclusive_eq {α : Type} [CheckedSlice α] (x : α) (hi lo : Int) :
-    (sliceInclusive x hi lo : m (Bits (hi - lo + 1))) = CheckedSlice.read x lo (hi - lo + 1) := rfl
 
 /-- Truncating division (rounding toward zero), by a nonzero divisor. -/
 @[x86_runtime] theorem stdTruncatedDivide_eq_pure (a b : Int) (hb : b ≠ 0) :
@@ -242,23 +423,20 @@ omit [LawfulMonad m] in
 
 /-! ### Initialized bits -/
 
+omit [LawfulMonad m] in
 /-- Reading bits `lo` to `lo + width - 1` of a value whose unwritten mask is zero there. -/
 @[x86_runtime] theorem readSlice_mk {size : Int} (payload unwritten : Bits size) {lo width : Int}
-    (hs : 0 ≤ size) (hlo : 0 ≤ lo) (hw : 0 ≤ width) (hle : lo + width ≤ size)
     (hu : unwritten.extractLsb' lo.toNat width.toNat = 0) :
     ((InitializedBits.mk payload unwritten).readSlice lo width : m (Bits width)) =
       pure (payload.extractLsb' lo.toNat width.toNat) := by
-  have hle' : lo + width ≤ ((size.toNat : Nat) : Int) := by omega
-  simp [InitializedBits.readSlice, assert_eq_ite, hs, slice_eq_pure _ hlo hw hle', hu]
+  simp [InitializedBits.readSlice, BitSlice.get, hu]
 
 /-- Reading the whole of a value with no unwritten bits. -/
 @[x86_runtime] theorem read_mk {size : Int} (payload unwritten : Bits size) (hs : 0 ≤ size)
     (hu : unwritten = 0) :
     ((InitializedBits.mk payload unwritten).read : m (Bits size)) = pure payload := by
   subst hu
-  simp only [InitializedBits.read]
-  rw [readSlice_mk payload 0 hs (Int.le_refl 0) hs (by omega) (by simp)]
-  simp [BitVec.extractLsb'_eq_self]
+  simp [InitializedBits.read, assert_eq_ite, hs]
 
 /-- A value with no bits written: payload zero, every bit unwritten. -/
 theorem empty_eq_mk (size : Int) :
@@ -267,40 +445,149 @@ theorem empty_eq_mk (size : Int) :
 theorem ofValue_eq_mk {size : Int} (value : Bits size) :
     InitializedBits.ofValue value = InitializedBits.mk value 0 := rfl
 
-@[x86_runtime] theorem readSlice_ofValue {size : Int} (value : Bits size) {lo width : Int}
-    (hs : 0 ≤ size) (hlo : 0 ≤ lo) (hw : 0 ≤ width) (hle : lo + width ≤ size) :
+omit [LawfulMonad m] in
+@[x86_runtime] theorem readSlice_ofValue {size : Int} (value : Bits size) {lo width : Int} :
     ((InitializedBits.ofValue value).readSlice lo width : m (Bits width)) =
       pure (value.extractLsb' lo.toNat width.toNat) :=
-  readSlice_mk value 0 hs hlo hw hle (by simp)
+  readSlice_mk value 0 (by simp)
 
 @[x86_runtime] theorem read_ofValue {size : Int} (value : Bits size) (hs : 0 ≤ size) :
     ((InitializedBits.ofValue value).read : m (Bits size)) = pure value :=
   read_mk value 0 hs rfl
 
-/-- Writing bits `lo` to `lo + width - 1`: the payload gets `value` there and those bits are
-marked written. -/
-@[x86_runtime] theorem writeSlice_mk {size : Int} (payload unwritten : Bits size) {lo width : Int}
-    (value : Bits width) (hs : 0 ≤ size) (hlo : 0 ≤ lo) (hw : 0 ≤ width)
-    (hle : lo + width ≤ ((size.toNat : Nat) : Int)) :
-    ((InitializedBits.mk payload unwritten).writeSlice lo width value : m (InitializedBits size)) =
-      pure (InitializedBits.mk (setSlice payload lo.toNat width.toNat value)
-        (setSlice unwritten lo.toNat width.toNat 0)) := by
-  simp [InitializedBits.writeSlice, assert_eq_ite, hs, setSliceChecked_eq_pure _ _ hlo hw hle]
+/-- `require` reads of initialized bits whose requirement holds are `readSlice`s. -/
+theorem requireReadSliceLow_eq {size : Int} (payload unwritten : Bits size)
+    {lo width : Int} (h : BitSlice.validLow payload lo width = true) :
+    ((InitializedBits.mk payload unwritten).requireReadSliceLow lo width : m (Bits width)) =
+      (InitializedBits.mk payload unwritten).readSlice lo width := by
+  simp only [InitializedBits.requireReadSliceLow, assert_of_true h, pure_bind]
+
+theorem requireReadSliceInclusive_eq {size : Int} (payload unwritten : Bits size)
+    {hi lo : Int} (h : BitSlice.validInclusive payload hi lo = true) :
+    ((InitializedBits.mk payload unwritten).requireReadSliceInclusive hi lo :
+      m (Bits (hi - lo + 1))) =
+      (InitializedBits.mk payload unwritten).readSlice lo (hi - lo + 1) := by
+  simp only [InitializedBits.requireReadSliceInclusive, assert_of_true h, pure_bind]
+
+theorem requireReadSliceHigh_eq {size : Int} (payload unwritten : Bits size)
+    {hi width : Int} (h : BitSlice.validHigh payload hi width = true) :
+    ((InitializedBits.mk payload unwritten).requireReadSliceHigh hi width : m (Bits width)) =
+      (InitializedBits.mk payload unwritten).readSlice (hi - width + 1) width := by
+  simp only [InitializedBits.requireReadSliceHigh, assert_of_true h, pure_bind]
+
+theorem requireReadSliceElement_eq {size : Int} (payload unwritten : Bits size)
+    {width index : Int} (h : BitSlice.validElement payload width index = true) :
+    ((InitializedBits.mk payload unwritten).requireReadSliceElement width index : m (Bits width)) =
+      (InitializedBits.mk payload unwritten).readSlice (index * width) width := by
+  simp only [InitializedBits.requireReadSliceElement, assert_of_true h, pure_bind]
+
+/-- `require` writes of initialized bits whose requirement holds are `writeSlice`s. -/
+theorem requireWriteSliceLow_eq_pure {size : Int} (payload unwritten : Bits size)
+    {lo width : Int} (value : Bits width) (h : BitSlice.validLow payload lo width = true) :
+    ((InitializedBits.mk payload unwritten).requireWriteSliceLow lo width value :
+      m (InitializedBits size)) =
+      pure ((InitializedBits.mk payload unwritten).writeSlice lo width value) := by
+  simp only [InitializedBits.requireWriteSliceLow, assert_of_true h, pure_bind]
+
+theorem requireWriteSliceInclusive_eq_pure {size : Int} (payload unwritten : Bits size)
+    {hi lo : Int} (value : Bits (hi - lo + 1)) (h : BitSlice.validInclusive payload hi lo = true) :
+    ((InitializedBits.mk payload unwritten).requireWriteSliceInclusive hi lo value :
+      m (InitializedBits size)) =
+      pure ((InitializedBits.mk payload unwritten).writeSlice lo (hi - lo + 1) value) := by
+  simp only [InitializedBits.requireWriteSliceInclusive, assert_of_true h, pure_bind]
+
+theorem requireWriteSliceHigh_eq_pure {size : Int} (payload unwritten : Bits size)
+    {hi width : Int} (value : Bits width) (h : BitSlice.validHigh payload hi width = true) :
+    ((InitializedBits.mk payload unwritten).requireWriteSliceHigh hi width value :
+      m (InitializedBits size)) =
+      pure ((InitializedBits.mk payload unwritten).writeSlice (hi - width + 1) width value) := by
+  simp only [InitializedBits.requireWriteSliceHigh, assert_of_true h, pure_bind]
+
+theorem requireWriteSliceElement_eq_pure {size : Int} (payload unwritten : Bits size)
+    {width index : Int} (value : Bits width)
+    (h : BitSlice.validElement payload width index = true) :
+    ((InitializedBits.mk payload unwritten).requireWriteSliceElement width index value :
+      m (InitializedBits size)) =
+      pure ((InitializedBits.mk payload unwritten).writeSlice (index * width) width value) := by
+  simp only [InitializedBits.requireWriteSliceElement, assert_of_true h, pure_bind]
+
+
+@[x86_runtime] theorem requireReadSliceLow_mk_eq {size : Int} (payload unwritten : Bits size)
+    {lo width : Int} (hlo : 0 ≤ lo) (hw : 0 ≤ width) (hlt : lo ≤ (size.toNat : Int) - 1)
+    (hle : width ≤ (size.toNat : Int) - lo) :
+    ((InitializedBits.mk payload unwritten).requireReadSliceLow lo width : m (Bits width)) =
+      (InitializedBits.mk payload unwritten).readSlice lo width :=
+  requireReadSliceLow_eq payload unwritten (by valid_bitVec)
+
+@[x86_runtime] theorem requireReadSliceInclusive_mk_eq {size : Int} (payload unwritten : Bits size)
+    {hi lo : Int} (hlo : 0 ≤ lo) (hw : lo ≤ hi + 1) (hhi : hi ≤ (size.toNat : Int) - 1) :
+    ((InitializedBits.mk payload unwritten).requireReadSliceInclusive hi lo :
+      m (Bits (hi - lo + 1))) = (InitializedBits.mk payload unwritten).readSlice lo (hi - lo + 1) :=
+  requireReadSliceInclusive_eq payload unwritten (by valid_bitVec)
+
+@[x86_runtime] theorem requireReadSliceHigh_mk_eq {size : Int} (payload unwritten : Bits size)
+    {hi width : Int} (hhi0 : 0 ≤ hi) (hw : 0 ≤ width) (hwh : width ≤ hi + 1)
+    (hhi : hi ≤ (size.toNat : Int) - 1) :
+    ((InitializedBits.mk payload unwritten).requireReadSliceHigh hi width : m (Bits width)) =
+      (InitializedBits.mk payload unwritten).readSlice (hi - width + 1) width :=
+  requireReadSliceHigh_eq payload unwritten (by valid_bitVec)
+
+@[x86_runtime] theorem requireReadSliceElement_mk_eq {size : Int} (payload unwritten : Bits size)
+    {width index : Int} (hw : 0 < width) (hi : 0 ≤ index) (hd : (size.toNat : Int) % width = 0)
+    (hle : index * width + width ≤ (size.toNat : Int)) :
+    ((InitializedBits.mk payload unwritten).requireReadSliceElement width index : m (Bits width)) =
+      (InitializedBits.mk payload unwritten).readSlice (index * width) width :=
+  requireReadSliceElement_eq payload unwritten (by valid_bitVec)
+
+@[x86_runtime] theorem requireWriteSliceLow_mk_eq_pure {size : Int} (payload unwritten : Bits size)
+    {lo width : Int} (value : Bits width) (hlo : 0 ≤ lo) (hw : 0 ≤ width)
+    (hlt : lo ≤ (size.toNat : Int) - 1) (hle : width ≤ (size.toNat : Int) - lo) :
+    ((InitializedBits.mk payload unwritten).requireWriteSliceLow lo width value :
+      m (InitializedBits size)) =
+        pure ((InitializedBits.mk payload unwritten).writeSlice lo width value) :=
+  requireWriteSliceLow_eq_pure payload unwritten value (by valid_bitVec)
+
+@[x86_runtime] theorem requireWriteSliceInclusive_mk_eq_pure {size : Int}
+    (payload unwritten : Bits size) {hi lo : Int} (value : Bits (hi - lo + 1)) (hlo : 0 ≤ lo)
+    (hw : lo ≤ hi + 1) (hhi : hi ≤ (size.toNat : Int) - 1) :
+    ((InitializedBits.mk payload unwritten).requireWriteSliceInclusive hi lo value :
+      m (InitializedBits size)) =
+      pure ((InitializedBits.mk payload unwritten).writeSlice lo (hi - lo + 1) value) :=
+  requireWriteSliceInclusive_eq_pure payload unwritten value (by valid_bitVec)
+
+@[x86_runtime] theorem requireWriteSliceHigh_mk_eq_pure {size : Int} (payload unwritten : Bits size)
+    {hi width : Int} (value : Bits width) (hhi0 : 0 ≤ hi) (hw : 0 ≤ width) (hwh : width ≤ hi + 1)
+    (hhi : hi ≤ (size.toNat : Int) - 1) :
+    ((InitializedBits.mk payload unwritten).requireWriteSliceHigh hi width value :
+      m (InitializedBits size)) =
+      pure ((InitializedBits.mk payload unwritten).writeSlice (hi - width + 1) width value) :=
+  requireWriteSliceHigh_eq_pure payload unwritten value (by valid_bitVec)
+
+@[x86_runtime] theorem requireWriteSliceElement_mk_eq_pure {size : Int}
+    (payload unwritten : Bits size) {width index : Int} (value : Bits width) (hw : 0 < width)
+    (hi : 0 ≤ index) (hd : (size.toNat : Int) % width = 0)
+    (hle : index * width + width ≤ (size.toNat : Int)) :
+    ((InitializedBits.mk payload unwritten).requireWriteSliceElement width index value :
+      m (InitializedBits size)) =
+      pure ((InitializedBits.mk payload unwritten).writeSlice (index * width) width value) :=
+  requireWriteSliceElement_eq_pure payload unwritten value (by valid_bitVec)
 
 end Lawful
+
+/-- Writing bits `lo` to `lo + width - 1`: the payload gets `value` there and those bits are
+marked written. -/
+@[x86_runtime] theorem writeSlice_mk {size : Int} (payload unwritten : Bits size) (lo width : Int)
+    (value : Bits width) :
+    (InitializedBits.mk payload unwritten).writeSlice lo width value =
+      InitializedBits.mk (setSlice payload lo.toNat width.toNat value)
+        (setSlice unwritten lo.toNat width.toNat 0) := rfl
 
 /-- Reading initialized bits in `SpecM` leaves the state alone: it is the `Except` read. -/
 theorem readSlice_specM {σ : Type} {size : Int} (v : InitializedBits size) (lo w : Int) :
     (v.readSlice lo w : SpecM ε σ (Bits w)) =
       ExceptT.mk (fun s => ((v.readSlice lo w : Except (Error ε) (Bits w)), s)) := by
-  cases v with
-  | mk p q =>
-  simp only [InitializedBits.readSlice, slice, assert_eq_ite]
-  by_cases h1 : 0 ≤ size <;>
-    by_cases h2 : (decide (0 ≤ lo) && decide (0 ≤ w) && decide (lo + w ≤ ↑size.toNat)) = true <;>
-    simp only [h1, h2, decide_true, decide_false, ↓reduceIte, pure_bind] <;> try rfl
-  by_cases h3 : (BitVec.extractLsb' lo.toNat w.toNat q == 0) = true <;>
-    simp only [h3, ↓reduceIte] <;> rfl
+  simp only [InitializedBits.readSlice]
+  split <;> rfl
 
 /-! ### Total helpers -/
 
@@ -360,8 +647,7 @@ theorem stdSubtractInt_eq_ok {n : Int} (left : Bits n) (right : Int) (h : 0 ≤ 
 @[x86_runtime] theorem stdIntegerIsEven_eq_ok (x : Int) :
     X86.Helpers.Std.Integer.Is_Even x = .ok (x % 2 == 0) := by
   simp only [X86.Helpers.Std.Integer.Is_Even]
-  rw [checkedSliceRead_int_eq_pure x 0 1 (by decide) (by decide)]
-  simp only [pure_bind, Int.toNat_zero, Int.pow_zero, Int.ediv_one, Int.reduceToNat]
+  simp only [bitSlice_get_int, Int.toNat_zero, Int.pow_zero, Int.ediv_one, Int.reduceToNat]
   show Except.ok (BitVec.ofInt 1 x == 0) = Except.ok (x % 2 == 0)
   congr 1
   rcases Int.emod_two_eq x with h | h <;> simp [BitVec.ofInt, h]
@@ -384,9 +670,7 @@ theorem stdSignedSaturate_eq_ok (x : Int) {size : Int} (h : 1 ≤ size) :
   simp only [X86.Helpers.Std.Bits.Signed_Saturate, assert_of_true (decide_eq_true h), pure_bind]
   simp only [bind, Except.bind, hexp, ge_iff_le, decide_eq_true_eq, Int.natCast_pow,
     Int.cast_ofNat_Int]
-  split <;> (try split) <;>
-    rw [checkedSliceRead_int_eq_pure _ 0 size (by decide) (by omega)] <;>
-    simp [pure, Except.pure]
+  split <;> (try split) <;> simp [pure, Except.pure, bitSlice_get_int]
 
 /-- `Std.Bits.Unsigned_Saturate x size`: `x` clamped to `[0, 2 ^ size - 1]`, as a `size`-bit
 value. -/
@@ -398,9 +682,7 @@ theorem stdUnsignedSaturate_eq_ok (x : Int) {size : Int} (h : 0 ≤ size) :
   simp only [X86.Helpers.Std.Bits.Unsigned_Saturate, assert_of_true (decide_eq_true h), pure_bind]
   simp only [bind, Except.bind, hexp, ge_iff_le, decide_eq_true_eq, Int.natCast_pow,
     Int.cast_ofNat_Int]
-  split <;> (try split) <;>
-    rw [checkedSliceRead_int_eq_pure _ 0 size (by decide) h] <;>
-    simp [pure, Except.pure]
+  split <;> (try split) <;> simp [pure, Except.pure, bitSlice_get_int]
 
 /-! ### Bit updates -/
 
@@ -438,5 +720,10 @@ theorem getLsbD_setSlice {n : Nat} (x : BitVec n) (lo w : Nat) (v : BitVec w) (k
   intro k hk
   rw [getLsbD_setSlice x 0 n v k hk]
   simp [hk]
+
+/-- Assigning all `w` bits of a `Bits w` value from bit 0 (`x[0 +: w] := v`) gives `v`. -/
+@[simp, x86_runtime] theorem assignSlice_bits_self {w : Int} (x v : Bits w) :
+    assignSlice x 0 w v = v := by
+  simp only [assignSlice_eq, Int.toNat_zero, setSlice_full]
 
 end X86Proofs

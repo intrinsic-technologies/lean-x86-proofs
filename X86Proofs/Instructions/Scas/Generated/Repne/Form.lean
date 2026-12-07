@@ -27,9 +27,6 @@ theorem repne_scasq_form [inst : Bindings]
   simp only [hrex2, hlock, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((1 : BitVec 1) == 0) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run u = some (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hnz : (X86.Runtime.Unsigned (rcx.read { t with Next_IP := ip }) == (0 : Int)) = false := by
     simp only [x86_runtime, beq_eq_false_iff_ne]
     intro he
@@ -50,8 +47,9 @@ theorem repne_scasq_form [inst : Bindings]
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [partialSpecM_liftTotal_bind_run _ _ (getRepeatStringStride_run hstride _ 64 _ hpos)]
@@ -60,7 +58,7 @@ theorem repne_scasq_form [inst : Bindings]
   case b1 =>
     simp only [show decide ((1 : Int) > 0) = true from rfl, ↓reduceIte]
     refine (partialSpecM_liftTotal_bind_run _ _ hop).trans ?_
-    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
       partialSpecM_bind_run _ _ (hsub _ _),
       partialSpecM_liftTotal_bind_run _ _ (writeRCX64_run _ _)]
     refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -95,9 +93,6 @@ theorem repne_scasq_down_form [inst : Bindings]
   simp only [hrex2, hlock, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((1 : BitVec 1) == 0) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run u = some (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hnz : (X86.Runtime.Unsigned (rcx.read { t with Next_IP := ip }) == (0 : Int)) = false := by
     simp only [x86_runtime, beq_eq_false_iff_ne]
     intro he
@@ -118,8 +113,9 @@ theorem repne_scasq_down_form [inst : Bindings]
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [partialSpecM_liftTotal_bind_run _ _ (getRepeatStringStride_run hstride _ 64 _ hpos)]
@@ -128,7 +124,7 @@ theorem repne_scasq_down_form [inst : Bindings]
   case b1 =>
     simp only [show decide ((1 : Int) > 0) = true from rfl, ↓reduceIte]
     refine (partialSpecM_liftTotal_bind_run _ _ hop).trans ?_
-    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
       partialSpecM_bind_run _ _ (hsub _ _),
       partialSpecM_liftTotal_bind_run _ _ (writeRCX64_run _ _)]
     refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -155,9 +151,6 @@ theorem repne_scasq_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ctx : 
   simp only [hrex2, hlock, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((1 : BitVec 1) == 0) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run u = some (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hzero (a : RamState) (v : BitVec 64) :
       (liftM (Std.Bits.Is_Zero (size := 64) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#64), a) :=
@@ -165,13 +158,14 @@ theorem repne_scasq_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ctx : 
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz : rcx.read { t with Next_IP := ip } = 0 := hcount
   rw [hz]
   simp only [show (X86.Runtime.Unsigned (0 : BitVec 64) == (0 : Int)) = true from rfl, ↓reduceIte]
   rw [partialSpecM_modify_bind_run]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz' : rcx.read { t with Next_IP := ip, Repeat_String_Operation := false } = 0 := hcount
   rw [hz', partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -202,9 +196,6 @@ theorem repne_scasd_form [inst : Bindings]
   simp only [hrex2, hlock, hosz, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((0 : BitVec 1) == 1) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run u = some (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hnz : (X86.Runtime.Unsigned (rcx.read { t with Next_IP := ip }) == (0 : Int)) = false := by
     simp only [x86_runtime, beq_eq_false_iff_ne]
     intro he
@@ -225,8 +216,9 @@ theorem repne_scasd_form [inst : Bindings]
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [partialSpecM_liftTotal_bind_run _ _ (getRepeatStringStride_run hstride _ 32 _ hpos)]
@@ -235,7 +227,7 @@ theorem repne_scasd_form [inst : Bindings]
   case b1 =>
     simp only [show decide ((1 : Int) > 0) = true from rfl, ↓reduceIte]
     refine (partialSpecM_liftTotal_bind_run _ _ hop).trans ?_
-    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
       partialSpecM_bind_run _ _ (hsub _ _),
       partialSpecM_liftTotal_bind_run _ _ (writeRCX64_run _ _)]
     refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -271,9 +263,6 @@ theorem repne_scasd_down_form [inst : Bindings]
   simp only [hrex2, hlock, hosz, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((0 : BitVec 1) == 1) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run u = some (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hnz : (X86.Runtime.Unsigned (rcx.read { t with Next_IP := ip }) == (0 : Int)) = false := by
     simp only [x86_runtime, beq_eq_false_iff_ne]
     intro he
@@ -294,8 +283,9 @@ theorem repne_scasd_down_form [inst : Bindings]
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [partialSpecM_liftTotal_bind_run _ _ (getRepeatStringStride_run hstride _ 32 _ hpos)]
@@ -304,7 +294,7 @@ theorem repne_scasd_down_form [inst : Bindings]
   case b1 =>
     simp only [show decide ((1 : Int) > 0) = true from rfl, ↓reduceIte]
     refine (partialSpecM_liftTotal_bind_run _ _ hop).trans ?_
-    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
       partialSpecM_bind_run _ _ (hsub _ _),
       partialSpecM_liftTotal_bind_run _ _ (writeRCX64_run _ _)]
     refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -332,9 +322,6 @@ theorem repne_scasd_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ctx : 
   simp only [hrex2, hlock, hosz, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((0 : BitVec 1) == 1) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run u = some (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hzero (a : RamState) (v : BitVec 64) :
       (liftM (Std.Bits.Is_Zero (size := 64) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#64), a) :=
@@ -342,13 +329,14 @@ theorem repne_scasd_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ctx : 
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz : rcx.read { t with Next_IP := ip } = 0 := hcount
   rw [hz]
   simp only [show (X86.Runtime.Unsigned (0 : BitVec 64) == (0 : Int)) = true from rfl, ↓reduceIte]
   rw [partialSpecM_modify_bind_run]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz' : rcx.read { t with Next_IP := ip, Repeat_String_Operation := false } = 0 := hcount
   rw [hz', partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -378,9 +366,6 @@ theorem repne_scasw_form [inst : Bindings]
   simp only [hrex2, hlock, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((0 : BitVec 1) == 1) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run u = some (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hnz : (X86.Runtime.Unsigned (rcx.read { t with Next_IP := ip }) == (0 : Int)) = false := by
     simp only [x86_runtime, beq_eq_false_iff_ne]
     intro he
@@ -401,8 +386,9 @@ theorem repne_scasw_form [inst : Bindings]
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [partialSpecM_liftTotal_bind_run _ _ (getRepeatStringStride_run hstride _ 16 _ hpos)]
@@ -411,7 +397,7 @@ theorem repne_scasw_form [inst : Bindings]
   case b1 =>
     simp only [show decide ((1 : Int) > 0) = true from rfl, ↓reduceIte]
     refine (partialSpecM_liftTotal_bind_run _ _ hop).trans ?_
-    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
       partialSpecM_bind_run _ _ (hsub _ _),
       partialSpecM_liftTotal_bind_run _ _ (writeRCX64_run _ _)]
     refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -446,9 +432,6 @@ theorem repne_scasw_down_form [inst : Bindings]
   simp only [hrex2, hlock, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((0 : BitVec 1) == 1) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run u = some (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hnz : (X86.Runtime.Unsigned (rcx.read { t with Next_IP := ip }) == (0 : Int)) = false := by
     simp only [x86_runtime, beq_eq_false_iff_ne]
     intro he
@@ -469,8 +452,9 @@ theorem repne_scasw_down_form [inst : Bindings]
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [partialSpecM_liftTotal_bind_run _ _ (getRepeatStringStride_run hstride _ 16 _ hpos)]
@@ -479,7 +463,7 @@ theorem repne_scasw_down_form [inst : Bindings]
   case b1 =>
     simp only [show decide ((1 : Int) > 0) = true from rfl, ↓reduceIte]
     refine (partialSpecM_liftTotal_bind_run _ _ hop).trans ?_
-    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
       partialSpecM_bind_run _ _ (hsub _ _),
       partialSpecM_liftTotal_bind_run _ _ (writeRCX64_run _ _)]
     refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -506,9 +490,6 @@ theorem repne_scasw_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ctx : 
   simp only [hrex2, hlock, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((0 : BitVec 1) == 1) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run u = some (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hzero (a : RamState) (v : BitVec 64) :
       (liftM (Std.Bits.Is_Zero (size := 64) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#64), a) :=
@@ -516,13 +497,14 @@ theorem repne_scasw_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ctx : 
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz : rcx.read { t with Next_IP := ip } = 0 := hcount
   rw [hz]
   simp only [show (X86.Runtime.Unsigned (0 : BitVec 64) == (0 : Int)) = true from rfl, ↓reduceIte]
   rw [partialSpecM_modify_bind_run]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz' : rcx.read { t with Next_IP := ip, Repeat_String_Operation := false } = 0 := hcount
   rw [hz', partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -550,9 +532,6 @@ theorem repne_scasb_form [inst : Bindings]
   unfold X86.Instructions.REPNE_SCASB
   simp only [hrex2, hlock, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run u = some (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hnz : (X86.Runtime.Unsigned (rcx.read { t with Next_IP := ip }) == (0 : Int)) = false := by
     simp only [x86_runtime, beq_eq_false_iff_ne]
     intro he
@@ -573,8 +552,9 @@ theorem repne_scasb_form [inst : Bindings]
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [partialSpecM_liftTotal_bind_run _ _ (getRepeatStringStride_run hstride _ 8 _ hpos)]
@@ -583,7 +563,7 @@ theorem repne_scasb_form [inst : Bindings]
   case b1 =>
     simp only [show decide ((1 : Int) > 0) = true from rfl, ↓reduceIte]
     refine (partialSpecM_liftTotal_bind_run _ _ hop).trans ?_
-    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
       partialSpecM_bind_run _ _ (hsub _ _),
       partialSpecM_liftTotal_bind_run _ _ (writeRCX64_run _ _)]
     refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -616,9 +596,6 @@ theorem repne_scasb_down_form [inst : Bindings]
   unfold X86.Instructions.REPNE_SCASB
   simp only [hrex2, hlock, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run u = some (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hnz : (X86.Runtime.Unsigned (rcx.read { t with Next_IP := ip }) == (0 : Int)) = false := by
     simp only [x86_runtime, beq_eq_false_iff_ne]
     intro he
@@ -639,8 +616,9 @@ theorem repne_scasb_down_form [inst : Bindings]
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [partialSpecM_liftTotal_bind_run _ _ (getRepeatStringStride_run hstride _ 8 _ hpos)]
@@ -649,7 +627,7 @@ theorem repne_scasb_down_form [inst : Bindings]
   case b1 =>
     simp only [show decide ((1 : Int) > 0) = true from rfl, ↓reduceIte]
     refine (partialSpecM_liftTotal_bind_run _ _ hop).trans ?_
-    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
       partialSpecM_bind_run _ _ (hsub _ _),
       partialSpecM_liftTotal_bind_run _ _ (writeRCX64_run _ _)]
     refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -674,9 +652,6 @@ theorem repne_scasb_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ctx : 
   unfold X86.Instructions.REPNE_SCASB
   simp only [hrex2, hlock, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 64 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 64)).run u = some (.ok x, u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime]
   have hzero (a : RamState) (v : BitVec 64) :
       (liftM (Std.Bits.Is_Zero (size := 64) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#64), a) :=
@@ -684,13 +659,14 @@ theorem repne_scasb_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ctx : 
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((64 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 64) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSlice_get_bits_self]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz : rcx.read { t with Next_IP := ip } = 0 := hcount
   rw [hz]
   simp only [show (X86.Runtime.Unsigned (0 : BitVec 64) == (0 : Int)) = true from rfl, ↓reduceIte]
   rw [partialSpecM_modify_bind_run]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz' : rcx.read { t with Next_IP := ip, Repeat_String_Operation := false } = 0 := hcount
   rw [hz', partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -721,10 +697,6 @@ theorem repne_scasq_a32_form [inst : Bindings]
   simp only [hrex2, hlock, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((1 : BitVec 1) == 0) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 32 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 32)).run u =
-        some (.ok (x.setWidth 32), u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, BitVec.setWidth_eq_extractLsb']
   have h0 : (rcx.read t).toNat ≠ 0 := fun e => hcount (BitVec.eq_of_toNat_eq (by simpa using e))
   have hnz : (X86.Runtime.Unsigned ((rcx.read { t with Next_IP := ip }).setWidth 32) ==
       (0 : Int)) = false := by
@@ -748,8 +720,9 @@ theorem repne_scasq_a32_form [inst : Bindings]
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((32 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [partialSpecM_liftTotal_bind_run _ _ (getRepeatStringStride_run hstride _ 64 _ hpos)]
@@ -758,7 +731,7 @@ theorem repne_scasq_a32_form [inst : Bindings]
   case b1 =>
     simp only [show decide ((1 : Int) > 0) = true from rfl, ↓reduceIte]
     refine (partialSpecM_liftTotal_bind_run _ _ hop).trans ?_
-    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
       partialSpecM_bind_run _ _ (hsub _ _),
       partialSpecM_liftTotal_bind_run _ _ (writeRCX32_run _ _)]
     refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -785,10 +758,6 @@ theorem repne_scasq_a32_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ct
   simp only [hrex2, hlock, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((1 : BitVec 1) == 0) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 32 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 32)).run u =
-        some (.ok (x.setWidth 32), u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, BitVec.setWidth_eq_extractLsb']
   have hzero (a : RamState) (v : BitVec 32) :
       (liftM (Std.Bits.Is_Zero (size := 32) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#32), a) :=
@@ -796,14 +765,15 @@ theorem repne_scasq_a32_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ct
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((32 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz : rcx.read { t with Next_IP := ip } = 0 := hcount
   rw [hz]
   simp only [show (X86.Runtime.Unsigned ((0 : BitVec 64).setWidth 32) == (0 : Int)) = true from rfl,
     ↓reduceIte]
   rw [partialSpecM_modify_bind_run]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz' : rcx.read { t with Next_IP := ip, Repeat_String_Operation := false } = 0 := hcount
   rw [hz', partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -835,10 +805,6 @@ theorem repne_scasd_a32_form [inst : Bindings]
   simp only [hrex2, hlock, hosz, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((0 : BitVec 1) == 1) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 32 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 32)).run u =
-        some (.ok (x.setWidth 32), u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, BitVec.setWidth_eq_extractLsb']
   have h0 : (rcx.read t).toNat ≠ 0 := fun e => hcount (BitVec.eq_of_toNat_eq (by simpa using e))
   have hnz : (X86.Runtime.Unsigned ((rcx.read { t with Next_IP := ip }).setWidth 32) ==
       (0 : Int)) = false := by
@@ -862,8 +828,9 @@ theorem repne_scasd_a32_form [inst : Bindings]
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((32 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [partialSpecM_liftTotal_bind_run _ _ (getRepeatStringStride_run hstride _ 32 _ hpos)]
@@ -872,7 +839,7 @@ theorem repne_scasd_a32_form [inst : Bindings]
   case b1 =>
     simp only [show decide ((1 : Int) > 0) = true from rfl, ↓reduceIte]
     refine (partialSpecM_liftTotal_bind_run _ _ hop).trans ?_
-    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
       partialSpecM_bind_run _ _ (hsub _ _),
       partialSpecM_liftTotal_bind_run _ _ (writeRCX32_run _ _)]
     refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -900,10 +867,6 @@ theorem repne_scasd_a32_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ct
   simp only [hrex2, hlock, hosz, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((0 : BitVec 1) == 1) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 32 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 32)).run u =
-        some (.ok (x.setWidth 32), u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, BitVec.setWidth_eq_extractLsb']
   have hzero (a : RamState) (v : BitVec 32) :
       (liftM (Std.Bits.Is_Zero (size := 32) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#32), a) :=
@@ -911,14 +874,15 @@ theorem repne_scasd_a32_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ct
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((32 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz : rcx.read { t with Next_IP := ip } = 0 := hcount
   rw [hz]
   simp only [show (X86.Runtime.Unsigned ((0 : BitVec 64).setWidth 32) == (0 : Int)) = true from rfl,
     ↓reduceIte]
   rw [partialSpecM_modify_bind_run]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz' : rcx.read { t with Next_IP := ip, Repeat_String_Operation := false } = 0 := hcount
   rw [hz', partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -949,10 +913,6 @@ theorem repne_scasw_a32_form [inst : Bindings]
   simp only [hrex2, hlock, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((0 : BitVec 1) == 1) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 32 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 32)).run u =
-        some (.ok (x.setWidth 32), u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, BitVec.setWidth_eq_extractLsb']
   have h0 : (rcx.read t).toNat ≠ 0 := fun e => hcount (BitVec.eq_of_toNat_eq (by simpa using e))
   have hnz : (X86.Runtime.Unsigned ((rcx.read { t with Next_IP := ip }).setWidth 32) ==
       (0 : Int)) = false := by
@@ -976,8 +936,9 @@ theorem repne_scasw_a32_form [inst : Bindings]
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((32 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [partialSpecM_liftTotal_bind_run _ _ (getRepeatStringStride_run hstride _ 16 _ hpos)]
@@ -986,7 +947,7 @@ theorem repne_scasw_a32_form [inst : Bindings]
   case b1 =>
     simp only [show decide ((1 : Int) > 0) = true from rfl, ↓reduceIte]
     refine (partialSpecM_liftTotal_bind_run _ _ hop).trans ?_
-    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
       partialSpecM_bind_run _ _ (hsub _ _),
       partialSpecM_liftTotal_bind_run _ _ (writeRCX32_run _ _)]
     refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -1013,10 +974,6 @@ theorem repne_scasw_a32_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ct
   simp only [hrex2, hlock, hw, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte,
     show ((0 : BitVec 1) == 1) = false from rfl]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 32 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 32)).run u =
-        some (.ok (x.setWidth 32), u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, BitVec.setWidth_eq_extractLsb']
   have hzero (a : RamState) (v : BitVec 32) :
       (liftM (Std.Bits.Is_Zero (size := 32) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#32), a) :=
@@ -1024,14 +981,15 @@ theorem repne_scasw_a32_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ct
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((32 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz : rcx.read { t with Next_IP := ip } = 0 := hcount
   rw [hz]
   simp only [show (X86.Runtime.Unsigned ((0 : BitVec 64).setWidth 32) == (0 : Int)) = true from rfl,
     ↓reduceIte]
   rw [partialSpecM_modify_bind_run]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz' : rcx.read { t with Next_IP := ip, Repeat_String_Operation := false } = 0 := hcount
   rw [hz', partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -1060,10 +1018,6 @@ theorem repne_scasb_a32_form [inst : Bindings]
   unfold X86.Instructions.REPNE_SCASB
   simp only [hrex2, hlock, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 32 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 32)).run u =
-        some (.ok (x.setWidth 32), u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, BitVec.setWidth_eq_extractLsb']
   have h0 : (rcx.read t).toNat ≠ 0 := fun e => hcount (BitVec.eq_of_toNat_eq (by simpa using e))
   have hnz : (X86.Runtime.Unsigned ((rcx.read { t with Next_IP := ip }).setWidth 32) ==
       (0 : Int)) = false := by
@@ -1087,8 +1041,9 @@ theorem repne_scasb_a32_form [inst : Bindings]
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((32 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   rw [hnz]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [partialSpecM_liftTotal_bind_run _ _ (getRepeatStringStride_run hstride _ 8 _ hpos)]
@@ -1097,7 +1052,7 @@ theorem repne_scasb_a32_form [inst : Bindings]
   case b1 =>
     simp only [show decide ((1 : Int) > 0) = true from rfl, ↓reduceIte]
     refine (partialSpecM_liftTotal_bind_run _ _ hop).trans ?_
-    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _),
+    rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _),
       partialSpecM_bind_run _ _ (hsub _ _),
       partialSpecM_liftTotal_bind_run _ _ (writeRCX32_run _ _)]
     refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_
@@ -1122,10 +1077,6 @@ theorem repne_scasb_a32_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ct
   unfold X86.Instructions.REPNE_SCASB
   simp only [hrex2, hlock, Bool.not_false, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte]
-  have hslice (u : RamState) (x : BitVec 64) : (X86.Runtime.CheckedSlice.read x 0 32 :
-      X86.Runtime.PartialSpecM X86.Exception RamState (BitVec 32)).run u =
-        some (.ok (x.setWidth 32), u) := by
-    simp [X86.Runtime.CheckedSlice.read, x86_runtime, BitVec.setWidth_eq_extractLsb']
   have hzero (a : RamState) (v : BitVec 32) :
       (liftM (Std.Bits.Is_Zero (size := 32) v) :
         X86.Runtime.PartialSpecM X86.Exception RamState Bool).run a = some (.ok (v == 0#32), a) :=
@@ -1133,14 +1084,15 @@ theorem repne_scasb_a32_form_zero [Bindings] (t : RamState) (ip : BitVec 64) (ct
   rw [partialSpecM_modify_bind_run, partialSpecM_get_bind_run]
   refine partialSpecM_tryCatch_run _ _ ?_
   simp only [show decide ((32 : Int) ≤ 64) = true from rfl,
-    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+    show decide ((0 : Int) ≤ 32) = true from rfl, assert_of_true, pure_bind, bind_assoc,
+    bitSliceGet_zero (N := 32) (by decide) (by decide), Int.reduceToNat]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz : rcx.read { t with Next_IP := ip } = 0 := hcount
   rw [hz]
   simp only [show (X86.Runtime.Unsigned ((0 : BitVec 64).setWidth 32) == (0 : Int)) = true from rfl,
     ↓reduceIte]
   rw [partialSpecM_modify_bind_run]
-  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _), partialSpecM_bind_run _ _ (hslice _ _)]
+  rw [partialSpecM_liftTotal_bind_run _ _ (rcx_run _)]
   have hz' : rcx.read { t with Next_IP := ip, Repeat_String_Operation := false } = 0 := hcount
   rw [hz', partialSpecM_bind_run _ _ (hzero _ _)]
   refine (partialSpecM_liftTotal_bind_run _ _ rfl).trans ?_

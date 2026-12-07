@@ -5,19 +5,23 @@ import X86Proofs.Program.Compose
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
 
-def notMEffect (p : BitVec 64) (len n : Nat) (am : AddrMode) (s : RamState) : Effect :=
+variable {τ : Type} [PhysicalMemory τ] {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+def notMEffect (p : BitVec 64) (len n : Nat) (am : AddrMode) (s : X86.State τ) : Effect :=
   let addr := am.addr s (p + BitVec.ofNat 64 len)
   let a := (Operand.mem addr : Operand n).read s
   { rip := p + BitVec.ofNat 64 len
     writes := [⟨(Operand.mem addr : Operand n), ~~~a⟩] }
 
-@[simp] theorem notMEffect_components (p : BitVec 64) (len n : Nat) (am : AddrMode) (s : RamState) :
+@[simp] theorem notMEffect_components (p : BitVec 64) (len n : Nat) (am : AddrMode) (s : X86.State τ) :
     (notMEffect p len n am s).components =
       [.mem (am.addr s (p + BitVec.ofNat 64 len)) (n / 8), .rip] := rfl
 
-def notMSegEffect (p : BitVec 64) (len n : Nat) (base : BitVec 64) (am : AddrMode) (s : RamState) :
+def notMSegEffect (p : BitVec 64) (len n : Nat) (base : BitVec 64) (am : AddrMode) (s : X86.State τ) :
     Effect :=
   let addr := base + am.addr s (p + BitVec.ofNat 64 len)
   let a := (Operand.mem addr : Operand n).read s
@@ -25,36 +29,35 @@ def notMSegEffect (p : BitVec 64) (len n : Nat) (base : BitVec 64) (am : AddrMod
     writes := [⟨(Operand.mem addr : Operand n), ~~~a⟩] }
 
 @[simp] theorem notMSegEffect_components (p : BitVec 64) (len n : Nat) (base : BitVec 64)
-    (am : AddrMode) (s : RamState) : (notMSegEffect p len n base am s).components =
+    (am : AddrMode) (s : X86.State τ) : (notMSegEffect p len n base am s).components =
       [.mem (base + am.addr s (p + BitVec.ofNat 64 len)) (n / 8), .rip] :=
   rfl
 
-def notMA32Effect (p : BitVec 64) (len n : Nat) (am : AddrMode) (s : RamState) : Effect :=
+def notMA32Effect (p : BitVec 64) (len n : Nat) (am : AddrMode) (s : X86.State τ) : Effect :=
   let addr := am.addr32 s (p + BitVec.ofNat 64 len)
   let a := (Operand.mem addr : Operand n).read s
   { rip := p + BitVec.ofNat 64 len
     writes := [⟨(Operand.mem addr : Operand n), ~~~a⟩] }
 
 @[simp] theorem notMA32Effect_components (p : BitVec 64) (len n : Nat) (am : AddrMode)
-    (s : RamState) : (notMA32Effect p len n am s).components =
+    (s : X86.State τ) : (notMA32Effect p len n am s).components =
       [.mem (am.addr32 s (p + BitVec.ofNat 64 len)) (n / 8), .rip] :=
   rfl
 
-theorem not_m64_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem not_m64_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX)
     (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (RmwPre p am 8 (3 + am.tail.length))
+    StepEffect (σ := σ) (DataRmwPre p (fun s => am.addr s (p + BitVec.ofNat 64 (3 + am.tail.length))) 8)
       (codeRange p (rex :: 0xF7 :: am.modrm 2 :: am.tail))
       (notMEffect p (3 + am.tail.length) 64 am) := by
   have hr := hrex.rexPrefix
-  intro s h hcode hpre
-  obtain ⟨hread, htables⟩ := rmw_facts hpre
-  obtain ⟨hp, -⟩ := hpre
+  rintro s h hcode ⟨hp, hw, hrmw⟩
   subst hp
-  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hstep := not_m_step s h [rex] (by simpa using hr.scanPrefix) (by simp) 64 (.inl rfl)
@@ -62,11 +65,48 @@ theorem not_m64_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
     (by rw [scanContext_rex _ _ hr]; rfl) am hv
     (by rw [scanContext_rex _ _ hr]; exact (AddrContext.rex _ _ am hx hb).toSeg)
-    hcode.bytesAt hlow (by rw [scanContext_rex _ _ hr]; exact hread)
+    hcode.bytesAt hlow (by rw [scanContext_rex _ _ hr]; exact hw) (by rw [scanContext_rex _ _ hr]; exact hrmw)
   simp only [scanContext_rex _ _ hr] at hstep
-  refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
+  refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult_data h _ _ _ _ hw.low hw.safe,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
-  exact Operand.read_afterStep_rmwResult (n := 64) s _ (by decide) (by decide) _ _ _
+  exact Operand.read_afterStep_rmwResult_of_accessible (n := 64) s _ (by decide)
+    (by decide) _ _ _ hw.mem hw.low
+
+theorem not_m64_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX)
+    (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataRmwPre p (fun s => am.addr s (p + BitVec.ofNat 64 (3 + am.tail.length))) 8)
+      (codeRange p (rex :: 0xF7 :: am.modrm 2 :: am.tail))
+      (notMEffect p (3 + am.tail.length) 64 am) :=
+  StepExact.of_step fun s h hcode hpre => by
+    revert hpre
+    have hr := hrex.rexPrefix
+    rintro ⟨hp, hw, hrmw⟩
+    subst hp
+    have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
+      have := am.tail_length_le
+      have := hcode.below (by simp) (by simp; omega)
+      simp only [List.length_cons] at this
+      omega
+    have hstep := not_m_step s h [rex] (by simpa using hr.scanPrefix) (by simp) 64 (.inl rfl)
+      (by rw [scanContext_rex _ _ hr]; exact hrex.operand_size s.DS)
+      (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
+      (by rw [scanContext_rex _ _ hr]; rfl) am hv
+      (by rw [scanContext_rex _ _ hr]; exact (AddrContext.rex _ _ am hx hb).toSeg)
+      hcode.bytesAt hlow (by rw [scanContext_rex _ _ hr]; exact hw) (by rw [scanContext_rex _ _ hr]; exact hrmw)
+    simp only [scanContext_rex _ _ hr] at hstep
+    exact ⟨_, hstep, rfl⟩
+
+theorem not_m64_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX)
+    (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (RmwPre p am 8 (3 + am.tail.length))
+      (codeRange p (rex :: 0xF7 :: am.modrm 2 :: am.tail))
+      (notMEffect p (3 + am.tail.length) 64 am) :=
+  (not_m64_effect_step_data p rex hrex am hv hx hb).mono_pre fun _ h => RmwPre.data h
 
 theorem not_m64_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
@@ -79,20 +119,19 @@ theorem not_m64_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (by rw [notMEffect_components]; exact mem_components_rmwResult _ _) hpre.code (by simp; omega))
     (not_m64_effect_step p rex hrex am hv hx hb)
 
-theorem not_m32_effect_step [Bindings] (p : BitVec 64) 
+theorem not_m32_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) 
     (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0)
     (hb : am.rexB = 0) :
-    StepEffect (RmwPre p am 4 (2 + am.tail.length))
+    StepEffect (σ := σ) (DataRmwPre p (fun s => am.addr s (p + BitVec.ofNat 64 (2 + am.tail.length))) 4)
       (codeRange p (0xF7 :: am.modrm 2 :: am.tail))
       (notMEffect p (2 + am.tail.length) 32 am) := by
-  intro s h hcode hpre
-  obtain ⟨hread, htables⟩ := rmw_facts hpre
-  obtain ⟨hp, -⟩ := hpre
+  rintro s h hcode ⟨hp, hw, hrmw⟩
   subst hp
-  have hlow : s.RIP.toNat + (2 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (2 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hstep := not_m_step s h [] (by simp) (by simp) 32 (.inr rfl)
@@ -100,11 +139,47 @@ theorem not_m32_effect_step [Bindings] (p : BitVec 64)
     (by rfl) (by rfl)
     (by rfl) am hv
     (by exact (AddrContext.legacy _ am hx hb).toSeg)
-    hcode.bytesAt hlow (by exact hread)
+    hcode.bytesAt hlow (by exact hw) (by exact hrmw)
   dsimp only at hstep
-  refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
+  refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult_data h _ _ _ _ hw.low hw.safe,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
-  exact Operand.read_afterStep_rmwResult (n := 32) s _ (by decide) (by decide) _ _ _
+  exact Operand.read_afterStep_rmwResult_of_accessible (n := 32) s _ (by decide)
+    (by decide) _ _ _ hw.mem hw.low
+
+theorem not_m32_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) 
+    (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0)
+    (hb : am.rexB = 0) :
+    StepExact (σ := σ) (DataRmwPre p (fun s => am.addr s (p + BitVec.ofNat 64 (2 + am.tail.length))) 4)
+      (codeRange p (0xF7 :: am.modrm 2 :: am.tail))
+      (notMEffect p (2 + am.tail.length) 32 am) :=
+  StepExact.of_step fun s h hcode hpre => by
+    revert hpre
+    rintro ⟨hp, hw, hrmw⟩
+    subst hp
+    have hlow : s.RIP.toNat + (2 + am.tail.length) ≤ memoryLimit σ := by
+      have := am.tail_length_le
+      have := hcode.below (by simp) (by simp; omega)
+      simp only [List.length_cons] at this
+      omega
+    have hstep := not_m_step s h [] (by simp) (by simp) 32 (.inr rfl)
+      (by exact rfl)
+      (by rfl) (by rfl)
+      (by rfl) am hv
+      (by exact (AddrContext.legacy _ am hx hb).toSeg)
+      hcode.bytesAt hlow (by exact hw) (by exact hrmw)
+    dsimp only at hstep
+    exact ⟨_, hstep, rfl⟩
+
+theorem not_m32_effect_step [Bindings] (p : BitVec 64) 
+    (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0)
+    (hb : am.rexB = 0) :
+    StepEffect (RmwPre p am 4 (2 + am.tail.length))
+      (codeRange p (0xF7 :: am.modrm 2 :: am.tail))
+      (notMEffect p (2 + am.tail.length) 32 am) :=
+  (not_m32_effect_step_data p am hv hx hb).mono_pre fun _ h => RmwPre.data h
 
 theorem not_m32_triple_of_bytes [Bindings] (p : BitVec 64) 
     (am : AddrMode) (hv : am.Valid)
@@ -117,21 +192,20 @@ theorem not_m32_triple_of_bytes [Bindings] (p : BitVec 64)
     (by rw [notMEffect_components]; exact mem_components_rmwResult _ _) hpre.code (by simp; omega))
     (not_m32_effect_step p am hv hx hb)
 
-theorem not_m32_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem not_m32_rex_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX)
     (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (RmwPre p am 4 (3 + am.tail.length))
+    StepEffect (σ := σ) (DataRmwPre p (fun s => am.addr s (p + BitVec.ofNat 64 (3 + am.tail.length))) 4)
       (codeRange p (rex :: 0xF7 :: am.modrm 2 :: am.tail))
       (notMEffect p (3 + am.tail.length) 32 am) := by
   have hr := hrex.rexPrefix
-  intro s h hcode hpre
-  obtain ⟨hread, htables⟩ := rmw_facts hpre
-  obtain ⟨hp, -⟩ := hpre
+  rintro s h hcode ⟨hp, hw, hrmw⟩
   subst hp
-  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hstep := not_m_step s h [rex] (by simpa using hr.scanPrefix) (by simp) 32 (.inr rfl)
@@ -139,11 +213,48 @@ theorem not_m32_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
     (by rw [scanContext_rex _ _ hr]; rfl) am hv
     (by rw [scanContext_rex _ _ hr]; exact (AddrContext.rex _ _ am hx hb).toSeg)
-    hcode.bytesAt hlow (by rw [scanContext_rex _ _ hr]; exact hread)
+    hcode.bytesAt hlow (by rw [scanContext_rex _ _ hr]; exact hw) (by rw [scanContext_rex _ _ hr]; exact hrmw)
   simp only [scanContext_rex _ _ hr] at hstep
-  refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
+  refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult_data h _ _ _ _ hw.low hw.safe,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
-  exact Operand.read_afterStep_rmwResult (n := 32) s _ (by decide) (by decide) _ _ _
+  exact Operand.read_afterStep_rmwResult_of_accessible (n := 32) s _ (by decide)
+    (by decide) _ _ _ hw.mem hw.low
+
+theorem not_m32_rex_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX)
+    (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataRmwPre p (fun s => am.addr s (p + BitVec.ofNat 64 (3 + am.tail.length))) 4)
+      (codeRange p (rex :: 0xF7 :: am.modrm 2 :: am.tail))
+      (notMEffect p (3 + am.tail.length) 32 am) :=
+  StepExact.of_step fun s h hcode hpre => by
+    revert hpre
+    have hr := hrex.rexPrefix
+    rintro ⟨hp, hw, hrmw⟩
+    subst hp
+    have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
+      have := am.tail_length_le
+      have := hcode.below (by simp) (by simp; omega)
+      simp only [List.length_cons] at this
+      omega
+    have hstep := not_m_step s h [rex] (by simpa using hr.scanPrefix) (by simp) 32 (.inr rfl)
+      (by rw [scanContext_rex _ _ hr]; exact hrex.operand_size s.DS)
+      (by rw [scanContext_rex _ _ hr]; rfl) (by rw [scanContext_rex _ _ hr]; rfl)
+      (by rw [scanContext_rex _ _ hr]; rfl) am hv
+      (by rw [scanContext_rex _ _ hr]; exact (AddrContext.rex _ _ am hx hb).toSeg)
+      hcode.bytesAt hlow (by rw [scanContext_rex _ _ hr]; exact hw) (by rw [scanContext_rex _ _ hr]; exact hrmw)
+    simp only [scanContext_rex _ _ hr] at hstep
+    exact ⟨_, hstep, rfl⟩
+
+theorem not_m32_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX)
+    (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (RmwPre p am 4 (3 + am.tail.length))
+      (codeRange p (rex :: 0xF7 :: am.modrm 2 :: am.tail))
+      (notMEffect p (3 + am.tail.length) 32 am) :=
+  (not_m32_rex_effect_step_data p rex hrex am hv hx hb).mono_pre fun _ h => RmwPre.data h
 
 theorem not_m32_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
@@ -156,20 +267,19 @@ theorem not_m32_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (by rw [notMEffect_components]; exact mem_components_rmwResult _ _) hpre.code (by simp; omega))
     (not_m32_rex_effect_step p rex hrex am hv hx hb)
 
-theorem not_m16_effect_step [Bindings] (p : BitVec 64) 
+theorem not_m16_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) 
     (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0)
     (hb : am.rexB = 0) :
-    StepEffect (RmwPre p am 2 (3 + am.tail.length))
+    StepEffect (σ := σ) (DataRmwPre p (fun s => am.addr s (p + BitVec.ofNat 64 (3 + am.tail.length))) 2)
       (codeRange p (0x66 :: 0xF7 :: am.modrm 2 :: am.tail))
       (notMEffect p (3 + am.tail.length) 16 am) := by
-  intro s h hcode hpre
-  obtain ⟨hread, htables⟩ := rmw_facts hpre
-  obtain ⟨hp, -⟩ := hpre
+  rintro s h hcode ⟨hp, hw, hrmw⟩
   subst hp
-  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hstep := not_m16_step s h [0x66] (by simpa using scanPrefix_66) (by simp)
@@ -177,11 +287,47 @@ theorem not_m16_effect_step [Bindings] (p : BitVec 64)
     (by rfl) (by rfl)
     (by rfl) am hv
     (by exact (AddrContext.osz _ am hx hb).toSeg)
-    hcode.bytesAt hlow (by exact hread)
+    hcode.bytesAt hlow (by exact hw) (by exact hrmw)
   dsimp only at hstep
-  refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
+  refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult_data h _ _ _ _ hw.low hw.safe,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
-  exact Operand.read_afterStep_rmwResult (n := 16) s _ (by decide) (by decide) _ _ _
+  exact Operand.read_afterStep_rmwResult_of_accessible (n := 16) s _ (by decide)
+    (by decide) _ _ _ hw.mem hw.low
+
+theorem not_m16_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) 
+    (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0)
+    (hb : am.rexB = 0) :
+    StepExact (σ := σ) (DataRmwPre p (fun s => am.addr s (p + BitVec.ofNat 64 (3 + am.tail.length))) 2)
+      (codeRange p (0x66 :: 0xF7 :: am.modrm 2 :: am.tail))
+      (notMEffect p (3 + am.tail.length) 16 am) :=
+  StepExact.of_step fun s h hcode hpre => by
+    revert hpre
+    rintro ⟨hp, hw, hrmw⟩
+    subst hp
+    have hlow : s.RIP.toNat + (3 + am.tail.length) ≤ memoryLimit σ := by
+      have := am.tail_length_le
+      have := hcode.below (by simp) (by simp; omega)
+      simp only [List.length_cons] at this
+      omega
+    have hstep := not_m16_step s h [0x66] (by simpa using scanPrefix_66) (by simp)
+      (by exact rfl)
+      (by rfl) (by rfl)
+      (by rfl) am hv
+      (by exact (AddrContext.osz _ am hx hb).toSeg)
+      hcode.bytesAt hlow (by exact hw) (by exact hrmw)
+    dsimp only at hstep
+    exact ⟨_, hstep, rfl⟩
+
+theorem not_m16_effect_step [Bindings] (p : BitVec 64) 
+    (am : AddrMode) (hv : am.Valid)
+    (hx : am.rexX = 0)
+    (hb : am.rexB = 0) :
+    StepEffect (RmwPre p am 2 (3 + am.tail.length))
+      (codeRange p (0x66 :: 0xF7 :: am.modrm 2 :: am.tail))
+      (notMEffect p (3 + am.tail.length) 16 am) :=
+  (not_m16_effect_step_data p am hv hx hb).mono_pre fun _ h => RmwPre.data h
 
 theorem not_m16_triple_of_bytes [Bindings] (p : BitVec 64) 
     (am : AddrMode) (hv : am.Valid)
@@ -194,21 +340,20 @@ theorem not_m16_triple_of_bytes [Bindings] (p : BitVec 64)
     (by rw [notMEffect_components]; exact mem_components_rmwResult _ _) hpre.code (by simp; omega))
     (not_m16_effect_step p am hv hx hb)
 
-theorem not_m16_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+theorem not_m16_rex_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX)
     (hb : rexB rex.toBitVec = am.rexB) :
-    StepEffect (RmwPre p am 2 (4 + am.tail.length))
+    StepEffect (σ := σ) (DataRmwPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 2)
       (codeRange p (0x66 :: rex :: 0xF7 :: am.modrm 2 :: am.tail))
       (notMEffect p (4 + am.tail.length) 16 am) := by
   have hr := hrex.rexPrefix
-  intro s h hcode hpre
-  obtain ⟨hread, htables⟩ := rmw_facts hpre
-  obtain ⟨hp, -⟩ := hpre
+  rintro s h hcode ⟨hp, hw, hrmw⟩
   subst hp
-  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ 2^32 := by
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
     have := am.tail_length_le
-    have := hcode.low (by simp) (by simp; omega)
+    have := hcode.below (by simp) (by simp; omega)
     simp only [List.length_cons] at this
     omega
   have hstep := not_m16_step s h [0x66, rex] (by simp [scanPrefix_66, hr.scanPrefix]) (by simp)
@@ -216,11 +361,48 @@ theorem not_m16_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (by rw [scanContext_66_rex _ _ hr]; rfl) (by rw [scanContext_66_rex _ _ hr]; rfl)
     (by rw [scanContext_66_rex _ _ hr]; rfl) am hv
     (by rw [scanContext_66_rex _ _ hr]; exact (AddrContext.oszRex _ _ am hx hb).toSeg)
-    hcode.bytesAt hlow (by rw [scanContext_66_rex _ _ hr]; exact hread)
+    hcode.bytesAt hlow (by rw [scanContext_66_rex _ _ hr]; exact hw) (by rw [scanContext_66_rex _ _ hr]; exact hrmw)
   simp only [scanContext_66_rex _ _ hr] at hstep
-  refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
+  refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult_data h _ _ _ _ hw.low hw.safe,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
-  exact Operand.read_afterStep_rmwResult (n := 16) s _ (by decide) (by decide) _ _ _
+  exact Operand.read_afterStep_rmwResult_of_accessible (n := 16) s _ (by decide)
+    (by decide) _ _ _ hw.mem hw.low
+
+theorem not_m16_rex_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX)
+    (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ) (DataRmwPre p (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 2)
+      (codeRange p (0x66 :: rex :: 0xF7 :: am.modrm 2 :: am.tail))
+      (notMEffect p (4 + am.tail.length) 16 am) :=
+  StepExact.of_step fun s h hcode hpre => by
+    revert hpre
+    have hr := hrex.rexPrefix
+    rintro ⟨hp, hw, hrmw⟩
+    subst hp
+    have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+      have := am.tail_length_le
+      have := hcode.below (by simp) (by simp; omega)
+      simp only [List.length_cons] at this
+      omega
+    have hstep := not_m16_step s h [0x66, rex] (by simp [scanPrefix_66, hr.scanPrefix]) (by simp)
+      (by rw [scanContext_66_rex _ _ hr]; exact hrex.operand_size_osz s.DS)
+      (by rw [scanContext_66_rex _ _ hr]; rfl) (by rw [scanContext_66_rex _ _ hr]; rfl)
+      (by rw [scanContext_66_rex _ _ hr]; rfl) am hv
+      (by rw [scanContext_66_rex _ _ hr]; exact (AddrContext.oszRex _ _ am hx hb).toSeg)
+      hcode.bytesAt hlow (by rw [scanContext_66_rex _ _ hr]; exact hw) (by rw [scanContext_66_rex _ _ hr]; exact hrmw)
+    simp only [scanContext_66_rex _ _ hr] at hstep
+    exact ⟨_, hstep, rfl⟩
+
+theorem not_m16_rex_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
+    (hx : rexX rex.toBitVec = am.rexX)
+    (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (RmwPre p am 2 (4 + am.tail.length))
+      (codeRange p (0x66 :: rex :: 0xF7 :: am.modrm 2 :: am.tail))
+      (notMEffect p (4 + am.tail.length) 16 am) :=
+  (not_m16_rex_effect_step_data p rex hrex am hv hx hb).mono_pre fun _ h => RmwPre.data h
 
 theorem not_m16_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
@@ -232,7 +414,6 @@ theorem not_m16_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
   Triple.of_effect (fun s hpre => Effect.avoids_of_mem
     (by rw [notMEffect_components]; exact mem_components_rmwResult _ _) hpre.code (by simp; omega))
     (not_m16_rex_effect_step p rex hrex am hv hx hb)
-
 theorem not_m64_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (base : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
@@ -259,7 +440,7 @@ theorem not_m64_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) am hv
     (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).withSeg hseg)
-    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hread)
+    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact ⟨hread.low, hread.mem, htables⟩) (by rw [hsc, segAddr_withSeg]; exact hread.mem)
   simp only [hsc, segAddr_withSeg] at hstep
   refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
@@ -276,7 +457,6 @@ theorem not_m64_seg_triple_of_bytes [Bindings] (p : BitVec 64) (r : SegReg)
   Triple.of_effect (fun s hpre => Effect.avoids_of_mem
     (by rw [notMSegEffect_components]; exact mem_components_rmwResult _ _) hpre.store.code (by simp; omega))
     (not_m64_seg_effect_step p r base rex hrex am hv hx hb)
-
 theorem not_m32_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (base : BitVec 64) 
     (am : AddrMode) (hv : am.Valid)
@@ -302,7 +482,7 @@ theorem not_m32_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) am hv
     (by rw [hsc]; exact (AddrContext.legacy _ am hx hb).withSeg hseg)
-    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hread)
+    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact ⟨hread.low, hread.mem, htables⟩) (by rw [hsc, segAddr_withSeg]; exact hread.mem)
   simp only [hsc, segAddr_withSeg] at hstep
   refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
@@ -319,7 +499,6 @@ theorem not_m32_seg_triple_of_bytes [Bindings] (p : BitVec 64) (r : SegReg)
   Triple.of_effect (fun s hpre => Effect.avoids_of_mem
     (by rw [notMSegEffect_components]; exact mem_components_rmwResult _ _) hpre.store.code (by simp; omega))
     (not_m32_seg_effect_step p r base am hv hx hb)
-
 theorem not_m32_rex_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (base : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
@@ -346,7 +525,7 @@ theorem not_m32_rex_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) am hv
     (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).withSeg hseg)
-    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hread)
+    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact ⟨hread.low, hread.mem, htables⟩) (by rw [hsc, segAddr_withSeg]; exact hread.mem)
   simp only [hsc, segAddr_withSeg] at hstep
   refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
@@ -363,7 +542,6 @@ theorem not_m32_rex_seg_triple_of_bytes [Bindings] (p : BitVec 64) (r : SegReg)
   Triple.of_effect (fun s hpre => Effect.avoids_of_mem
     (by rw [notMSegEffect_components]; exact mem_components_rmwResult _ _) hpre.store.code (by simp; omega))
     (not_m32_rex_seg_effect_step p r base rex hrex am hv hx hb)
-
 theorem not_m16_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (base : BitVec 64) 
     (am : AddrMode) (hv : am.Valid)
@@ -389,7 +567,7 @@ theorem not_m16_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) am hv
     (by rw [hsc]; exact (AddrContext.osz _ am hx hb).withSeg hseg)
-    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hread)
+    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact ⟨hread.low, hread.mem, htables⟩) (by rw [hsc, segAddr_withSeg]; exact hread.mem)
   simp only [hsc, segAddr_withSeg] at hstep
   refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
@@ -406,7 +584,6 @@ theorem not_m16_seg_triple_of_bytes [Bindings] (p : BitVec 64) (r : SegReg)
   Triple.of_effect (fun s hpre => Effect.avoids_of_mem
     (by rw [notMSegEffect_components]; exact mem_components_rmwResult _ _) hpre.store.code (by simp; omega))
     (not_m16_seg_effect_step p r base am hv hx hb)
-
 theorem not_m16_rex_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (base : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
@@ -433,7 +610,7 @@ theorem not_m16_rex_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) am hv
     (by rw [hsc]; exact (AddrContext.oszRex _ _ am hx hb).withSeg hseg)
-    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact hread)
+    hcode.bytesAt hlow (by rw [hsc, segAddr_withSeg]; exact ⟨hread.low, hread.mem, htables⟩) (by rw [hsc, segAddr_withSeg]; exact hread.mem)
   simp only [hsc, segAddr_withSeg] at hstep
   refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
@@ -450,7 +627,6 @@ theorem not_m16_rex_seg_triple_of_bytes [Bindings] (p : BitVec 64) (r : SegReg)
   Triple.of_effect (fun s hpre => Effect.avoids_of_mem
     (by rw [notMSegEffect_components]; exact mem_components_rmwResult _ _) hpre.store.code (by simp; omega))
     (not_m16_rex_seg_effect_step p r base rex hrex am hv hx hb)
-
 theorem not_m64_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX)
@@ -476,7 +652,7 @@ theorem not_m64_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) am hv
     (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).toSeg.withAsz)
-    hcode.bytesAt hlow (by rw [hsc]; exact hread)
+    hcode.bytesAt hlow (by rw [hsc]; exact ⟨hread.low, hread.mem, htables⟩) (by rw [hsc]; exact hread.mem)
   simp only [hsc] at hstep
   refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
@@ -492,7 +668,6 @@ theorem not_m64_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
   Triple.of_effect (fun s hpre => Effect.avoids_of_mem
     (by rw [notMA32Effect_components]; exact mem_components_rmwResult _ _) hpre.code (by simp; omega))
     (not_m64_a32_effect_step p rex hrex am hv hx hb)
-
 theorem not_m32_a32_effect_step [Bindings] (p : BitVec 64) 
     (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0)
@@ -517,7 +692,7 @@ theorem not_m32_a32_effect_step [Bindings] (p : BitVec 64)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) am hv
     (by rw [hsc]; exact (AddrContext.legacy _ am hx hb).toSeg.withAsz)
-    hcode.bytesAt hlow (by rw [hsc]; exact hread)
+    hcode.bytesAt hlow (by rw [hsc]; exact ⟨hread.low, hread.mem, htables⟩) (by rw [hsc]; exact hread.mem)
   simp only [hsc] at hstep
   refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
@@ -533,7 +708,6 @@ theorem not_m32_a32_triple_of_bytes [Bindings] (p : BitVec 64)
   Triple.of_effect (fun s hpre => Effect.avoids_of_mem
     (by rw [notMA32Effect_components]; exact mem_components_rmwResult _ _) hpre.code (by simp; omega))
     (not_m32_a32_effect_step p am hv hx hb)
-
 theorem not_m32_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX)
@@ -559,7 +733,7 @@ theorem not_m32_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) am hv
     (by rw [hsc]; exact (AddrContext.rex _ _ am hx hb).toSeg.withAsz)
-    hcode.bytesAt hlow (by rw [hsc]; exact hread)
+    hcode.bytesAt hlow (by rw [hsc]; exact ⟨hread.low, hread.mem, htables⟩) (by rw [hsc]; exact hread.mem)
   simp only [hsc] at hstep
   refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
@@ -575,7 +749,6 @@ theorem not_m32_rex_a32_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
   Triple.of_effect (fun s hpre => Effect.avoids_of_mem
     (by rw [notMA32Effect_components]; exact mem_components_rmwResult _ _) hpre.code (by simp; omega))
     (not_m32_rex_a32_effect_step p rex hrex am hv hx hb)
-
 theorem not_m16_a32_effect_step [Bindings] (p : BitVec 64) 
     (am : AddrMode) (hv : am.Valid)
     (hx : am.rexX = 0)
@@ -600,7 +773,7 @@ theorem not_m16_a32_effect_step [Bindings] (p : BitVec 64)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) am hv
     (by rw [hsc]; exact (AddrContext.osz _ am hx hb).toSeg.withAsz)
-    hcode.bytesAt hlow (by rw [hsc]; exact hread)
+    hcode.bytesAt hlow (by rw [hsc]; exact ⟨hread.low, hread.mem, htables⟩) (by rw [hsc]; exact hread.mem)
   simp only [hsc] at hstep
   refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
@@ -616,7 +789,6 @@ theorem not_m16_a32_triple_of_bytes [Bindings] (p : BitVec 64)
   Triple.of_effect (fun s hpre => Effect.avoids_of_mem
     (by rw [notMA32Effect_components]; exact mem_components_rmwResult _ _) hpre.code (by simp; omega))
     (not_m16_a32_effect_step p am hv hx hb)
-
 theorem not_m16_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (hrex : RexNoWPrefix rex.toBitVec) (am : AddrMode) (hv : am.Valid)
     (hx : rexX rex.toBitVec = am.rexX)
@@ -642,7 +814,7 @@ theorem not_m16_rex_a32_effect_step [Bindings] (p : BitVec 64) (rex : UInt8)
     (by rw [hsc]; rfl) (by rw [hsc]; rfl)
     (by rw [hsc]; rfl) am hv
     (by rw [hsc]; exact (AddrContext.oszRex _ _ am hx hb).toSeg.withAsz)
-    hcode.bytesAt hlow (by rw [hsc]; exact hread)
+    hcode.bytesAt hlow (by rw [hsc]; exact ⟨hread.low, hread.mem, htables⟩) (by rw [hsc]; exact hread.mem)
   simp only [hsc] at hstep
   refine ⟨_, hstep, ReadyToStep.afterStep_rmwResult h _ _ _ _ hread.low htables,
     ⟨afterStep_rmwResult_rip h _ _ _ _, ?_, trivial, AgreesExcept.afterStep_rmwResult s _ _ _ _⟩⟩
@@ -782,63 +954,63 @@ theorem not_m16_a32_triple [Bindings] (p : BitVec 64) (am : AddrMode) (hv : am.V
 attribute [x86_compose] notMEffect notMSegEffect notMA32Effect
 
 theorem notMEffect_local {p : BitVec 64} {len n : Nat} {am : AddrMode} (hn : n % 8 = 0) :
-    Effect.Local (notMEffect p len n am) := by
+    Effect.Local (σ := τ) (notMEffect p len n am) := by
   effect_local [notMEffect, hn]
 
 @[x86_local] theorem notMEffect_local64 {p : BitVec 64} {len : Nat} {am : AddrMode} :
-    Effect.Local (notMEffect p len 64 am) :=
+    Effect.Local (σ := τ) (notMEffect p len 64 am) :=
   notMEffect_local (by decide)
 
 @[x86_local] theorem notMEffect_local32 {p : BitVec 64} {len : Nat} {am : AddrMode} :
-    Effect.Local (notMEffect p len 32 am) :=
+    Effect.Local (σ := τ) (notMEffect p len 32 am) :=
   notMEffect_local (by decide)
 
 @[x86_local] theorem notMEffect_local16 {p : BitVec 64} {len : Nat} {am : AddrMode} :
-    Effect.Local (notMEffect p len 16 am) :=
+    Effect.Local (σ := τ) (notMEffect p len 16 am) :=
   notMEffect_local (by decide)
 
 @[x86_local] theorem notMEffect_local8 {p : BitVec 64} {len : Nat} {am : AddrMode} :
-    Effect.Local (notMEffect p len 8 am) :=
+    Effect.Local (σ := τ) (notMEffect p len 8 am) :=
   notMEffect_local (by decide)
 
 theorem notMSegEffect_local {p : BitVec 64} {len n : Nat} {base : BitVec 64} {am : AddrMode}
-    (hn : n % 8 = 0) : Effect.Local (notMSegEffect p len n base am) := by
+    (hn : n % 8 = 0) : Effect.Local (σ := τ) (notMSegEffect p len n base am) := by
   effect_local [notMSegEffect, hn]
 
 @[x86_local] theorem notMSegEffect_local64 {p : BitVec 64} {len : Nat} {base : BitVec 64}
-    {am : AddrMode} : Effect.Local (notMSegEffect p len 64 base am) :=
+    {am : AddrMode} : Effect.Local (σ := τ) (notMSegEffect p len 64 base am) :=
   notMSegEffect_local (by decide)
 
 @[x86_local] theorem notMSegEffect_local32 {p : BitVec 64} {len : Nat} {base : BitVec 64}
-    {am : AddrMode} : Effect.Local (notMSegEffect p len 32 base am) :=
+    {am : AddrMode} : Effect.Local (σ := τ) (notMSegEffect p len 32 base am) :=
   notMSegEffect_local (by decide)
 
 @[x86_local] theorem notMSegEffect_local16 {p : BitVec 64} {len : Nat} {base : BitVec 64}
-    {am : AddrMode} : Effect.Local (notMSegEffect p len 16 base am) :=
+    {am : AddrMode} : Effect.Local (σ := τ) (notMSegEffect p len 16 base am) :=
   notMSegEffect_local (by decide)
 
 @[x86_local] theorem notMSegEffect_local8 {p : BitVec 64} {len : Nat} {base : BitVec 64}
-    {am : AddrMode} : Effect.Local (notMSegEffect p len 8 base am) :=
+    {am : AddrMode} : Effect.Local (σ := τ) (notMSegEffect p len 8 base am) :=
   notMSegEffect_local (by decide)
 
 theorem notMA32Effect_local {p : BitVec 64} {len n : Nat} {am : AddrMode} (hn : n % 8 = 0) :
-    Effect.Local (notMA32Effect p len n am) := by
+    Effect.Local (σ := τ) (notMA32Effect p len n am) := by
   effect_local [notMA32Effect, hn]
 
 @[x86_local] theorem notMA32Effect_local64 {p : BitVec 64} {len : Nat} {am : AddrMode} :
-    Effect.Local (notMA32Effect p len 64 am) :=
+    Effect.Local (σ := τ) (notMA32Effect p len 64 am) :=
   notMA32Effect_local (by decide)
 
 @[x86_local] theorem notMA32Effect_local32 {p : BitVec 64} {len : Nat} {am : AddrMode} :
-    Effect.Local (notMA32Effect p len 32 am) :=
+    Effect.Local (σ := τ) (notMA32Effect p len 32 am) :=
   notMA32Effect_local (by decide)
 
 @[x86_local] theorem notMA32Effect_local16 {p : BitVec 64} {len : Nat} {am : AddrMode} :
-    Effect.Local (notMA32Effect p len 16 am) :=
+    Effect.Local (σ := τ) (notMA32Effect p len 16 am) :=
   notMA32Effect_local (by decide)
 
 @[x86_local] theorem notMA32Effect_local8 {p : BitVec 64} {len : Nat} {am : AddrMode} :
-    Effect.Local (notMA32Effect p len 8 am) :=
+    Effect.Local (σ := τ) (notMA32Effect p len 8 am) :=
   notMA32Effect_local (by decide)
 
 end X86Proofs

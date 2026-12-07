@@ -1,10 +1,10 @@
-import X86Proofs.Step.Fetch
+import X86Proofs.Step.MemoryModel
 
 /-!
 # Fetching an immediate
 
 lean-x86's forms fetch their immediates with `Mem_Fetch ip n` (`MOV_GPRv_IMMv`, `MOV_GPRv_IMMz`,
-the `alu` immediate forms, …); `memFetch_run_imm` (`Step/Fetch.lean`) is that fetch for any
+the `alu` immediate forms, …); `memFetch_run_imm` (`Step/MemoryModel.lean`) is that fetch for any
 bytes. This file states it for an immediate stored in the instruction:
 
 - `immBytes n v`: the `n / 8` little-endian bytes of `v`; `immPartial_immByte`: assembling them
@@ -79,14 +79,19 @@ theorem sub_add_ofNat (r : BitVec 64) (i : Nat) :
   change r + BitVec.ofNat 64 i - r = _
   rw [BitVec.add_comm, BitVec.add_sub_cancel]
 
+section Model
+
+variable {σ : Type} [PhysicalMemory σ] [Bindings] [Translate_Linear_To_Physical.Semantics σ]
+  [Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+
 /--
-The fetch of an immediate. If the instruction's bytes are stored at RIP below 4 GiB and the
+The fetch of an immediate. If the instruction's bytes are stored at RIP below the model's limit and the
 `n / 8` bytes at offset `i` (ending within the first 15) are the bytes of `v` (`immBytes n v`),
 fetching `n` bits at RIP + `i` from a state after `k` fetches returns `v` and uses up `n / 8`
 more fetches.
 -/
-theorem memFetch_run_of_bytesAt_imm [Bindings] (s : RamState) (k : Nat) (h : FetchReady s)
-    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32)
+theorem memFetch_run_of_bytesAt_imm (s : X86.State σ) (k : Nat) (h : MemoryModel.FetchReady s)
+    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ)
     (n : Nat) (hn : n = 8 ∨ n = 16 ∨ n = 32 ∨ n = 64) (v : BitVec n) (i : Nat)
     (hbytes : ∀ j < n / 8, bytes[i + j]? = some (immByte v j)) (hlen : i + n / 8 ≤ bytes.length)
     (h15 : i + n / 8 ≤ 15) :
@@ -102,20 +107,20 @@ theorem memFetch_run_of_bytesAt_imm [Bindings] (s : RamState) (k : Nat) (h : Fet
     omega
   · intro j hj
     rw [hip]
-    exact code_address s.RIP hlow (by omega)
+    exact code_address_limit s.RIP hlow (by omega)
   · intro j hj
     rw [hip]
     have hl : i + j < bytes.length := by omega
     have := hcode (i + j) hl
-    erw [this]
     have hb := hbytes j hj
     rw [List.getElem?_eq_getElem hl] at hb
-    exact hb
+    rw [← Option.some.inj hb]
+    exact this
 
 /-- `memFetch_run_of_bytesAt_imm` for a 32-bit immediate, with the size written as lean-x86's forms write
 it. -/
-theorem memFetch_run_of_bytesAt_imm32 [Bindings] (s : RamState) (k : Nat) (h : FetchReady s)
-    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32)
+theorem memFetch_run_of_bytesAt_imm32 (s : X86.State σ) (k : Nat) (h : MemoryModel.FetchReady s)
+    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ)
     (v : BitVec 32) (i : Nat) (hbytes : ∀ j < 4, bytes[i + j]? = some (immByte v j))
     (hlen : i + 4 ≤ bytes.length) (h15 : i + 4 ≤ 15) :
     (Mem_Fetch (BitVec.add s.RIP (BitVec.ofNat 64 i)) 32).run (afterFetches s k) =
@@ -123,13 +128,15 @@ theorem memFetch_run_of_bytesAt_imm32 [Bindings] (s : RamState) (k : Nat) (h : F
   memFetch_run_of_bytesAt_imm s k h hcode hlow 32 (by decide) v i hbytes hlen h15
 
 /-- `memFetch_run_of_bytesAt_imm` for a 64-bit immediate. -/
-theorem memFetch_run_of_bytesAt_imm64 [Bindings] (s : RamState) (k : Nat) (h : FetchReady s)
-    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32)
+theorem memFetch_run_of_bytesAt_imm64 (s : X86.State σ) (k : Nat) (h : MemoryModel.FetchReady s)
+    {bytes : List UInt8} (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ)
     (v : BitVec 64) (i : Nat) (hbytes : ∀ j < 8, bytes[i + j]? = some (immByte v j))
     (hlen : i + 8 ≤ bytes.length) (h15 : i + 8 ≤ 15) :
     (Mem_Fetch (BitVec.add s.RIP (BitVec.ofNat 64 i)) 64).run (afterFetches s k) =
       (.ok v, afterFetches s (k + 8)) :=
   memFetch_run_of_bytesAt_imm s k h hcode hlow 64 (by decide) v i hbytes hlen h15
+
+end Model
 
 /-- An 8-bit immediate is one byte. -/
 theorem immBytes_eight (v : BitVec 8) : immBytes 8 v = [UInt8.ofBitVec v] := by

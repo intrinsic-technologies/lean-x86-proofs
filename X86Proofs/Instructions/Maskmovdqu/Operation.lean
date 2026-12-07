@@ -59,12 +59,12 @@ theorem maskmovdqu_operation [Bindings] (t : RamState) (h : DataReady t)
       simp only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
       omega)
   unfold X86.Instructions.Operations.MASKMOVDQU
-  simp (config := { decide := true }) only [assert_of_true, pure_bind]
+  simp (config := { decide := true }) only [assert_of_true, pure_bind, bitSlice_get_bits_self]
   refine (specM_bind_run _ _ (s := t) (value := 16) rfl).trans ?_
   refine (specM_bind_run _ _ (get_run t)).trans ?_
   refine (specM_bind_run _ _ (s := t) (value := effSegment ctx t.DS)
     (by rw [getEffectiveSegment_run_eff ctx t.DS hm64]; rfl)).trans ?_
-  refine (specM_bind_run _ _ (rdiSlice_run t)).trans ?_
+  refine (specM_bind_run _ _ (rdi_run t)).trans ?_
   refine (specM_bind_run _ _ (zeroExtend64_run _ _)).trans ?_
   refine (specM_bind_run _ _ hc1).trans ?_
   refine (specM_bind_run _ _ (addInt64_run _ _ _)).trans ?_
@@ -80,7 +80,7 @@ theorem maskmovdqu_operation [Bindings] (t : RamState) (h : DataReady t)
   · intro x hx u hu
     obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hx
     have hk' := List.mem_range.mp hk
-    simp (disch := omega) only [x86_runtime, pure_bind]
+    simp (disch := omega) only [x86_runtime]
     have ha : (0 + (k : Int)) * 8 ≤ 120 := by omega
     have hk8 : ((0 + (k : Int)) * 8).toNat = k * 8 := by omega
     have hkn : (0 + (k : Int)).toNat = k := by omega
@@ -100,7 +100,8 @@ theorem maskmovdqu_operation [Bindings] (t : RamState) (h : DataReady t)
         rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (a := k) (by omega),
           Nat.mod_eq_of_lt (by omega)]
       have hwr := logicalMemWrite_run_seg_align u hu.1 _ _ _ (hseg (BitVec.ofNat 64 k)) 8
-        (by decide) (lane 8 src k) .Normal_Alignment (AlignmentOk.normal _ _) (by omega)
+        (by decide) (lane 8 src k) .Normal_Alignment (AlignmentOk.normal _ _)
+        (by rw [memoryLimit_ram]; omega)
         (fun i hi => by
           rw [show i = 0 by omega]
           simpa using hu.2 k hk') true

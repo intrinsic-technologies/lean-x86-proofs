@@ -22,6 +22,9 @@ depends on a register besides the `AddrMode`'s own:
 - At address size 32 (`67`): `bitStringAddr32` (the low 32 bits, zero-extended), `BitLoad32Pre`,
   `BitRmw32Pre`, `LockedBitRmw32Pre` and their facts `bitLoad32_facts`, `bitRmw32_facts`,
   `lockedBitRmw32_lock`.
+
+The addresses are defined for any memory; on any machine with a data model the preconditions are
+`DataLoadPre`, `DataRmwPre` and `DataLockedRmwPre` at `bitStringAddr`.
 -/
 
 namespace X86Proofs
@@ -31,8 +34,8 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 /-- The address of the `n`-bit operand holding the bit that register `src` selects in the bit
 string at `[am]`, for an instruction ending at `next`: `am.addr s next` plus
 `bitStringOffset` of the register. -/
-def bitStringAddr (n : Nat) (am : AddrMode) (src : BitVec 5) (next : BitVec 64) (s : RamState) :
-    BitVec 64 :=
+def bitStringAddr {σ : Type} [PhysicalMemory σ] (n : Nat) (am : AddrMode) (src : BitVec 5)
+    (next : BitVec 64) (s : X86.State σ) : BitVec 64 :=
   am.addr s next + bitStringOffset ((Operand.reg src : Operand n).read s)
 
 /-- The precondition of BT on a bit string at `[am]` with offset register `src`, at operand size
@@ -142,8 +145,8 @@ low 32 bits (`handleRIPRelativeAddress_addrMode32_add_run`), so the operand is a
 
 /-- The address of the operand `bitStringAddr` selects, at address size 32: its low 32 bits,
 zero-extended (the 32-bit sum of the bit base's address and the offset). -/
-def bitStringAddr32 (n : Nat) (am : AddrMode) (src : BitVec 5) (next : BitVec 64) (s : RamState) :
-    BitVec 64 :=
+def bitStringAddr32 {σ : Type} [PhysicalMemory σ] (n : Nat) (am : AddrMode) (src : BitVec 5)
+    (next : BitVec 64) (s : X86.State σ) : BitVec 64 :=
   ((bitStringAddr n am src next s).setWidth 32).setWidth 64
 
 /-- `BitLoadPre` at address size 32 (the operand at `bitStringAddr32`). -/

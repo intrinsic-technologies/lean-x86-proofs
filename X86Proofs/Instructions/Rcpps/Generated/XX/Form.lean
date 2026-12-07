@@ -33,7 +33,7 @@ theorem rcpps_xmm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
     X86.CR0.TS => cr0TS_run hsse,
     X86.Instructions.Operations.RCPPf => rcpps_operation _ _ _ (by exact hok)]
   refine (writeXMM128_run _ _ _ hm').trans ?_
-  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_xmm_reg]
+  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_gprNumber]
   rfl
 
 end X86Proofs

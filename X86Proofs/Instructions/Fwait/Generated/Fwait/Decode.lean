@@ -8,8 +8,8 @@ namespace X86Proofs
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
 theorem selectLegacy0Opcode9B_run_of_fwait (context : Instruction_Context)
-    (a b c d e f : Bool) :
-    Select_Legacy_0_Opcode_9B context true a b c d e f 0 = .ok 1 := by
+    :
+    Select_Legacy_0_Opcode_9B context true 0 = .ok 1 := by
   simp [Select_Legacy_0_Opcode_9B]
   rfl
 
@@ -18,9 +18,7 @@ theorem decodeLegacy0Opcode9B_run_of_fwait [Bindings] (s : RamState) (ip : BitVe
     (Decode_Legacy_0_Opcode_9B ip context).run s =
       (X86.Instructions.FWAIT (BitVec.add ip 1#64) context).run s := by
   unfold Decode_Legacy_0_Opcode_9B
-  refine (decoderSelect_run_noModRM s (fun mode a b c d e f z =>
-    Select_Legacy_0_Opcode_9B context mode a b c d e f z) _ 1 hmode hf
-    (selectLegacy0Opcode9B_run_of_fwait context)).trans ?_
+  decoder_select s hmode hf [] (selectLegacy0Opcode9B_run_of_fwait context)
   simp only [Int.reduceBEq, ↓reduceIte]
   refine (specM_bind_run (liftM (Std.Bits.Add_int (n := 64) ip 1)) _ (s := s) rfl).trans ?_
   exact specM_bind_pure_unit_run _ s
@@ -42,7 +40,7 @@ theorem decodeLegacy0_run_of_fwait [Bindings] (s : RamState) (h : ReadyToStep s)
     rw [hop] at this
     exact this
   have hmode (j : Nat) : In64BitMode (afterFetches (beforeFetch s) j) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) (k + 2)) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features

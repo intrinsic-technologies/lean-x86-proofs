@@ -10,7 +10,8 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 
 attribute [local irreducible] X86.Instructions.Operations.SHUF_lanes
 
-theorem pshufd_xmm_xmm_imm8_form [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem pshufd_xmm_xmm_imm8_form {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (reg rm : BitVec 3) (imm : BitVec 8) (hmode : In64BitMode s)
     (hmt : In64BitMode t) (hsse : Prelude.SupportedSSE Bindings.processor t)
     (hrep : ctx.rep_prefix = 0)
@@ -35,7 +36,7 @@ theorem pshufd_xmm_xmm_imm8_form [Bindings] (s t : RamState) (ip : BitVec 64)
       partialResult_lift_run (pshufd_operation _ _) _]
   refine (partialSpecM_liftTotal_run _ (writeXMM128_run _ _ _ ?hm)).trans ?_
   case hm => exact hmt.of_cs_lma_eq rfl rfl
-  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_xmm_reg]
+  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_gprNumber]
   rfl
 
 end X86Proofs

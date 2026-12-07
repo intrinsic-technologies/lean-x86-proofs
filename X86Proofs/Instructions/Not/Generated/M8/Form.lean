@@ -6,16 +6,23 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem not_m8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem not_m8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (rm : BitVec 3) (haddr : ctx.address_size = asz)
     (off next addr : BitVec 64) (seg : Segment) (isRip : Bool) {baseUsesRsp : Bool}
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s =
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
-    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (ht : DataReady t)
-    (hlow : lin.toNat + 1 ≤ 2^32)
-    (hmem : ∀ i, i < 1 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (lin : BitVec 64) (hseg : SegAccess seg addr lin)
+    (ht : DataModel.DataReady t)
+    (hlow : lin.toNat + 1 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write t.external lin (1))
+    (hmem : DataModel.Accessible .Memory_Write t.external lin (1)) :
     (X86.Instructions.NOT_MEMb ip ctx mod rm).run s =
       (.ok (), writeRmwResult t lin (notSpec ((Operand.mem lin : Operand 8).read t))
         next) := by
@@ -24,11 +31,10 @@ theorem not_m8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     simp_all
   rw [← hcontext]
   have hread := logicalMemRead_run_seg t ht seg addr lin hseg 8 (by decide)
-    .Memory_Read_Modify_Write (.inr rfl) hlow hmem
+    .Memory_Read_Modify_Write (.inr rfl) hlow hrmw
   have hwrite (v : BitVec 8) := logicalMemWrite_run_seg
     { dataAccess t "load" with Next_IP := next }
-    ((ht.dataAccess "load").of_sameControls
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+    (DataModel.dataReady_of_fixedPart ht (fixedPart_withNextIP_load t _) rfl)
     seg addr lin hseg 8 (by decide) v hlow hmem
   unfold X86.Instructions.NOT_MEMb
   simp only [writeRmwResult]

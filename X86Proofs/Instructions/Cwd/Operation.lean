@@ -37,7 +37,7 @@ theorem cwd_operation {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.State
   rcases hn with rfl | rfl | rfl
   all_goals
     unfold X86.Instructions.Operations.SIGNEXTEND2
-    simp only [x86_runtime, pure_bind, bind_assoc]
+    simp only [x86_runtime]
     spec_bind_rfl
     spec_bind_with rax_run _
     rw [stdSignExtend_eq_pure _ (by decide) (by decide)]

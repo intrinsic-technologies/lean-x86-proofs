@@ -29,8 +29,8 @@ def sqrtsFlags (e : Nat) (mx : BitVec 32) (_a : BitVec 128) (b : BitVec e) : Bit
 def sqrtsOk (e : Nat) (mx : BitVec 32) (_a : BitVec 128) (b : BitVec e) : Prop :=
   FpSqrtOk e mx b
 
-theorem sqrts_operation [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
-    (s : X86.Machine.RamState) (a : BitVec 128) (b : BitVec e) (ctx : Instruction_Context)
+theorem sqrts_operation {σ : Type} [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
+    (s : X86.State σ) (a : BitVec 128) (b : BitVec e) (ctx : Instruction_Context)
     (mod : BitVec 2) (hb : ctx.evex_b = 0) (hm : MxcsrPre s) (hok : sqrtsOk e s.MXCSR a b) :
     (X86.Instructions.Operations.SQRTSf e 128 a b ctx mod).run s =
       (.ok (sqrtsSpec e s.MXCSR a b),

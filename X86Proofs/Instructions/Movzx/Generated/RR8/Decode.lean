@@ -6,12 +6,17 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem decodeLegacy1_run_of_B6_register [Bindings] (s : RamState) (h : ReadyToStep s)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem decodeLegacy1_run_of_B6_register [Bindings] [MemoryModel σ] (s : X86.State σ)
+    (h : ReadyToStep s)
     (ctx : Instruction_Context) (hrex2 : ctx.rex2_prefix_present = false)
     (modrm : UInt8) (hmod : modrmMod modrm = 3) (bytes : List UInt8) (k : Nat)
     (hk : k + 1 < 15) (hb6 : bytes[k]? = some 0xB6)
     (hm : bytes[k + 1]? = some modrm) (hcode : BytesAt s s.RIP bytes)
-    (hlow : s.RIP.toNat + bytes.length ≤ 2^32) :
+    (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ) :
     (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 k)) ctx).run
         (afterFetches (beforeFetch s) (k + 1)) =
       some ((X86.Instructions.MOVZX_GPRv_GPR8 (BitVec.add s.RIP (BitVec.ofNat 64 (k + 2))) ctx

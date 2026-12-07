@@ -6,7 +6,12 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem cmpxchg_lock_m8_r8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem cmpxchg_lock_m8_r8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (haddr : ctx.address_size = asz)
     (hreg : ctx.rex_prefix_present = true ∨ (gprNumber ctx.rex_r4 ctx.rex_r3 reg).toNat < 4)
@@ -15,9 +20,10 @@ theorem cmpxchg_lock_m8_r8_form [Bindings] {asz : Int} (s t : RamState) (ip : Bi
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + 1 ≤ 2^32)
-    (hmem : ∀ i, i < 1 → (t.external[lin + BitVec.ofNat 64 i]?).isSome)
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + 1 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write t.external lin (1))
+    (hmem : DataModel.Accessible .Memory_Write t.external lin (1))
     (hlk : LockReady t lin (1)) :
     (X86.Instructions.CMPXCHG_LOCK_MEMb_GPR8 ip ctx mod reg rm).run s =
       let src : Operand 8 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
@@ -34,17 +40,17 @@ theorem cmpxchg_lock_m8_r8_form [Bindings] {asz : Int} (s t : RamState) (ip : Bi
     cases ctx
     simp_all
   rw [← hcontext]
-  have hread := logicalMemRead_run_seg_lock t ht seg addr lin hseg 8 (by decide) hlow
-    hmem hlk
-  have hwrite (f : StatusFlags) (v : BitVec 8) := logicalMemWrite_run_seg_lock
+  have hread := logicalMemRead_run_seg_lock_data t ht seg addr lin hseg 8 (by decide) hlow
+    hrmw hlk
+  have hwrite (f : StatusFlags) (v : BitVec 8) := logicalMemWrite_run_seg_lock_data
     (writeFlagsOutputs (dataAccess t "load") f 0 next)
-    ((ht.dataAccess "load").of_sameControls
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+    (DataModel.dataReady_of_fixedPart ht (fixedPart_writeFlagsOutputs_load t _ _ _) rfl)
     seg addr lin hseg 8 (by decide) v hlow hmem
   have hwrite' (g : Vector (BitVec 64) 32) (f : StatusFlags) (v : BitVec 8) :=
-    logicalMemWrite_run_seg_lock (setFlags { dataAccess t "load" with Next_IP := next, GPR := g } f)
-    ((ht.dataAccess "load").of_sameControls
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+    logicalMemWrite_run_seg_lock_data (setFlags { dataAccess t "load" with Next_IP := next, GPR := g } f)
+    (DataModel.dataReady_of_fixedPart ht (by
+      simp only [fixedPart, setFlags, dataAccess, beforeFetch, resetStepFields,
+        clearStatusFlags_store]) rfl)
     seg addr lin hseg 8 (by decide) v hlow hmem
   unfold X86.Instructions.CMPXCHG_LOCK_MEMb_GPR8
   by_cases hc : (Operand.reg 0 : Operand 8).read t = (Operand.mem lin : Operand 8).read t
@@ -52,8 +58,6 @@ theorem cmpxchg_lock_m8_r8_form [Bindings] {asz : Int} (s t : RamState) (ip : Bi
     simp only [Operand.read_reg8] at hc
     simp only [writeRmwOutputs, writeFlagsOutputs, Operand.read_reg8, oracleSkip_zero]
     refine (specM_bind_run _ _ hea).trans ?_
-    spec_bind_rfl
-    spec_bind_rfl
     spec_bind_with (readGPR8_run_of_lowByte _ _ _ (lowByte_of_rex hreg) hmode)
     refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
     spec_run [
@@ -67,8 +71,6 @@ theorem cmpxchg_lock_m8_r8_form [Bindings] {asz : Int} (s t : RamState) (ip : Bi
     simp only [writeRmwRegOutputs, writeRmwOutputs, writeFlagsOutputs, Operand.read_reg8,
       Operand.write_reg8, oracleSkip_zero]
     refine (specM_bind_run _ _ hea).trans ?_
-    spec_bind_rfl
-    spec_bind_rfl
     spec_bind_with (readGPR8_run_of_lowByte _ _ _ (lowByte_of_rex hreg) hmode)
     refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
     spec_run [
@@ -78,7 +80,8 @@ theorem cmpxchg_lock_m8_r8_form [Bindings] {asz : Int} (s t : RamState) (ip : Bi
           (by rfl) (by exact hc),
       Logical_Mem_Write => hwrite' _ _ _]
 
-theorem cmpxchg_lock_m8_r8_gpr8_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem cmpxchg_lock_m8_r8_gpr8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (haddr : ctx.address_size = asz)
     (off next addr : BitVec 64) (seg : Segment) (isRip : Bool) {baseUsesRsp : Bool}
@@ -86,9 +89,10 @@ theorem cmpxchg_lock_m8_r8_gpr8_form [Bindings] {asz : Int} (s t : RamState) (ip
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + 1 ≤ 2^32)
-    (hmem : ∀ i, i < 1 → (t.external[lin + BitVec.ofNat 64 i]?).isSome)
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + 1 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write t.external lin 1)
+    (hmem : DataModel.Accessible .Memory_Write t.external lin 1)
     (hlk : LockReady t lin 1) :
     (X86.Instructions.CMPXCHG_LOCK_MEMb_GPR8 ip ctx mod reg rm).run s =
       let src : Operand 8 := .gpr8 (gprNumber ctx.rex_r4 ctx.rex_r3 reg) (byteRex ctx)
@@ -105,17 +109,17 @@ theorem cmpxchg_lock_m8_r8_gpr8_form [Bindings] {asz : Int} (s t : RamState) (ip
     cases ctx
     simp_all
   rw [← hcontext]
-  have hread := logicalMemRead_run_seg_lock t ht seg addr lin hseg 8 (by decide) hlow
-    hmem hlk
-  have hwrite (f : StatusFlags) (v : BitVec 8) := logicalMemWrite_run_seg_lock
+  have hread := logicalMemRead_run_seg_lock_data t ht seg addr lin hseg 8 (by decide) hlow
+    hrmw hlk
+  have hwrite (f : StatusFlags) (v : BitVec 8) := logicalMemWrite_run_seg_lock_data
     (writeFlagsOutputs (dataAccess t "load") f 0 next)
-    ((ht.dataAccess "load").of_sameControls
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+    (DataModel.dataReady_of_fixedPart ht (fixedPart_writeFlagsOutputs_load t _ _ _) rfl)
     seg addr lin hseg 8 (by decide) v hlow hmem
   have hwrite' (g : Vector (BitVec 64) 32) (f : StatusFlags) (v : BitVec 8) :=
-    logicalMemWrite_run_seg_lock (setFlags { dataAccess t "load" with Next_IP := next, GPR := g } f)
-    ((ht.dataAccess "load").of_sameControls
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+    logicalMemWrite_run_seg_lock_data (setFlags { dataAccess t "load" with Next_IP := next, GPR := g } f)
+    (DataModel.dataReady_of_fixedPart ht (by
+      simp only [fixedPart, setFlags, dataAccess, beforeFetch, resetStepFields,
+        clearStatusFlags_store]) rfl)
     seg addr lin hseg 8 (by decide) v hlow hmem
   unfold X86.Instructions.CMPXCHG_LOCK_MEMb_GPR8
   by_cases hc : (Operand.reg 0 : Operand 8).read t = (Operand.mem lin : Operand 8).read t
@@ -123,8 +127,6 @@ theorem cmpxchg_lock_m8_r8_gpr8_form [Bindings] {asz : Int} (s t : RamState) (ip
     simp only [Operand.read_reg8] at hc
     simp only [writeRmwOutputs, writeFlagsOutputs, Operand.read_reg8, oracleSkip_zero]
     refine (specM_bind_run _ _ hea).trans ?_
-    spec_bind_rfl
-    spec_bind_rfl
     spec_bind_with (readGPR8_run_gpr8 _ _ _ hmode)
     refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
     spec_run [
@@ -138,8 +140,6 @@ theorem cmpxchg_lock_m8_r8_gpr8_form [Bindings] {asz : Int} (s t : RamState) (ip
     simp only [writeRmwRegOutputs, writeRmwOutputs, writeFlagsOutputs, Operand.read_reg8,
       Operand.write_reg8, oracleSkip_zero]
     refine (specM_bind_run _ _ hea).trans ?_
-    spec_bind_rfl
-    spec_bind_rfl
     spec_bind_with (readGPR8_run_gpr8 _ _ _ hmode)
     refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
     spec_run [

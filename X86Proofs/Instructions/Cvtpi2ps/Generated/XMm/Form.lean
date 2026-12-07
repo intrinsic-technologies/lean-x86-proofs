@@ -30,10 +30,10 @@ theorem cvtpi2ps_xmm_mm_form [Bindings] (s : RamState) (ip : BitVec 64)
   simp only [hlock, hosz, hrep, hvex, hevex]
   simp only [writeResult, mmxEnter, Operand.write_xmm, Operand.write_mxcsr, Operand.read_xmm,
     Operand.read_mmx]
+  try simp only [bitSlice_get_bits_self]
   spec_run [
     Read_XMM => readXMM128_run _ _ hmode,
     Read_MMX => readMMX_run _ _,
-    X86.Runtime.CheckedSlice.read => checkedSliceRead_mmx_run _ _,
     X86.CR4.OSFXSR => cr4OSFXSR_run hsse,
     X86.CR0.EM => cr0EM_run hsse,
     X86.CR0.TS => cr0TS_run hsse,

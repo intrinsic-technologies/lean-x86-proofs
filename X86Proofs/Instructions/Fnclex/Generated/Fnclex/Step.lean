@@ -27,7 +27,7 @@ theorem fnclex_step [Bindings] (s : RamState) (h : ReadyToStep s)
   have hdecode := decodeLegacy0_run_of_fnclex s h _ pre.length modrm hmod hreg hrm hcode
     hlow' (getElem?_pre_op _ _ _ _) (getElem?_pre_modrm _ _ _ _) (by omega) _ hrex2
   let t := afterFetches (beforeFetch s) (pre.length + 3)
-  have hmode : In64BitMode t := in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   rw [fnclex_form t _ _ hlock hcr0] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear

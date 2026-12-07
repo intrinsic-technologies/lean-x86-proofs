@@ -34,8 +34,8 @@ def cvtdq2pdFlags {n : Nat} (mx : BitVec 32) (_a : BitVec 128) (b : BitVec n) : 
 def cvtdq2pdOk {n : Nat} (mx : BitVec 32) (_a : BitVec 128) (b : BitVec n) : Prop :=
   ∀ i < 2, FpFromIntOk 32 64 mx (lane 32 b i)
 
-theorem cvtdq2pd_operation [X86.Machine.Bindings] (n : Nat) (hn : n = 64 ∨ n = 128)
-    (s : X86.Machine.RamState) (a : BitVec 128) (b : BitVec n) (ctx : Instruction_Context)
+theorem cvtdq2pd_operation {σ : Type} [X86.Machine.Bindings] (n : Nat) (hn : n = 64 ∨ n = 128)
+    (s : X86.State σ) (a : BitVec 128) (b : BitVec n) (ctx : Instruction_Context)
     (mod : BitVec 2) (hb : ctx.evex_b = 0) (hm : MxcsrPre s) (hok : cvtdq2pdOk s.MXCSR a b) :
     (X86.Instructions.Operations.CVTi2Pg 32 n 64 128 b ctx mod).run s =
       (.ok (cvtdq2pdSpec s.MXCSR a b),

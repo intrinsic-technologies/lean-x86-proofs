@@ -21,7 +21,7 @@ theorem stmxcsr_m32_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64
     (X86.Instructions.STMXCSR_MEMd ip ctx mod rm).run s =
       (.ok (), writeResult (dataAccess t "store") (.mem lin : Operand 32) (stmxcsrSpec t.MXCSR)
         next) := by
-  have hwrite := logicalMemWrite_run_seg_align _ (ht.withNextIP next) seg addr lin hseg 32
+  have hwrite := logicalMemWrite_run_seg_align (σ := Ram) _ (ht.withNextIP next) seg addr lin hseg 32
     (by decide) (stmxcsrSpec t.MXCSR) .Normal_Alignment (AlignmentOk.normal _ _) hmw.low
     hmw.mem
   unfold X86.Instructions.STMXCSR_MEMd

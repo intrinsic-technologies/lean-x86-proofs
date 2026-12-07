@@ -41,7 +41,7 @@ theorem ReadyToStep.afterStep_xlat [Bindings] {s : RamState} (h : ReadyToStep s)
     ReadyToStep (afterStep s length fun t => xlatSpec { t with Next_IP := ip }) :=
   ReadyToStep.of_agreesExcept h (AgreesExcept.afterStep_xlat s length ip) (by
     rw [afterStep_xlat_external]
-    exact h.memory.tables)
+    exact h.ram.memory.tables)
 
 theorem xlat_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hlen : pre.length ≤ 13)
@@ -59,11 +59,11 @@ theorem xlat_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt
   have hlow' : s.RIP.toNat + (pre ++ [0xD7]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy0_run_of_D7_xlat s h _ hrex2 _ pre.length (by omega)
     (by simp) hcode hlow'
   rw [xlat_form _ _ _ (memAlu_dataReady h _) hlock hseg hm64
-    (scanContext_address_size _ _ _ hasz) (scanContext_rex_b4 _ _ _) h.cpu.ds
+    (scanContext_address_size _ _ _ hasz) (scanContext_rex_b4 _ _ _) h.ram.cpu.ds
     (hr.of_external_eq rfl)] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear

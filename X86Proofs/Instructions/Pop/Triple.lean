@@ -20,6 +20,12 @@ Precondition `PopPre p`: RIP = `p`, the 8 bytes at RSP below 4 GiB and present i
 cross a 4 KiB page). Effect: the register := those 8 bytes, RSP := RSP + 8; flags and memory
 unchanged. The destination must not be RSP (`pop rsp` sets RSP to the value read
 instead), so each triple asks `dst ≠ 4`.
+
+On any machine with a data and a stack model: `pop_r64_effect_step_data`,
+`pop_r64_rex_effect_step_data` (precondition `DataPopPre p`: RIP = `p` and the 8 bytes at RSP
+readable), and `pop_r64_effect_exact_data`, `pop_r64_rex_effect_exact_data` (a pop keeps memory),
+from `StepEffect.of_pop_data` and `StepExact.of_pop_data`. The bare machine's
+`pop_r64_effect_step` and `pop_r64_rex_effect_step` follow from them.
 -/
 
 namespace X86Proofs
@@ -28,35 +34,121 @@ open X86 X86.Machine X86.UserProcess
 
 /-- The effect of `pop dst` at `p`, for an encoding of `len` bytes: RIP = `p + len`, `dst` set to
 the 8 bytes at RSP and RSP to RSP + 8 (for `dst` ≠ RSP). -/
-def popR64Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (s : RamState) : Effect where
-  rip := p + BitVec.ofNat 64 len
-  writes := [⟨(Operand.reg dst : Operand 64), (Operand.mem (stackPtr s) : Operand 64).read s⟩,
-    ⟨(Operand.reg 4 : Operand 64), stackPtr s + 8⟩]
+def popR64Effect {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5)
+    (s : X86.State σ) : Effect :=
+  { rip := p + BitVec.ofNat 64 len
+    writes := [⟨(Operand.reg dst : Operand 64), (Operand.mem (stackPtr s) : Operand 64).read s⟩,
+      ⟨(Operand.reg 4 : Operand 64), stackPtr s + 8⟩] }
 
-@[simp] theorem popR64Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5)
-    (s : RamState) : (popR64Effect p len dst s).components = [.reg dst, .reg 4, .rip] := rfl
+@[simp] theorem popR64Effect_components {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat)
+    (dst : BitVec 5) (s : X86.State σ) :
+    (popR64Effect p len dst s).components = [.reg dst, .reg 4, .rip] := rfl
 
 /-- A pop writes no memory, so it avoids any code. -/
-theorem popR64Effect_avoids (p : BitVec 64) (len : Nat) (dst : BitVec 5) (s : RamState)
-    (code : CodeMap) : (popR64Effect p len dst s).Avoids code :=
+theorem popR64Effect_avoids {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat)
+    (dst : BitVec 5) (s : X86.State σ) (code : CodeMap) : (popR64Effect p len dst s).Avoids code :=
   Effect.Avoids.of_noMem (by rw [popR64Effect_components]; simp [Component.Covers]) code
+
+section Generic
+
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
+/--
+The step of a pop form at `p` into `dst` ≠ RSP with its effect, on any machine, from its step
+theorem. If from every ready state with the instruction `bytes` at `p` and `P`, one `step` runs the
+form, ending in a pop into `dst` with `Next_IP` = `p + len`, then that step reaches a ready state
+with the effect `popR64Effect`.
+-/
+theorem StepEffect.of_pop_data [Bindings] [MemoryModel σ] {P : X86.State σ → Prop}
+    {p : BitVec 64} {bytes : List UInt8} {len : Nat} {dst : BitVec 5} (hdst : dst ≠ 4)
+    (hstep : ∀ s, ReadyToStep s → CodeIn (codeRange p bytes) s → P s →
+      X86.Machine.step s translation events = some (.next (afterStep s len fun t =>
+        popState { t with Next_IP := BitVec.add p (BitVec.ofNat 64 len) } dst))) :
+    StepEffect P (codeRange p bytes) (popR64Effect p len dst) := by
+  intro s h hcode hpre
+  exact ⟨_, hstep s h hcode hpre, ReadyToStep.afterStep_pop h _ _ _,
+    ⟨afterStep_pop_rip h _ _ _, ⟨Operand.read_afterStep_pop _ _ _ _,
+      Operand.read_afterStep_pop_rsp _ _ hdst _⟩, trivial, AgreesExcept.afterStep_pop _ _ _ _⟩⟩
+
+/-- The step of a pop form keeps memory, as its effect, which writes none, says. -/
+theorem StepExact.of_pop_data [Bindings] [MemoryModel σ] {P : X86.State σ → Prop}
+    {p : BitVec 64} {bytes : List UInt8} {len : Nat} {dst : BitVec 5}
+    (hstep : ∀ s, ReadyToStep s → CodeIn (codeRange p bytes) s → P s →
+      X86.Machine.step s translation events = some (.next (afterStep s len fun t =>
+        popState { t with Next_IP := BitVec.add p (BitVec.ofNat 64 len) } dst))) :
+    StepExact P (codeRange p bytes) (popR64Effect p len dst) :=
+  StepExact.of_keeps (fun s h hcode hpre => ⟨_, hstep s h hcode hpre, rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
+
+/--
+The step of `pop r64` (`58+r` with no prefix) at address `p`, for any opcode `58`–`5F` but `5C`
+(`pop rsp`), on any machine with a data and a stack model: from a ready state with the instruction
+in memory, RIP = `p` and the 8 bytes at RSP readable (`DataPopPre`), one `step` reaches a ready
+state with the effect `popR64Effect` on register `op & 7`.
+-/
+theorem pop_r64_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (op : UInt8) (hop : PopOpcode op) (hdst : gprNumber 0 0 (opcodeReg op) ≠ 4) :
+    StepEffect (σ := σ) (DataPopPre p) (codeRange p [op])
+      (popR64Effect p 1 (gprNumber 0 0 (opcodeReg op))) :=
+  StepEffect.of_pop_data hdst fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact pop_r64_step s h op hop hcode.bytesAt (hcode.below (by simp) (by simp)) hpre.read
+
+/-- The step of `pop r64` (`58+r`) keeps memory, as `popR64Effect` says. -/
+theorem pop_r64_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (op : UInt8) (hop : PopOpcode op) :
+    StepExact (σ := σ) (DataPopPre p) (codeRange p [op])
+      (popR64Effect p 1 (gprNumber 0 0 (opcodeReg op))) :=
+  StepExact.of_pop_data fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact pop_r64_step s h op hop hcode.bytesAt (hcode.below (by simp) (by simp)) hpre.read
+
+/--
+The step of `pop r64` (`REX 58+r`) at address `p`, for any REX byte and opcode `58`–`5F` whose
+register (`op & 7` extended by REX.B) is not RSP, on any machine with a data and a stack model: as
+`pop_r64_effect_step_data`.
+-/
+theorem pop_r64_rex_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (rex op : UInt8) (hrex : RexPrefix rex.toBitVec) (hop : PopOpcode op)
+    (hdst : gprNumber 0 (rexB rex.toBitVec) (opcodeReg op) ≠ 4) :
+    StepEffect (σ := σ) (DataPopPre p) (codeRange p [rex, op])
+      (popR64Effect p 2 (gprNumber 0 (rexB rex.toBitVec) (opcodeReg op))) :=
+  StepEffect.of_pop_data hdst fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact pop_r64_rex_step s h rex op hrex hop hcode.bytesAt (hcode.below (by simp) (by simp))
+      hpre.read
+
+/-- The step of `pop r64` (`REX 58+r`) keeps memory, as `popR64Effect` says. -/
+theorem pop_r64_rex_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
+    (p : BitVec 64) (rex op : UInt8) (hrex : RexPrefix rex.toBitVec) (hop : PopOpcode op) :
+    StepExact (σ := σ) (DataPopPre p) (codeRange p [rex, op])
+      (popR64Effect p 2 (gprNumber 0 (rexB rex.toBitVec) (opcodeReg op))) :=
+  StepExact.of_pop_data fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact pop_r64_rex_step s h rex op hrex hop hcode.bytesAt (hcode.below (by simp) (by simp))
+      hpre.read
+
+end Generic
 
 /--
 The step of a pop form at `p` into `dst` ≠ RSP with its effect, from its step theorem. If from
 every ready state with the instruction `bytes` at `p` and `PopPre`, one `step` runs the form,
 ending in a pop into `dst` with `Next_IP` = `p + len`, then that step reaches a ready state with the
-effect `popR64Effect`.
+effect `popR64Effect` (`StepEffect.of_pop_data` on the bare machine).
 -/
 theorem StepEffect.of_pop [Bindings] {p : BitVec 64} {bytes : List UInt8} {len : Nat}
     {dst : BitVec 5} (hdst : dst ≠ 4)
     (hstep : ∀ s, ReadyToStep s → CodeIn (codeRange p bytes) s → PopPre p s →
       X86.Machine.step s = some (.next (afterStep s len fun t =>
         popState { t with Next_IP := BitVec.add p (BitVec.ofNat 64 len) } dst))) :
-    StepEffect (PopPre p) (codeRange p bytes) (popR64Effect p len dst) := by
-  intro s h hcode hpre
-  exact ⟨_, hstep s h hcode hpre, ReadyToStep.afterStep_pop h _ _ _,
-    ⟨afterStep_pop_rip h _ _ _, ⟨Operand.read_afterStep_pop _ _ _ _,
-      Operand.read_afterStep_pop_rsp _ _ hdst _⟩, trivial, AgreesExcept.afterStep_pop _ _ _ _⟩⟩
+    StepEffect (PopPre p) (codeRange p bytes) (popR64Effect p len dst) :=
+  StepEffect.of_pop_data hdst hstep
 
 /--
 The triple of a pop form at `p` into `dst` ≠ RSP, from its step theorem (as `StepEffect.of_pop`):
@@ -78,11 +170,8 @@ ready state with the effect `popR64Effect` on register `op & 7`.
 theorem pop_r64_effect_step [Bindings] (p : BitVec 64) (op : UInt8) (hop : PopOpcode op)
     (hdst : gprNumber 0 0 (opcodeReg op) ≠ 4) :
     StepEffect (PopPre p) (codeRange p [op])
-      (popR64Effect p 1 (gprNumber 0 0 (opcodeReg op))) := by
-  refine StepEffect.of_pop hdst fun s h hcode hpre => ?_
-  have hp := hpre.rip
-  subst hp
-  exact pop_r64_step s h op hop hcode.bytesAt (hcode.low (by simp) (by simp)) hpre.read
+      (popR64Effect p 1 (gprNumber 0 0 (opcodeReg op))) :=
+  (pop_r64_effect_step_data p op hop hdst).mono_pre fun _ h => h.data
 
 /--
 The triple for `pop r64` (`58+r` with no prefix) at address `p`, for any opcode `58`–`5F` but `5C`
@@ -103,12 +192,8 @@ theorem pop_r64_rex_effect_step [Bindings] (p : BitVec 64) (rex op : UInt8)
     (hrex : RexPrefix rex.toBitVec) (hop : PopOpcode op)
     (hdst : gprNumber 0 (rexB rex.toBitVec) (opcodeReg op) ≠ 4) :
     StepEffect (PopPre p) (codeRange p [rex, op])
-      (popR64Effect p 2 (gprNumber 0 (rexB rex.toBitVec) (opcodeReg op))) := by
-  refine StepEffect.of_pop hdst fun s h hcode hpre => ?_
-  have hp := hpre.rip
-  subst hp
-  exact pop_r64_rex_step s h rex op hrex hop hcode.bytesAt (hcode.low (by simp) (by simp))
-    hpre.read
+      (popR64Effect p 2 (gprNumber 0 (rexB rex.toBitVec) (opcodeReg op))) :=
+  (pop_r64_rex_effect_step_data p rex op hrex hop hdst).mono_pre fun _ h => h.data
 
 /--
 The triple for `pop r64` (`REX 58+r`) at address `p`, for any REX byte and opcode `58`–`5F` whose
@@ -155,9 +240,13 @@ theorem pop_r64_step_of_register [Bindings] (s : RamState) (h : ReadyToStep s)
   unfold popAfter
   rcases encodePopR64_spec dst with ⟨op, hb, hop, hs⟩ | ⟨rex, op, hb, hre, hop, hs⟩
   · simp only [hb, List.length_singleton] at hcode hlow ⊢
-    simpa only [hs] using pop_r64_step s h op hop hcode hlow hr
+    have := pop_r64_step s h op hop hcode hlow hr.readable
+    simp only [hs] at this
+    exact this
   · simp only [hb, List.length_cons, List.length_nil] at hcode hlow ⊢
-    simpa only [hs] using pop_r64_rex_step s h rex op hre hop hcode hlow hr
+    have := pop_r64_rex_step s h rex op hre hop hcode hlow hr.readable
+    simp only [hs] at this
+    exact this
 
 /-- After popping into a register other than RSP, RSP is the old RSP plus 8. -/
 @[simp] theorem popAfter_rsp (s : RamState) (dst : BitVec 4) (hdst : dst ≠ 4) :
@@ -206,8 +295,8 @@ example [Bindings] (p : BitVec 64) :
   pop_r64_triple p 15 (by decide)
 attribute [x86_compose] popR64Effect
 
-@[x86_local] theorem popR64Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5} :
-    Effect.Local (popR64Effect p len dst) := by
+@[x86_local] theorem popR64Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {len : Nat} {dst : BitVec 5} : Effect.Local (σ := τ) (popR64Effect p len dst) := by
   effect_local [popR64Effect, stackPtr]
 
 end X86Proofs

@@ -34,7 +34,8 @@ theorem fsin_operation [Bindings] (s : RamState) (x : BitVec 80)
     FP87.Is_Unmasked_Pre_Computation_Exception => isUnmaskedPre_masked _ _ (by exact hm),
     X86.Helpers.Bit => partialSpecM_liftM_run_of_ok (bit_eq _) _,
     FP87.Process_Exceptions => processExceptions_run _ _ (by exact hm)]
-  simp only [Int.reduceToNat, extractLsb'_zero_self, oracleSkip_oracleSkip, Bool.not_false,
+  simp only [bitSlice_get_bitVec, Int.reduceToNat, oracleSkip_oracleSkip,
+    Bool.not_false,
     Bool.and_true, extractLsb'_setSlice_one _ 10 _ (by decide : 10 < 16)]
   cases (x87BindVal (FP87.Sin x) s.FP87_Control).2.2.1 <;> rfl
 

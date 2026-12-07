@@ -19,7 +19,7 @@ open X86
 theorem movhlp_operation (dst src : BitVec 128) :
     X86.Instructions.Operations.MOVHLP dst src = .ok (movhlpsSpec dst src) := by
   unfold X86.Instructions.Operations.MOVHLP
-  simp only [x86_runtime, sliceInclusive_eq, pure_bind]
+  simp only [x86_runtime, sliceInclusive_eq]
   exact congrArg Except.ok (ofNat_shiftLeft_add_eq_append_any _ _)
 
 end X86Proofs

@@ -59,26 +59,26 @@ def cvttps2piOk {n : Nat} (mx : BitVec 32) (b : BitVec n) : Prop :=
 theorem cvttps2dq_operation [X86.Machine.Bindings] (s : X86.Machine.RamState) (a b : BitVec 128)
     (hm : MxcsrPre s) (hok : cvttps2dqOk s.MXCSR a b) :
     (X86.Instructions.Operations.CVTTPf2i 32 128 32 128 b).run s =
-      some (.ok (cvttps2dqSpec s.MXCSR a b),
+      (.ok (cvttps2dqSpec s.MXCSR a b),
         { s with MXCSR := mxOr s.MXCSR (cvttps2dqFlags s.MXCSR a b) }) := by
   unfold X86.Instructions.Operations.CVTTPf2i
   simp (config := { decide := true }) only [x86_runtime, pure_bind]
-  refine (partialSpecM_liftTotal_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_
-  refine (partialSpecM_liftTotal_bind_run _ _ (mxcsrMasks_run _)).trans ?_
-  fp_cvt_loop_partial 4 32 128 32 (fun i hi => fpToInt_run 32 32 _ _ _ (hok i hi)) hm masked
+  refine (specM_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_
+  refine (specM_bind_run _ _ (mxcsrMasks_run _)).trans ?_
+  fp_cvt_loop 4 32 128 32 (fun i hi => fpToInt_lift_run 32 32 _ _ _ (hok i hi) _) hm masked
 
 theorem cvttps2pi_operation [X86.Machine.Bindings] (n : Nat) (hn : n = 64 ∨ n = 128)
     (s : X86.Machine.RamState) (b : BitVec n) (hm : MxcsrPre s) (hok : cvttps2piOk s.MXCSR b) :
     (X86.Instructions.Operations.CVTTPf2i 32 n 32 64 b).run s =
-      some (.ok (cvttps2piSpec s.MXCSR b),
+      (.ok (cvttps2piSpec s.MXCSR b),
         { s with MXCSR := mxOr s.MXCSR (cvttps2piFlags s.MXCSR b) }) := by
   rcases hn with rfl | rfl <;> unfold X86.Instructions.Operations.CVTTPf2i <;>
     simp (config := { decide := true }) only [x86_runtime, pure_bind] <;>
-    refine (partialSpecM_liftTotal_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_ <;>
-    refine (partialSpecM_liftTotal_bind_run _ _ (mxcsrMasks_run _)).trans ?_
-  · fp_cvt_loop_partial 2 32 64 32 (fun i hi => fpToInt_run 32 32 _ _ _ (hok i hi)) hm masked
+    refine (specM_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_ <;>
+    refine (specM_bind_run _ _ (mxcsrMasks_run _)).trans ?_
+  · fp_cvt_loop 2 32 64 32 (fun i hi => fpToInt_lift_run 32 32 _ _ _ (hok i hi) _) hm masked
       into 64
-  · fp_cvt_loop_partial 2 32 128 32 (fun i hi => fpToInt_run 32 32 _ _ _ (hok i hi)) hm masked
+  · fp_cvt_loop 2 32 128 32 (fun i hi => fpToInt_lift_run 32 32 _ _ _ (hok i hi) _) hm masked
       into 64
 
 end X86Proofs

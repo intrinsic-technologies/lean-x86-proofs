@@ -3,9 +3,10 @@ import X86Proofs.Instructions.Movs.Operation
 /-!
 # Layer 2: `MOVSB`
 
-lean-x86's `MOVSB` (opcode `A4` without a REP prefix: `movsb`): set `Next_IP`, then one
+lean-x86's `MOVSB` (opcode `A4` without a REP prefix; keccak's `movsb`): set `Next_IP`, then one
 `MOV_STRING` of 8 bits. It does not touch `Repeat_String_Operation` (only the `REP_` forms do).
-This file is the one place that unfolds `MOVSB` (architecture rule 5): besides `movsb_form` it has
+This file is the one place that unfolds `MOVSB` (architecture rule 5): besides `movsb_form` (and
+`movsb_form_data`, the same on any machine with a data model) it has
 the form lemmas the `string` family's MOVSB rows use (`movsb_seg_form`, `movsb_down_form`,
 `movsb_down_seg_form`, `movsb_a32_form`; their Step and Triple files are generated).
 -/
@@ -44,6 +45,33 @@ theorem movsb_form [Bindings] (t : RamState) (ip : BitVec 64) (ctx : Instruction
   simp only [haddr, hrex2, hlock, hrep, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     bne_self_eq_false]
   rw [specM_bind_run (modify (fun a : RamState => { a with Next_IP := ip })) _ (s := t) rfl]
+  exact hop
+
+/--
+Layer 2 for `MOVSB` with 64-bit addresses, on any machine with a data model: as `movsb_form`, the
+source and destination through the null data segments of DS and ES, which are flat once their
+code and 64-bit-mode flags are initialized, and the byte read and the byte written accessible.
+-/
+theorem movsb_form_data {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] (t : X86.State σ) (ip : BitVec 64)
+    (ctx : Instruction_Context) (h : DataModel.DataReady t) (hmode : In64BitMode t)
+    (haddr : ctx.address_size = 64) (hrex2 : ctx.rex2_prefix_present = false)
+    (hlock : ctx.lock_prefix_present = false) (hrep : ctx.rep_prefix = 0)
+    (hseg : ctx.seg_prefix_present = false) (hm64 : ctx.is_mode64 = true)
+    (hds : t.DS.is_code.isSome ∧ t.DS.is_64bit_mode_data_segment.isSome)
+    (hes : t.ES.is_code.isSome ∧ t.ES.is_64bit_mode_data_segment.isSome)
+    (hdf : DirectionFlagClear t.RFLAGS)
+    (hrd : DataReadable t (rsi.read t) 1) (hwr : DataWritable t (rdi.read t) 1) :
+    (X86.Instructions.MOVSB ip ctx).run t = (.ok (), movsSpec 8 { t with Next_IP := ip }) := by
+  have hop := mov_string_operation_data { t with Next_IP := ip }
+    (DataModel.dataReady_of_fixedPart h (by simp only [fixedPart, beforeFetch, resetStepFields]) rfl)
+    (hmode.of_cs_lma_eq rfl rfl) 8 (.inl rfl) ctx hseg hm64 hds hes hdf
+    (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)
+  unfold X86.Instructions.MOVSB
+  simp only [haddr, hrex2, hlock, hrep, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    bne_self_eq_false]
+  rw [specM_bind_run (modify (fun a : X86.State σ => { a with Next_IP := ip })) _ (s := t) rfl]
   exact hop
 
 /-- Layer 2 for `MOVSB` behind an FS or GS prefix: as `movsb_form`, the source at

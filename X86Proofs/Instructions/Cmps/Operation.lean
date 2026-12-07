@@ -499,7 +499,7 @@ theorem compare_string_repeat [inst : Bindings]
     rw [← StatusFlags.ofRFLAGS_store (cmpSpec _ _) t'.RFLAGS]
     show _ = (!(rcx.read t' - 1 == 0#64) && (StatusFlags.store _ t'.RFLAGS).getLsbD 6)
     cases (rcx.read t' - 1 == 0#64) <;> simp [HAnd.hAnd, AndOp.and, strictAnd]
-  rw [hC, hr]
+  rw [bitSlice_get_bitVec, hC, hr]
   unfold repeCmpsSpec
   cases repeCmpsCont n t' <;> rfl
 
@@ -577,7 +577,7 @@ theorem compare_string_repeat_seg [inst : Bindings]
     rw [← StatusFlags.ofRFLAGS_store (cmpSpec _ _) t'.RFLAGS]
     show _ = (!(rcx.read t' - 1 == 0#64) && (StatusFlags.store _ t'.RFLAGS).getLsbD 6)
     cases (rcx.read t' - 1 == 0#64) <;> simp [HAnd.hAnd, AndOp.and, strictAnd]
-  rw [hC, hr]
+  rw [bitSlice_get_bitVec, hC, hr]
   unfold repeCmpsSegSpec
   cases repeCmpsSegCont (segBase ctx.segment) n t' <;> rfl
 
@@ -681,7 +681,7 @@ theorem compare_string_repeat_ne [inst : Bindings]
     rw [← StatusFlags.ofRFLAGS_store (cmpSpec _ _) t'.RFLAGS]
     show _ = (!(rcx.read t' - 1 == 0#64) && !(StatusFlags.store _ t'.RFLAGS).getLsbD 6)
     cases (rcx.read t' - 1 == 0#64) <;> simp [HAnd.hAnd, AndOp.and, strictAnd]
-  rw [hC, hr]
+  rw [bitSlice_get_bitVec, hC, hr]
   unfold repneCmpsSpec
   cases repneCmpsCont n t' <;> rfl
 
@@ -759,7 +759,7 @@ theorem compare_string_repeat_ne_seg [inst : Bindings]
     rw [← StatusFlags.ofRFLAGS_store (cmpSpec _ _) t'.RFLAGS]
     show _ = (!(rcx.read t' - 1 == 0#64) && !(StatusFlags.store _ t'.RFLAGS).getLsbD 6)
     cases (rcx.read t' - 1 == 0#64) <;> simp [HAnd.hAnd, AndOp.and, strictAnd]
-  rw [hC, hr]
+  rw [bitSlice_get_bitVec, hC, hr]
   unfold repneCmpsSegSpec
   cases repneCmpsSegCont (segBase ctx.segment) n t' <;> rfl
 
@@ -1172,7 +1172,7 @@ theorem compare_string_repeat_a32 [inst : Bindings]
     rw [← StatusFlags.ofRFLAGS_store (cmpSpec _ _) t'.RFLAGS]
     show _ = (!(rcx.read t' - 1 == 0#64) && (StatusFlags.store _ t'.RFLAGS).getLsbD 6)
     cases (rcx.read t' - 1 == 0#64) <;> simp [HAnd.hAnd, AndOp.and, strictAnd]
-  rw [hC]
+  rw [bitSlice_get_bitVec, hC]
   unfold repeCmpsSpec
   cases repeCmpsCont n t' <;> rfl
 
@@ -1257,7 +1257,7 @@ theorem compare_string_repeat_ne_a32 [inst : Bindings]
     rw [← StatusFlags.ofRFLAGS_store (cmpSpec _ _) t'.RFLAGS]
     show _ = (!(rcx.read t' - 1 == 0#64) && !(StatusFlags.store _ t'.RFLAGS).getLsbD 6)
     cases (rcx.read t' - 1 == 0#64) <;> simp [HAnd.hAnd, AndOp.and, strictAnd]
-  rw [hC]
+  rw [bitSlice_get_bitVec, hC]
   unfold repneCmpsSpec
   cases repneCmpsCont n t' <;> rfl
 
@@ -1394,7 +1394,7 @@ theorem compare_string_repeat_down [inst : Bindings]
     rw [← StatusFlags.ofRFLAGS_store (cmpSpec _ _) t'.RFLAGS]
     show _ = (!(rcx.read t' - 1 == 0#64) && (StatusFlags.store _ t'.RFLAGS).getLsbD 6)
     cases (rcx.read t' - 1 == 0#64) <;> simp [HAnd.hAnd, AndOp.and, strictAnd]
-  rw [hC, hr]
+  rw [bitSlice_get_bitVec, hC, hr]
   unfold repeCmpsDownSpec
   cases repeCmpsCont n t' <;> rfl
 
@@ -1471,7 +1471,7 @@ theorem compare_string_repeat_ne_down [inst : Bindings]
     rw [← StatusFlags.ofRFLAGS_store (cmpSpec _ _) t'.RFLAGS]
     show _ = (!(rcx.read t' - 1 == 0#64) && !(StatusFlags.store _ t'.RFLAGS).getLsbD 6)
     cases (rcx.read t' - 1 == 0#64) <;> simp [HAnd.hAnd, AndOp.and, strictAnd]
-  rw [hC, hr]
+  rw [bitSlice_get_bitVec, hC, hr]
   unfold repneCmpsDownSpec
   cases repneCmpsCont n t' <;> rfl
 

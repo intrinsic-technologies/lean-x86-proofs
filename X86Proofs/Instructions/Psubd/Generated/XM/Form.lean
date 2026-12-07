@@ -28,8 +28,6 @@ theorem psubd_xmm_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64
   unfold X86.Instructions.PSUBD_XMMdq_MEMdq
   simp only [haddr, hrep, hlock, hvex, hevex]
   refine (specM_bind_run _ _ hea).trans ?_
-  spec_bind_rfl
-  spec_bind_rfl
   refine (specM_bind_run _ _ (readXMM128_run _ _ hmode)).trans ?_
   refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
   spec_run [
@@ -40,6 +38,6 @@ theorem psubd_xmm_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64
     liftM => liftM_run_of_ok (psub_operation 32 (by decide) _ _) _]
   have hm' : In64BitMode { dataAccess t "load" with Next_IP := next } := hmode.of_cs_lma_eq rfl rfl
   refine (writeXMM128_run _ _ _ hm').trans ?_
-  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_xmm_reg]
+  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_gprNumber]
 
 end X86Proofs

@@ -6,9 +6,14 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
 attribute [local irreducible] X86.Instructions.Operations.ROR
 
-theorem ror_m_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 64)
+theorem ror_m_imm8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t u : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (rm : BitVec 3) (n : Nat) (hn : n = 64 ∨ n = 32)
     (hsize : ctx.operand_size = n) (haddr : ctx.address_size = asz)
@@ -18,9 +23,10 @@ theorem ror_m_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 6
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hfetch : (Mem_Fetch next 8).run t = (.ok imm, u))
     (hrip : Handle_RIP_Relative_Address asz isRip off (BitVec.add next 1#64) = .ok addr)
-    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (hu : DataReady u)
-    (hlow : lin.toNat + n / 8 ≤ 2^32)
-    (hmem : ∀ i, i < n / 8 → (u.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (hu : DataModel.DataReady u)
+    (hlow : lin.toNat + n / 8 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write u.external lin (n / 8))
+    (hmem : DataModel.Accessible .Memory_Write u.external lin (n / 8)) :
     (X86.Instructions.ROR_MEMv_IMMb ip ctx mod rm).run s =
       let c := shiftCount n imm
       (.ok (), writeRmwOutputs u lin (rorSpec (StatusFlags.ofRFLAGS u.RFLAGS)
@@ -35,11 +41,10 @@ theorem ror_m_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 6
       simp_all
     rw [← hcontext]
     have hread := logicalMemRead_run_seg u hu seg addr lin hseg 64 (by decide)
-      .Memory_Read_Modify_Write (.inr rfl) hlow hmem
+      .Memory_Read_Modify_Write (.inr rfl) hlow hrmw
     have hwrite (f : StatusFlags) (k : Nat) (v : BitVec 64) := logicalMemWrite_run_seg
       (writeFlagsOutputs (dataAccess u "load") f k (BitVec.add next 1#64))
-      ((hu.dataAccess "load").of_sameControls
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl hu.tables)
+      (DataModel.dataReady_of_fixedPart hu (fixedPart_writeFlagsOutputs_load u _ _ _) rfl)
       seg addr lin hseg 64 (by decide) v hlow hmem
     unfold X86.Instructions.ROR_MEMv_IMMb
     simp only [writeRmwOutputs, writeFlagsOutputs]
@@ -48,7 +53,7 @@ theorem ror_m_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 6
     spec_bind_rfl
     refine (specM_bind_run _ _ (s := u) (value := addr) (by
       show (liftM (Handle_RIP_Relative_Address asz isRip off (BitVec.add next 1#64)) :
-        X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = _
+        X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = _
       rw [hrip]; rfl)).trans ?_
     spec_run [
       Logical_Mem_Read => hread,
@@ -60,11 +65,10 @@ theorem ror_m_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 6
       simp_all
     rw [← hcontext]
     have hread := logicalMemRead_run_seg u hu seg addr lin hseg 32 (by decide)
-      .Memory_Read_Modify_Write (.inr rfl) hlow hmem
+      .Memory_Read_Modify_Write (.inr rfl) hlow hrmw
     have hwrite (f : StatusFlags) (k : Nat) (v : BitVec 32) := logicalMemWrite_run_seg
       (writeFlagsOutputs (dataAccess u "load") f k (BitVec.add next 1#64))
-      ((hu.dataAccess "load").of_sameControls
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl hu.tables)
+      (DataModel.dataReady_of_fixedPart hu (fixedPart_writeFlagsOutputs_load u _ _ _) rfl)
       seg addr lin hseg 32 (by decide) v hlow hmem
     unfold X86.Instructions.ROR_MEMv_IMMb
     simp only [writeRmwOutputs, writeFlagsOutputs]
@@ -73,14 +77,15 @@ theorem ror_m_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 6
     spec_bind_rfl
     refine (specM_bind_run _ _ (s := u) (value := addr) (by
       show (liftM (Handle_RIP_Relative_Address asz isRip off (BitVec.add next 1#64)) :
-        X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = _
+        X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = _
       rw [hrip]; rfl)).trans ?_
     spec_run [
       Logical_Mem_Read => hread,
       X86.Instructions.Operations.ROR => ror_operation _ 32 (by decide) _ _,
       Logical_Mem_Write => hwrite _ _ _]
 
-theorem ror_m16_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec 64)
+theorem ror_m16_imm8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t u : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (rm : BitVec 3) (hsize : ctx.operand_size = 16) (haddr : ctx.address_size = asz)
     (hlock : ctx.lock_prefix_present = false)
@@ -89,9 +94,10 @@ theorem ror_m16_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hfetch : (Mem_Fetch next 8).run t = (.ok imm, u))
     (hrip : Handle_RIP_Relative_Address asz isRip off (BitVec.add next 1#64) = .ok addr)
-    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (hu : DataReady u)
-    (hlow : lin.toNat + 2 ≤ 2^32)
-    (hmem : ∀ i, i < 2 → (u.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (hu : DataModel.DataReady u)
+    (hlow : lin.toNat + 2 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write u.external lin (2))
+    (hmem : DataModel.Accessible .Memory_Write u.external lin (2)) :
     (X86.Instructions.ROR_MEMv_IMMb ip ctx mod rm).run s =
       let c := shiftCount 16 imm
       (.ok (), writeRmwOutputs u lin (rorSpec (StatusFlags.ofRFLAGS u.RFLAGS)
@@ -105,11 +111,10 @@ theorem ror_m16_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec
     simp_all
   rw [← hcontext]
   have hread := logicalMemRead_run_seg u hu seg addr lin hseg 16 (by decide)
-    .Memory_Read_Modify_Write (.inr rfl) hlow hmem
+    .Memory_Read_Modify_Write (.inr rfl) hlow hrmw
   have hwrite (f : StatusFlags) (k : Nat) (v : BitVec 16) := logicalMemWrite_run_seg
     (writeFlagsOutputs (dataAccess u "load") f k (BitVec.add next 1#64))
-    ((hu.dataAccess "load").of_sameControls
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl hu.tables)
+    (DataModel.dataReady_of_fixedPart hu (fixedPart_writeFlagsOutputs_load u _ _ _) rfl)
     seg addr lin hseg 16 (by decide) v hlow hmem
   unfold X86.Instructions.ROR_MEMv_IMMb
   simp only [writeRmwOutputs, writeFlagsOutputs]
@@ -118,14 +123,15 @@ theorem ror_m16_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : BitVec
   spec_bind_rfl
   refine (specM_bind_run _ _ (s := u) (value := addr) (by
     show (liftM (Handle_RIP_Relative_Address asz isRip off (BitVec.add next 1#64)) :
-      X86.Runtime.SpecM X86.Exception RamState (BitVec 64)).run u = _
+      X86.Runtime.SpecM X86.Exception (X86.State σ) (BitVec 64)).run u = _
     rw [hrip]; rfl)).trans ?_
   spec_run [
     Logical_Mem_Read => hread,
     X86.Instructions.Operations.ROR => ror_operation _ 16 (by decide) _ _,
     Logical_Mem_Write => hwrite _ _ _]
 
-theorem ror_m_one_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem ror_m_one_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (rm : BitVec 3) (n : Nat) (hn : n = 64 ∨ n = 32)
     (hsize : ctx.operand_size = n) (haddr : ctx.address_size = asz)
@@ -134,9 +140,10 @@ theorem ror_m_one_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s =
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
-    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (ht : DataReady t)
-    (hlow : lin.toNat + n / 8 ≤ 2^32)
-    (hmem : ∀ i, i < n / 8 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (ht : DataModel.DataReady t)
+    (hlow : lin.toNat + n / 8 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write t.external lin (n / 8))
+    (hmem : DataModel.Accessible .Memory_Write t.external lin (n / 8)) :
     (X86.Instructions.ROR_MEMv_ONE ip ctx mod rm).run s =
       (.ok (), writeRmwOutputs t lin (rorSpec (StatusFlags.ofRFLAGS t.RFLAGS)
           (oracleBit (dataAccess t "load").oracle) 1
@@ -150,11 +157,10 @@ theorem ror_m_one_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       simp_all
     rw [← hcontext]
     have hread := logicalMemRead_run_seg t ht seg addr lin hseg 64 (by decide)
-      .Memory_Read_Modify_Write (.inr rfl) hlow hmem
+      .Memory_Read_Modify_Write (.inr rfl) hlow hrmw
     have hwrite (f : StatusFlags) (k : Nat) (v : BitVec 64) := logicalMemWrite_run_seg
       (writeFlagsOutputs (dataAccess t "load") f k next)
-      ((ht.dataAccess "load").of_sameControls
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+      (DataModel.dataReady_of_fixedPart ht (fixedPart_writeFlagsOutputs_load t _ _ _) rfl)
       seg addr lin hseg 64 (by decide) v hlow hmem
     unfold X86.Instructions.ROR_MEMv_ONE
     simp only [writeRmwOutputs, writeFlagsOutputs]
@@ -170,11 +176,10 @@ theorem ror_m_one_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       simp_all
     rw [← hcontext]
     have hread := logicalMemRead_run_seg t ht seg addr lin hseg 32 (by decide)
-      .Memory_Read_Modify_Write (.inr rfl) hlow hmem
+      .Memory_Read_Modify_Write (.inr rfl) hlow hrmw
     have hwrite (f : StatusFlags) (k : Nat) (v : BitVec 32) := logicalMemWrite_run_seg
       (writeFlagsOutputs (dataAccess t "load") f k next)
-      ((ht.dataAccess "load").of_sameControls
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+      (DataModel.dataReady_of_fixedPart ht (fixedPart_writeFlagsOutputs_load t _ _ _) rfl)
       seg addr lin hseg 32 (by decide) v hlow hmem
     unfold X86.Instructions.ROR_MEMv_ONE
     simp only [writeRmwOutputs, writeFlagsOutputs]
@@ -185,7 +190,8 @@ theorem ror_m_one_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
       X86.Instructions.Operations.ROR => ror_operation _ 32 (by decide) _ _,
       Logical_Mem_Write => hwrite _ _ _]
 
-theorem ror_m16_one_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem ror_m16_one_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int}
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (rm : BitVec 3) (hsize : ctx.operand_size = 16) (haddr : ctx.address_size = asz)
     (hlock : ctx.lock_prefix_present = false)
@@ -193,9 +199,10 @@ theorem ror_m16_one_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s =
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
-    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (ht : DataReady t)
-    (hlow : lin.toNat + 2 ≤ 2^32)
-    (hmem : ∀ i, i < 2 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (lin : BitVec 64) (hseg : SegAccess seg addr lin) (ht : DataModel.DataReady t)
+    (hlow : lin.toNat + 2 ≤ memoryLimit σ)
+    (hrmw : DataModel.Accessible .Memory_Read_Modify_Write t.external lin (2))
+    (hmem : DataModel.Accessible .Memory_Write t.external lin (2)) :
     (X86.Instructions.ROR_MEMv_ONE ip ctx mod rm).run s =
       (.ok (), writeRmwOutputs t lin (rorSpec (StatusFlags.ofRFLAGS t.RFLAGS)
           (oracleBit (dataAccess t "load").oracle) 1
@@ -208,11 +215,10 @@ theorem ror_m16_one_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64
     simp_all
   rw [← hcontext]
   have hread := logicalMemRead_run_seg t ht seg addr lin hseg 16 (by decide)
-    .Memory_Read_Modify_Write (.inr rfl) hlow hmem
+    .Memory_Read_Modify_Write (.inr rfl) hlow hrmw
   have hwrite (f : StatusFlags) (k : Nat) (v : BitVec 16) := logicalMemWrite_run_seg
     (writeFlagsOutputs (dataAccess t "load") f k next)
-    ((ht.dataAccess "load").of_sameControls
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ht.tables)
+    (DataModel.dataReady_of_fixedPart ht (fixedPart_writeFlagsOutputs_load t _ _ _) rfl)
     seg addr lin hseg 16 (by decide) v hlow hmem
   unfold X86.Instructions.ROR_MEMv_ONE
   simp only [writeRmwOutputs, writeFlagsOutputs]

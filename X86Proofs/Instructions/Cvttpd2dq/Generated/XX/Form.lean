@@ -9,7 +9,9 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem cvttpd2dq_xmm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
+variable {σ : Type} [PhysicalMemory σ]
+
+theorem cvttpd2dq_xmm_xmm_form [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (reg rm : BitVec 3) (hmode : In64BitMode s)
     (hsse : Prelude.SupportedSSE Bindings.processor s)
     (hosz : ctx.osz_prefix_present = true)
@@ -23,7 +25,7 @@ theorem cvttpd2dq_xmm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
     (X86.Instructions.CVTTPD2DQ_XMMdq_XMMpd ip ctx 3 reg rm).run s =
       let dst : Operand 128 := .xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       let src : Operand 128 := .xmm (gprNumber ctx.rex_b4 ctx.rex_b3 rm)
-      some (.ok (), writeResult
+      (.ok (), writeResult
         ((Operand.mxcsr : Operand 32).write s
           (mxOr s.MXCSR (cvttpd2dqFlags s.MXCSR (dst.read s) (src.read s))))
         dst (cvttpd2dqSpec s.MXCSR (dst.read s) (src.read s)) ip) := by
@@ -33,16 +35,16 @@ theorem cvttpd2dq_xmm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
         ((Operand.xmm (gprNumber ctx.rex_b4 ctx.rex_b3 rm) : Operand 128).read s)) } :=
     hmode.of_cs_lma_eq rfl rfl
   unfold X86.Instructions.CVTTPD2DQ_XMMdq_XMMpd
-  simp only [hosz, hlock, hrep, hvex, hevex, calculateRM_run_of_mod3 rm ctx hevex]
-  pspec_run [
+  simp only [hosz, hlock, hrep, hvex, hevex, calculateRM_run_of_mod3 rm ctx hevex, liftM_ok]
+  spec_run [
     Read_XMM => readXMM_run _ _ _ (by decide) (by decide) hmode,
     X86.CR4.OSFXSR => cr4OSFXSR_run hsse,
     X86.CR0.EM => cr0EM_run hsse,
     X86.CR0.TS => cr0TS_run hsse,
     X86.Instructions.Operations.CVTTPg2i => cvttpd2dq_operation _ _ _ (by exact hm) (by exact hok)]
-  refine (partialSpecM_liftTotal_run _ (writeXMM128_run _ _ _ hm')).trans ?_
+  refine (writeXMM128_run _ _ _ hm').trans ?_
   simp only [writeResult, Operand.write_xmm, Operand.write_mxcsr, Operand.read_xmm,
-    concatBits_xmm_reg]
+    concatBits_gprNumber]
   rfl
 
 end X86Proofs

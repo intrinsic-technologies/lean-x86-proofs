@@ -6,7 +6,9 @@ import Prelude
 
 `ReadyToStepCore s` lists the machine facts lean-x86's `Step` needs to get from its entry to
 `Fetch_And_Execute` without an event, a debug trap or a mode change, and to finish by copying
-`Next_IP` into RIP. Every fact is one of `Prelude`'s (`SupportedIntegerCPU`, `ExecutionReady`).
+`Next_IP` into RIP. On the bare machine every fact is one of `Prelude`'s (`SupportedIntegerCPU`,
+`ExecutionReady`; `ReadyToStepCore.of_prelude`). The facts are stated so that a LinuxUser state
+can have them too: the code segment is any flat 64-bit one (`FlatCode64`), not a fixed value.
 `ReadyToStep` (in `Step/ReadyToStep.lean`) adds the memory facts the fetch needs and the CPUID
 facts the decoder needs.
 
@@ -20,8 +22,9 @@ open X86 X86.UserProcess
 
 /-- The machine facts `Step` needs before it reaches `Fetch_And_Execute`. -/
 structure ReadyToStepCore {σ : Type} (s : X86.State σ) : Prop where
-  /-- Flat 64-bit user code segment (`Prelude.SupportedIntegerCPU.cs`). -/
-  cs : s.CS = userCodeSegment
+  /-- A flat 64-bit code segment (`FlatCode64`): `userCodeSegment` on the bare machine
+  (`Prelude.SupportedIntegerCPU.cs`), Linux's user code segment in a LinuxUser process. -/
+  cs : FlatCode64 s.CS
   /-- Long mode active. -/
   lma : s.IA32_EFER.LMA = 1
   /-- Virtual-8086 interrupt extensions off, so no VIF/VIP check fires. -/
@@ -44,7 +47,7 @@ structure ReadyToStepCore {σ : Type} (s : X86.State σ) : Prop where
 theorem ReadyToStepCore.of_prelude {processor : X86.Machine.Processor} {s : X86.Machine.RamState}
     (cpu : Prelude.SupportedIntegerCPU processor s)
     (ready : Prelude.ExecutionReady s) : ReadyToStepCore s :=
-  ⟨cpu.cs, cpu.efer.lma, cpu.cr4.toVirtualInterruptsDisabled, cpu.debug, cpu.aet, ready.event,
+  ⟨cpu.cs ▸ flatCode64_userCodeSegment, cpu.efer.lma, cpu.cr4.toVirtualInterruptsDisabled, cpu.debug, cpu.aet, ready.event,
     ready.active, ready.sti, ready.movss, ready.singleStep, ready.taskSwitch, ready.breakpoint,
     ready.busLock, ready.tf, ready.rf⟩
 

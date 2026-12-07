@@ -7,7 +7,9 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem movhpd_m64_xmm_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem movhpd_m64_xmm_form {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (haddr : ctx.address_size = asz)
     (hrep : ctx.rep_prefix = 0)
@@ -17,21 +19,21 @@ theorem movhpd_m64_xmm_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t) (hsse : Prelude.SupportedSSE Bindings.processor t)
-    (hmw : MemWritable t lin 8) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hsse : Prelude.SupportedSSE Bindings.processor t)
+    (hmw : DataWritable t lin 8) :
     (X86.Instructions.MOVHPD_MEMq_XMMsd ip ctx mod reg rm).run s =
       let src : Operand 128 := .xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "store") (.mem lin : Operand 64)
         (movhpStoreSpec (src.read t)) next) := by
-  have hwrite := logicalMemWrite_run_seg_align _ (ht.withNextIP next) seg addr lin hseg 64
+  have hwrite := logicalMemWrite_run_seg_align (withNextIP t next)
+    (DataModel.dataReady_of_fixedPart ht rfl rfl) seg addr lin hseg 64
     (by decide)
     (movhpStoreSpec ((Operand.xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 128).read t))
     .Normal_Alignment (AlignmentOk.normal _ _) hmw.low hmw.mem
   unfold X86.Instructions.MOVHPD_MEMq_XMMsd
   simp only [haddr, hrep, hlock]
   refine (specM_bind_run _ _ hea).trans ?_
-  spec_bind_rfl
-  spec_bind_rfl
   refine (specM_bind_run _ _ (readXMM128_run _ _ hmode)).trans ?_
   refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
   spec_run [

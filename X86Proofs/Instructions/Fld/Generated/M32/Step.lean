@@ -59,7 +59,7 @@ theorem fld_m32_step [Bindings] (s : RamState) (h : ReadyToStep s)
     (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length)))
   rw [AddrMode.addr_of_gpr rfl] at hrip
   have hmode : In64BitMode (afterFetches (beforeFetch s) (pre.length + 2 + am.tail.length + 1)) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   rw [fld_m32_form _ _ _ _ _ _ _ _ haddr hlock _ _ _ _ _ hea hrip _
     (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) hcr0 hes hm
     (reportsCPUFeature_of_sameControls (s := s)
@@ -122,7 +122,7 @@ theorem fld_m32_a32_step [Bindings] (s : RamState) (h : ReadyToStep s)
     (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 2 + am.tail.length)))
   rw [AddrMode.addr32_of_gpr rfl] at hrip
   have hmode : In64BitMode (afterFetches (beforeFetch s) (pre.length + 2 + am.tail.length + 1)) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   rw [fld_m32_form _ _ _ _ _ _ _ _ haddr hlock _ _ _ _ _ hea hrip _
     (SegAccess.ctx hctx.seg am.isStack _) (memAlu_dataReady h _) hcr0 hes hm
     (reportsCPUFeature_of_sameControls (s := s)

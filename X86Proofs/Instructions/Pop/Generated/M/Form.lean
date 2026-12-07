@@ -55,9 +55,8 @@ theorem pop_m_form [Bindings] {asz : Int} (hasz : asz = 64 ∨ asz = 32) (s t : 
       exact writeRSP64_run _ _
     · simp only [↓reduceIte, assert_of_true (show decide ((64 : Int) ≤ 64) = true from rfl),
         assert_of_true (show decide ((0 : Int) ≤ 64) = true from rfl), pure_bind]
-      refine (specM_bind_run _ _
-        (checkedSliceRead_zero_run _ _ 64 (by decide) (by decide))).trans ?_
-      simp only [stdZeroExtend_eq_pure (n := 64) (target := 64) _ (by decide), pure_bind]
+      simp only [bitSliceGet_zero (N := 64) (by decide) (by decide),
+        stdZeroExtend_eq_pure (n := 64) (target := 64) _ (by decide), pure_bind]
       refine (specM_bind_run _ _ (hwrite _ ?_)).trans ?_
       · show ((addr + (stackPtr t + 8 - stackPtr t)).setWidth 64).setWidth 64 = _
         rw [BitVec.add_comm (stackPtr t), BitVec.add_sub_cancel]
@@ -76,9 +75,8 @@ theorem pop_m_form [Bindings] {asz : Int} (hasz : asz = 64 ∨ asz = 32) (s t : 
       exact writeRSP64_run _ _
     · simp only [↓reduceIte, assert_of_true (show decide ((64 : Int) ≤ 64) = true from rfl),
         assert_of_true (show decide ((0 : Int) ≤ 64) = true from rfl), pure_bind]
-      refine (specM_bind_run _ _
-        (checkedSliceRead_zero_run _ _ 64 (by decide) (by decide))).trans ?_
-      simp only [stdZeroExtend_eq_pure (n := 64) (target := 64) _ (by decide), pure_bind]
+      simp only [bitSliceGet_zero (N := 64) (by decide) (by decide),
+        stdZeroExtend_eq_pure (n := 64) (target := 64) _ (by decide), pure_bind]
       refine (specM_bind_run _ _ (hwrite _ ?_)).trans ?_
       · show ((addr + (stackPtr t + 8 - stackPtr t)).setWidth 64).setWidth 64 = _
         rw [BitVec.add_comm (stackPtr t), BitVec.add_sub_cancel]
@@ -97,9 +95,8 @@ theorem pop_m_form [Bindings] {asz : Int} (hasz : asz = 64 ∨ asz = 32) (s t : 
       exact writeRSP64_run _ _
     · simp only [↓reduceIte, assert_of_true (show decide ((32 : Int) ≤ 64) = true from rfl),
         assert_of_true (show decide ((0 : Int) ≤ 32) = true from rfl), pure_bind]
-      refine (specM_bind_run _ _
-        (checkedSliceRead_zero_run _ _ 32 (by decide) (by decide))).trans ?_
-      simp only [stdZeroExtend_eq_pure (n := 32) (target := 64) _ (by decide), pure_bind]
+      simp only [bitSliceGet_zero (N := 32) (by decide) (by decide),
+        stdZeroExtend_eq_pure (n := 32) (target := 64) _ (by decide), pure_bind]
       refine (specM_bind_run _ _ (hwrite _ ?_)).trans ?_
       · show ((addr + (stackPtr t + 8 - stackPtr t)).setWidth 32).setWidth 64 = _
         rw [BitVec.add_comm (stackPtr t), BitVec.add_sub_cancel]
@@ -118,9 +115,8 @@ theorem pop_m_form [Bindings] {asz : Int} (hasz : asz = 64 ∨ asz = 32) (s t : 
       exact writeRSP64_run _ _
     · simp only [↓reduceIte, assert_of_true (show decide ((32 : Int) ≤ 64) = true from rfl),
         assert_of_true (show decide ((0 : Int) ≤ 32) = true from rfl), pure_bind]
-      refine (specM_bind_run _ _
-        (checkedSliceRead_zero_run _ _ 32 (by decide) (by decide))).trans ?_
-      simp only [stdZeroExtend_eq_pure (n := 32) (target := 64) _ (by decide), pure_bind]
+      simp only [bitSliceGet_zero (N := 32) (by decide) (by decide),
+        stdZeroExtend_eq_pure (n := 32) (target := 64) _ (by decide), pure_bind]
       refine (specM_bind_run _ _ (hwrite _ ?_)).trans ?_
       · show ((addr + (stackPtr t + 8 - stackPtr t)).setWidth 32).setWidth 64 = _
         rw [BitVec.add_comm (stackPtr t), BitVec.add_sub_cancel]
@@ -175,9 +171,8 @@ theorem pop_m16_form [Bindings] {asz : Int} (hasz : asz = 64 ∨ asz = 32) (s t 
       exact writeRSP64_run _ _
     · simp only [↓reduceIte, assert_of_true (show decide ((64 : Int) ≤ 64) = true from rfl),
         assert_of_true (show decide ((0 : Int) ≤ 64) = true from rfl), pure_bind]
-      refine (specM_bind_run _ _
-        (checkedSliceRead_zero_run _ _ 64 (by decide) (by decide))).trans ?_
-      simp only [stdZeroExtend_eq_pure (n := 64) (target := 64) _ (by decide), pure_bind]
+      simp only [bitSliceGet_zero (N := 64) (by decide) (by decide),
+        stdZeroExtend_eq_pure (n := 64) (target := 64) _ (by decide), pure_bind]
       refine (specM_bind_run _ _ (hwrite _ ?_)).trans ?_
       · show ((addr + (stackPtr t + 2 - stackPtr t)).setWidth 64).setWidth 64 = _
         rw [BitVec.add_comm (stackPtr t), BitVec.add_sub_cancel]
@@ -196,9 +191,8 @@ theorem pop_m16_form [Bindings] {asz : Int} (hasz : asz = 64 ∨ asz = 32) (s t 
       exact writeRSP64_run _ _
     · simp only [↓reduceIte, assert_of_true (show decide ((32 : Int) ≤ 64) = true from rfl),
         assert_of_true (show decide ((0 : Int) ≤ 32) = true from rfl), pure_bind]
-      refine (specM_bind_run _ _
-        (checkedSliceRead_zero_run _ _ 32 (by decide) (by decide))).trans ?_
-      simp only [stdZeroExtend_eq_pure (n := 32) (target := 64) _ (by decide), pure_bind]
+      simp only [bitSliceGet_zero (N := 32) (by decide) (by decide),
+        stdZeroExtend_eq_pure (n := 32) (target := 64) _ (by decide), pure_bind]
       refine (specM_bind_run _ _ (hwrite _ ?_)).trans ?_
       · show ((addr + (stackPtr t + 2 - stackPtr t)).setWidth 32).setWidth 64 = _
         rw [BitVec.add_comm (stackPtr t), BitVec.add_sub_cancel]

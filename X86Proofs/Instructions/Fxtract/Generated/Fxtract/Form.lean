@@ -17,7 +17,7 @@ theorem fxtract_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instructi
     (hpush : ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status + 7) = 3)
     (hok : X87ExtractOk s.FP87[fprIndex (fswTop s.FP87_Status)]) :
     (X86.Instructions.FXTRACT ip ctx mod reg rm opcode).run s =
-      some (.ok (), x87Out s ip 6
+      (.ok (), x87Out s ip 6
         (fprSet
             (fprSet s.FP87 (fswTop s.FP87_Status)
             (x87Extract s.FP87[fprIndex (fswTop s.FP87_Status)]).2.1) (fswTop s.FP87_Status - 1)
@@ -35,7 +35,7 @@ theorem fxtract_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instructi
   have h0' : ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status + 0) ≠ 3 := by simpa using h0
   unfold X86.Instructions.FXTRACT
   simp only [hlock]
-  pspec_run_until [FP87.Is_Enabled => isEnabled_run hcr0,
+  spec_run_until [FP87.Is_Enabled => isEnabled_run hcr0,
     FP87.Check_For_Pending_Unmasked_Floating_Point_Exceptions => checkPending_run _ hes,
     FP87.Read_STi => readSTi_run _ _ 0 rfl,
     X86.Instructions.Operations.FXTRACT => fxtract_operation _ _ (by exact h0) (by exact hpush)
@@ -45,8 +45,8 @@ theorem fxtract_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instructi
     X86.Helpers.ST_write => stWrite_run' _ _ (by decide) _,
     FP87.Process_Exceptions => processExceptions_run _ _ (by exact hm),
     X86.UNSPECIFIED => unspecified1_run _,
-    X86.Helpers.Null_Segment => partialSpecM_liftM_run_of_ok (nullSegment_eq _) _]
-  refine (partialSpecM_liftTotal_run _ (updateInstructionInfo_run _ _ _ _ _ _ ?_ ?_ ?_)).trans ?_
+    X86.Helpers.Null_Segment => liftM_run_of_ok (nullSegment_eq _) _]
+  refine (updateInstructionInfo_run _ _ _ _ _ _ ?_ ?_ ?_).trans ?_
   · exact hmode.of_cs_lma_eq rfl rfl
   · show fswES (x87ExtractFsw (fswSetTop s.FP87_Status (fswTop s.FP87_Status - 1)) s.FP87_Status
       s.oracle _) = 0

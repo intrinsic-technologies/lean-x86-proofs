@@ -62,7 +62,7 @@ theorem fucomip_st_effect_step [Bindings] (p : BitVec 64) (top : BitVec 3) (i : 
         exact fswCC_x87ComiFsw _ _)
       (by
         x87_simp)
-  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩
+  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩
 
 theorem fucomip_st_triple [Bindings] (p : BitVec 64) (top : BitVec 3) (i : BitVec 3) :
     Triple

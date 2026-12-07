@@ -50,7 +50,7 @@ theorem pinsrw_xmm_m_imm8_form [Bindings] {asz : Int} (s t u : RamState) (ip : B
       partialResult_lift_run (pinsrw_operation 16 (by decide) _ _ _) _]
   refine (partialSpecM_liftTotal_run _ (writeXMM128_run _ _ _ ?hm)).trans ?_
   case hm => exact hmode.of_cs_lma_eq rfl rfl
-  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_xmm_reg]
+  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_gprNumber]
   rfl
 
 end X86Proofs

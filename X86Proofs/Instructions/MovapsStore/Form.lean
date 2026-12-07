@@ -21,7 +21,8 @@ bytes through the flat data segment with alignment type `Explicitly_Aligned`
 - `movaps_m_xmm_form`: the form, for any addressing shape (the address computation is a hypothesis,
   as for the integer stores in `MovStore/Form.lean`); `movaps_m_xmm_seg_form`: through any
   segment (an FS/GS override: the write at the linear address `lin`, `SegAccess`), of which
-  `movaps_m_xmm_form` is the flat-segment case.
+  `movaps_m_xmm_form` is the flat-segment case; `movaps_m_xmm_seg_form_data`: the same on any
+  machine with a data model.
 -/
 
 namespace X86Proofs
@@ -55,7 +56,7 @@ theorem movaps_m_xmm_seg_form [Bindings] (s t : RamState) (ip : BitVec 64)
     (X86.Instructions.MOVAPS_MEMps_XMMps ip ctx mod reg rm).run s =
       let src : Operand 128 := .xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "store") (.mem lin : Operand 128) (src.read t) next) := by
-  have hwrite := logicalMemWrite_run_seg_align _ (ht.withNextIP next) seg addr lin hseg 128
+  have hwrite := logicalMemWrite_run_seg_align (σ := Ram) _ (ht.withNextIP next) seg addr lin hseg 128
     (by decide) ((Operand.xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 128).read t)
     .Explicitly_Aligned (fun _ => halign) hw.low hw.mem
   have hread : ∀ r, r = gprNumber ctx.rex_r4 ctx.rex_r3 reg → (Read_XMM r 128).run t =
@@ -97,5 +98,48 @@ theorem movaps_m_xmm_form [Bindings] (s t : RamState) (ip : BitVec 64) (ctx : In
       (.ok (), writeResult (dataAccess t "store") (.mem addr : Operand 128) (src.read t) next) :=
   movaps_m_xmm_seg_form s t ip ctx mod reg rm haddr hrep hlock hosz off next addr _ isRip hea hrip
     addr (SegAccess.flat isStack addr) ht hmode hsse halign hw
+
+/--
+Layer 2 for `MOVAPS_MEMps_XMMps` (`0F 29 /r`, `mod ≠ 3`) through any segment, on any machine with
+a data model: as `movaps_m_xmm_seg_form`, the 16 bytes at `lin` writable in place
+(`DataWritable`; a 16-aligned 16-byte write never crosses a page).
+-/
+theorem movaps_m_xmm_seg_form_data {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] (s t : X86.State σ) (ip : BitVec 64)
+    (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
+    (haddr : ctx.address_size = 64) (hrep : ctx.rep_prefix = 0)
+    (hlock : ctx.lock_prefix_present = false) (hosz : ctx.osz_prefix_present = false)
+    (off next addr : BitVec 64) (seg : Segment) (isRip : Bool) {baseUsesRsp : Bool}
+    (hea : (Effective_Address 64 ctx mod rm 1 ip).run s =
+      (.ok (off, seg, next, isRip, baseUsesRsp), t))
+    (hrip : Handle_RIP_Relative_Address 64 isRip off next = .ok addr)
+    (lin : BitVec 64) (hseg : SegAccess seg addr lin)
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hsse : Prelude.SupportedSSE Bindings.processor t)
+    (halign : lin.toNat % 16 = 0) (hw : DataWritable t lin 16) :
+    (X86.Instructions.MOVAPS_MEMps_XMMps ip ctx mod reg rm).run s =
+      let src : Operand 128 := .xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
+      (.ok (), writeResult (dataAccess t "store") (.mem lin : Operand 128) (src.read t) next) := by
+  have hwrite := logicalMemWrite_run_seg_align (withNextIP t next)
+    (DataModel.dataReady_of_fixedPart ht rfl rfl) seg addr lin hseg 128
+    (by decide) ((Operand.xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 128).read t)
+    .Explicitly_Aligned (fun _ => halign) hw.low hw.mem
+  have hread : ∀ r, r = gprNumber ctx.rex_r4 ctx.rex_r3 reg → (Read_XMM r 128).run t =
+      (.ok ((Operand.xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg) : Operand 128).read t), t) := by
+    rintro r rfl
+    exact readXMM128_run _ _ hmode
+  unfold X86.Instructions.MOVAPS_MEMps_XMMps
+  simp only [haddr, hrep, hlock, hosz]
+  refine (specM_bind_run _ _ hea).trans ?_
+  repeat spec_bind_rfl
+  spec_bind_with (hread _ (by rfl))
+  refine (specM_bind_run _ _ (s := t) (value := addr) (by rw [hrip]; rfl)).trans ?_
+  spec_run [
+    X86.CR4.OSFXSR => cr4OSFXSR_run hsse,
+    X86.CR0.EM => cr0EM_run hsse,
+    X86.CR0.TS => cr0TS_run hsse,
+    liftM => mova_run _ _]
+  exact hwrite
 
 end X86Proofs

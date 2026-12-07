@@ -44,7 +44,7 @@ theorem fxam_effect_step [Bindings] (p : BitVec 64) (top : BitVec 3) :
       (by
         rw [fswCC_fxamStatus, cc_and_15]
         rfl)
-  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩
+  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩
 
 theorem fxam_triple [Bindings] (p : BitVec 64) (top : BitVec 3) :
     Triple (fun s => X87Pre p top s)

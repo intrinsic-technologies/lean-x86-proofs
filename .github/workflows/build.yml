@@ -1,10 +1,9 @@
 name: Build
 
-# `lake build` of the library. `--iofail` fails the build on any warning, `sorry` included.
+# Build every module of the library and check what it trusts.
 on:
   pull_request:
   push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -18,23 +17,12 @@ jobs:
   build:
     name: Build the library
     runs-on:
-      - runs-on=${{ github.run_id }}-build/runner=16cpu-linux-x64/volume=80gb
-    timeout-minutes: 120
+      - runs-on=${{ github.run_id }}-${{ github.run_attempt }}-build/runner=16cpu-linux-x64/volume=80gb
+    timeout-minutes: 180
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6.1.0
-
-      # lean-x86 is private until it is published: fetch its https URL over SSH with the deploy
-      # key. Remove these two steps once it is public.
-      - name: Load dependency SSH key
-        uses: webfactory/ssh-agent@v0.9.0
+      - uses: actions/checkout@v6.1.0
         with:
-          ssh-private-key: ${{ secrets.LEAN_X86_DEPLOY_KEY }}
-      - name: Fetch lean-x86 over SSH
-        run: >-
-          git config --global
-          url."git@github.com:intrinsic-technologies/lean-x86.git".insteadOf
-          "https://github.com/intrinsic-technologies/lean-x86.git"
+          persist-credentials: false
 
       - name: Set up Lean
         uses: leanprover/lean-action@v1.6.0
@@ -47,3 +35,12 @@ jobs:
 
       - name: Build
         run: lake build --iofail
+
+      - name: Check what the library trusts
+        run: |
+          set -euo pipefail
+          mapfile -t modules < <(find X86Proofs -name '*.lean' | sed 's/\.lean$//; s|/|.|g' | sort)
+          lake env lean --run .lake/packages/x86/tools/check_trust.lean --replay --roots X86Proofs "${modules[@]}"
+
+      - name: Require that the build changed no tracked file
+        run: test -z "$(git status --porcelain)"

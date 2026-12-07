@@ -81,6 +81,8 @@ theorem AgreesExcept.afterStep_cpuid (s : RamState) (length : Nat) (nextIP : Bit
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => rfl
   · simp only [fixedPart, afterStep, finishStep, cpuidState, withNextIP, Operand.write,
@@ -90,7 +92,7 @@ theorem AgreesExcept.afterStep_cpuid (s : RamState) (length : Nat) (nextIP : Bit
 theorem ReadyToStep.afterStep_cpuid [Bindings] {s : RamState} (h : ReadyToStep s)
     (length : Nat) (nextIP : BitVec 64) (r : Cpuid.Registers) :
     ReadyToStep (afterStep s length fun t => cpuidState (withNextIP t nextIP) r) :=
-  h.of_agreesExcept (AgreesExcept.afterStep_cpuid s length nextIP r) h.memory.tables
+  h.of_agreesExcept (AgreesExcept.afterStep_cpuid s length nextIP r) h.ram.memory.tables
 
 /-- Layer 3 for `CPUID` (`0F A2`, any prefix list without LOCK): outside VMX non-root operation,
 with CPUID faulting disabled, the leaf limit clear and the processor answering `r` for leaf EAX
@@ -112,7 +114,7 @@ theorem cpuid_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UIn
   have hlow' : s.RIP.toNat + (pre ++ [0x0F, 0xA2]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hdecode := decodeLegacy1_run_of_cpuid s h _ hrex2 _ (pre.length + 1) (by omega)
     (by simp) hcode hlow'
   have hr' : cpuidResult Bindings.processor (afterFetches (beforeFetch s) (pre.length + 1 + 2))

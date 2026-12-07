@@ -40,7 +40,7 @@ theorem fnop_effect_step [Bindings] (p : BitVec 64) (top : BitVec 3) :
         rfl)
       (by
         exact BitVec.and_zero)
-  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.memory.tables, hh⟩
+  exact ⟨_, hstep, h.of_agreesExcept hh.agrees h.ram.memory.tables, hh⟩
 
 theorem fnop_triple [Bindings] (p : BitVec 64) (top : BitVec 3) :
     Triple (fun s => X87Pre p top s)

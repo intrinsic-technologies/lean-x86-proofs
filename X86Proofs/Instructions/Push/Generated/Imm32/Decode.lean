@@ -6,29 +6,32 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
+  [Handle_Vectored_Event.Semantics σ]
+
 theorem selectLegacy0Opcode68_run_of_push (context : Instruction_Context)
-    (a b c d e f : Bool) :
-    Select_Legacy_0_Opcode_68 context true a b c d e f 0 = .ok 1 := by
+    :
+    Select_Legacy_0_Opcode_68 context true 0 = .ok 1 := by
   simp [Select_Legacy_0_Opcode_68]
   rfl
 
-theorem decodeLegacy0Opcode68_run_of_push [Bindings] (s : RamState) (ip : BitVec 64)
+omit [Handle_Vectored_Event.Semantics σ] in
+theorem decodeLegacy0Opcode68_run_of_push [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context)
     (hmode : In64BitMode s) (hf : DecoderFeatures s) :
     (Decode_Legacy_0_Opcode_68 ip context).run s =
       (X86.Instructions.PUSH_IMMz (BitVec.add ip 1#64) context).run s := by
   unfold Decode_Legacy_0_Opcode_68
-  refine (decoderSelect_run_noModRM s (fun mode a b c d e f z =>
-    Select_Legacy_0_Opcode_68 context mode a b c d e f z) _ 1 hmode hf
-    (selectLegacy0Opcode68_run_of_push context)).trans ?_
+  decoder_select s hmode hf [] (selectLegacy0Opcode68_run_of_push context)
   simp only [Int.reduceBEq, ↓reduceIte]
   refine (specM_bind_run (liftM (Std.Bits.Add_int (n := 64) ip 1)) _ (s := s) rfl).trans ?_
   exact specM_bind_pure_unit_run _ s
 
-theorem decodeLegacy0_run_of_68_push [Bindings] (s : RamState) (h : ReadyToStep s)
+theorem decodeLegacy0_run_of_68_push [Bindings] [MemoryModel σ] (s : X86.State σ)
+    (h : ReadyToStep s)
     (ctx : Instruction_Context) (hrex2 : ctx.rex2_prefix_present = false)
     (bytes : List UInt8) (k : Nat) (hk : k < 15) (hb : bytes[k]? = some 0x68)
-    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32) :
+    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ) :
     (Decode_Legacy_0 (BitVec.add s.RIP (BitVec.ofNat 64 k)) ctx).run
         (afterFetches (beforeFetch s) (k + 1)) =
       some ((X86.Instructions.PUSH_IMMz (BitVec.add s.RIP (BitVec.ofNat 64 (k + 1))) ctx).run
@@ -42,7 +45,7 @@ theorem decodeLegacy0_run_of_68_push [Bindings] (s : RamState) (h : ReadyToStep 
     rw [hop] at this
     exact this
   have hmode (j : Nat) : In64BitMode (afterFetches (beforeFetch s) j) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hfeatures : DecoderFeatures (afterFetches (beforeFetch s) (k + 2)) :=
     DecoderFeatures.of_sameControls (s := s) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       h.features

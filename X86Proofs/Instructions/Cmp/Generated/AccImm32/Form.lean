@@ -6,7 +6,9 @@ namespace X86Proofs
 
 open X86 X86.Helpers
 
-theorem cmp_rax_imm32_form [X86.Machine.Bindings] (s t : X86.Machine.RamState) (ip : BitVec 64)
+theorem cmp_rax_imm32_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (imm : BitVec 32)
     (n : Nat) (hn : n = 64 ∨ n = 32) (hsize : ctx.operand_size = n)
     (hlock : ctx.lock_prefix_present = false) (hfetch : (Mem_Fetch ip 32).run s = (.ok imm, t)) :
@@ -20,10 +22,10 @@ theorem cmp_rax_imm32_form [X86.Machine.Bindings] (s t : X86.Machine.RamState) (
       simp_all
     rw [← hcontext]
     unfold X86.Instructions.CMP_OrAX_IMMz
-    simp only [Operand.read, writeFlagsOutputs, oracleSkip_zero]
+    simp only [Operand.read, writeFlagsOutputs, oracleSkip_zero,
+      bitSliceGet_zero (N := 64) (by decide) (by decide)]
     spec_run [
       RAX => rax_run _,
-      X86.Runtime.CheckedSlice.read => checkedSliceRead_zero_run _ _ _ (by decide) (by decide),
       Mem_Fetch => hfetch,
       X86.Instructions.Operations.CMP => cmp_operation _ 64 (by decide) _ _]
   · have hcontext : {ctx with operand_size := 32, lock_prefix_present := false} = ctx := by
@@ -31,14 +33,16 @@ theorem cmp_rax_imm32_form [X86.Machine.Bindings] (s t : X86.Machine.RamState) (
       simp_all
     rw [← hcontext]
     unfold X86.Instructions.CMP_OrAX_IMMz
-    simp only [Operand.read, writeFlagsOutputs, oracleSkip_zero]
+    simp only [Operand.read, writeFlagsOutputs, oracleSkip_zero,
+      bitSliceGet_zero (N := 32) (by decide) (by decide)]
     spec_run [
       RAX => rax_run _,
-      X86.Runtime.CheckedSlice.read => checkedSliceRead_zero_run _ _ _ (by decide) (by decide),
       Mem_Fetch => hfetch,
       X86.Instructions.Operations.CMP => cmp_operation _ 32 (by decide) _ _]
 
-theorem cmp_ax_imm16_form [X86.Machine.Bindings] (s t : X86.Machine.RamState) (ip : BitVec 64)
+theorem cmp_ax_imm16_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (imm : BitVec 16)
     (hsize : ctx.operand_size = 16)
     (hlock : ctx.lock_prefix_present = false) (hfetch : (Mem_Fetch ip 16).run s = (.ok imm, t)) :
@@ -51,10 +55,10 @@ theorem cmp_ax_imm16_form [X86.Machine.Bindings] (s t : X86.Machine.RamState) (i
     simp_all
   rw [← hcontext]
   unfold X86.Instructions.CMP_OrAX_IMMz
-  simp only [Operand.read, writeFlagsOutputs, oracleSkip_zero]
+  simp only [Operand.read, writeFlagsOutputs, oracleSkip_zero,
+    bitSliceGet_zero (N := 16) (by decide) (by decide)]
   spec_run [
     RAX => rax_run _,
-    X86.Runtime.CheckedSlice.read => checkedSliceRead_zero_run _ _ _ (by decide) (by decide),
     Mem_Fetch => hfetch,
     X86.Instructions.Operations.CMP => cmp_operation _ 16 (by decide) _ _]
 

@@ -1,4 +1,4 @@
-import X86Proofs.Step.Fetch
+import X86Proofs.Step.MemoryModel
 import X86Proofs.Step.Wrapper
 
 /-!
@@ -19,19 +19,21 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 noncomputable def legacyContext (segment : X86.Helpers.Segment) : Instruction_Context :=
   {(default : Instruction_Context) with segment := segment, mode := .IA32e_Mode, is_mode64 := true, operand_size := 32, address_size := 64}
 
-theorem currentMode_run (s : RamState) (hcr0 : Prelude.SupportedIntegerCR0 s.CR0)
-    (hlma : s.IA32_EFER.LMA = 1) :
+/-- With protected mode on and long mode active, lean-x86's `Current_Mode` is IA-32e mode. -/
+theorem currentMode_run {σ : Type} (s : X86.State σ)
+    (hcr0 : Prelude.CR0.ProtectedModePaging s.CR0) (hlma : s.IA32_EFER.LMA = 1) :
     Current_Mode.run s = (.ok .IA32e_Mode, s) := by
+  have hpe : BitVec.extractLsb' 0 1 s.CR0 = 1 := hcr0.pe
   simp [Current_Mode, cr0PE_eq, get, getThe, liftM, bind, ExceptT.bind, ExceptT.run, ExceptT.mk,
     StateT.bind, ExceptT.bindCont, MonadStateOf.get, monadLift, MonadLift.monadLift, pure,
     ExceptT.pure, StateT.pure, StateT.get, ExceptT.lift, Functor.map, StateT.map, Bind.bind,
-    x86_runtime, (supportedIntegerCR0_extractLsb_pe hcr0), hlma]
+    x86_runtime, hpe, hlma]
 
 /-- lean-x86's `Address_Size` in 64-bit mode: 32 with an address-size prefix (`67`), else 64;
 the state is unchanged. -/
-theorem addressSize_mode64_run (ctx : Instruction_Context) (hm64 : ctx.is_mode64 = true)
-    (s : RamState) :
-    (Address_Size ctx : X86.Runtime.SpecM X86.Exception RamState Int).run s =
+theorem addressSize_mode64_run {σ : Type} (ctx : Instruction_Context)
+    (hm64 : ctx.is_mode64 = true) (s : X86.State σ) :
+    (Address_Size ctx : X86.Runtime.SpecM X86.Exception (X86.State σ) Int).run s =
       (.ok (if ctx.asz_prefix_present then 32 else 64), s) := by
   cases hasz : ctx.asz_prefix_present <;> simp [Address_Size, hm64, hasz]
 

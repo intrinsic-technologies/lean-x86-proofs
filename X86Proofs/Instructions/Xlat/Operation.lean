@@ -38,11 +38,11 @@ theorem xlat_operation [Bindings] (t : RamState) (h : DataReady t)
   unfold X86.Instructions.Operations.XLAT
   simp only [assert_of_true (show ((64 : Int) == 16 || (64 : Int) == 32 || (64 : Int) == 64) = true
       from rfl),
-    assert_of_true (show decide ((64 : Int) ≤ 64) = true from rfl), pure_bind, bind_assoc,
+    pure_bind,
     stdZeroExtend_eq_pure (n := 8) (target := 64) _ (by decide),
     stdZeroExtend_eq_pure (n := 64) (target := 64) _ (by decide)]
+  simp only [bitSliceGet_zero (N := 64) (by decide) (by decide)]
   refine (specM_bind_run _ _ (rbx_run t)).trans ?_
-  refine (specM_bind_run _ _ (checkedSliceRead_zero_run t _ 64 (by decide) (by decide))).trans ?_
   refine (specM_bind_run _ _ (al_run t)).trans ?_
   have haddr : BitVec.setWidth (Int.toNat 64) (BitVec.setWidth (Int.toNat 64) t.GPR[gprIndex 3] +
       BitVec.setWidth (Int.toNat 64) (BitVec.setWidth 8 t.GPR[gprIndex 0])) = xlatAddr t := by

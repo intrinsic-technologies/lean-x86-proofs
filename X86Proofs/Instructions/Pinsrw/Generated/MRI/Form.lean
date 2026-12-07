@@ -20,8 +20,8 @@ theorem pinsrw_mm_r32_imm8_form [Bindings] (s t : RamState) (ip : BitVec 64)
   unfold X86.Instructions.PINSRW_MMXq_GPR32_IMMb
   simp only [hrep, hlock, hosz]
   simp only [writeResult, mmxEnter, Operand.write_mmx, Operand.read_mmx, Operand.read_reg32]
+  try simp only [bitSlice_get_bits_self]
   pspec_run [    Read_MMX => readMMX_run _ _,
-    X86.Runtime.CheckedSlice.read => checkedSliceRead_mmx_prun _ _,
     Read_GPR => readGPR32_run _ _ hmode,
     Mem_Fetch => hfetch,
     X86.CR0.EM => cr0EM_run_of_cr0 hcr0,

@@ -6,7 +6,9 @@ namespace X86Proofs
 
 open X86 X86.Helpers
 
-theorem add_al_imm8_form [X86.Machine.Bindings] (s t : X86.Machine.RamState) (ip : BitVec 64)
+theorem add_al_imm8_form {σ : Type} [X86.Machine.PhysicalMemory σ]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ] [X86.Machine.Bindings]
+    (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (imm : BitVec 8)
     (hlock : ctx.lock_prefix_present = false) (hfetch : (Mem_Fetch ip 8).run s = (.ok imm, t)) :
     (X86.Instructions.ADD_AL_IMMb ip ctx).run s =

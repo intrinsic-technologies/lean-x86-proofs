@@ -34,14 +34,14 @@ theorem maskmovq_mm_mm_step [Bindings] (s : RamState) (h : ReadyToStep s)
   have hlow' : s.RIP.toNat + (pre ++ [0x0F, 0xF7, modrm]).length ≤ 2^32 := by
     rw [hlen']; exact hlow
   have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
-    in64BitMode_of_userCodeSegment h.cpu.cs h.cpu.efer.lma
+    in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma
   have hcr0' (k : Nat) : Prelude.CR0.SSEEnabled (afterFetches (beforeFetch s) k).CR0 := hcr0
   have hes' (k : Nat) : fswES (afterFetches (beforeFetch s) k).FP87_Status = 0 := hes
   have hdecode := decodeLegacy1_run_of_F7_mmx_register s h hmmx _ (pre.length + 1) modrm hmod
     hcode hlow' (getElem?_pre_esc_op _ _ _ _) (getElem?_pre_esc_modrm _ _ _ _) (by omega) _ hrex2
     hosz
   rw [maskmovq_mm_mm_form _ _ _ _ _ (hcr0' _) (hes' _) hrep hlock hosz haddr hm64 hsr
-      (memAlu_dataReady h _) h.cpu.ds h.cpu.ss (hw.of_external_eq rfl),
+      (memAlu_dataReady h _) h.ram.cpu.ds h.ram.cpu.ss (hw.of_external_eq rfl),
     show pre.length + 1 + 2 = pre.length + 3 by omega] at hdecode
   simp only [Operand.read_afterFetches, Operand.read_beforeFetch] at hdecode
   apply eq_of_finishDecoded (fun t : RamState => some (StepResult.next (finishStep t)))

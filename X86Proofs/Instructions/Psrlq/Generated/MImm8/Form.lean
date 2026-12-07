@@ -19,9 +19,9 @@ theorem psrlq_mm_imm8_form [Bindings] (s t : RamState) (ip : BitVec 64)
   unfold X86.Instructions.PSRLQ_MMXq_IMMb
   simp only [hrep, hlock, hosz]
   simp only [writeResult, mmxEnter, Operand.write_mmx, Operand.read_mmx]
+  try simp only [bitSlice_get_bits_self]
   spec_run [
     Read_MMX => readMMX_run _ _,
-    X86.Runtime.CheckedSlice.read => checkedSliceRead_mmx_run _ _,
     Mem_Fetch => hfetch,
     Std.Bits.Sign_Extend => signExtend8_run _ _,
     X86.CR0.EM => cr0EM_run_of_cr0 hcr0,

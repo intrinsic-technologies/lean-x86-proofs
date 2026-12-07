@@ -58,33 +58,33 @@ theorem cvtps2dq_operation [X86.Machine.Bindings] (s : X86.Machine.RamState) (a 
     (ctx : Instruction_Context) (mod : BitVec 2) (hb : ctx.evex_b = 0) (hm : MxcsrPre s)
     (hok : cvtps2dqOk s.MXCSR a b) :
     (X86.Instructions.Operations.CVTPf2i 32 128 32 128 b ctx mod).run s =
-      some (.ok (cvtps2dqSpec s.MXCSR a b),
+      (.ok (cvtps2dqSpec s.MXCSR a b),
         { s with MXCSR := mxOr s.MXCSR (cvtps2dqFlags s.MXCSR a b) }) := by
   unfold X86.Instructions.Operations.CVTPf2i
   simp (config := { decide := true }) only [x86_runtime, hb, pure_bind, BitVec.reduceBEq]
-  refine (partialSpecM_liftTotal_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_
-  refine (partialSpecM_liftTotal_bind_run _ _ (mxcsrMasks_run _)).trans ?_
+  refine (specM_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_
+  refine (specM_bind_run _ _ (mxcsrMasks_run _)).trans ?_
   simp only [and_false_left, Bool.false_eq_true, ↓reduceIte]
-  refine (partialSpecM_liftTotal_bind_run _ _ (mxcsrRC_run _)).trans ?_
-  refine (partialSpecM_bind_run _ _
-    (partialSpecM_liftM_run_of_ok (decodeRoundingMode_eq _) _)).trans ?_
-  fp_cvt_loop_partial 4 32 128 32 (fun i hi => fpToInt_run 32 32 _ _ _ (hok i hi)) hm
+  refine (specM_bind_run _ _ (mxcsrRC_run _)).trans ?_
+  refine (specM_bind_run _ _
+    (liftM_run_of_ok (decodeRoundingMode_eq _) _)).trans ?_
+  fp_cvt_loop 4 32 128 32 (fun i hi => fpToInt_lift_run 32 32 _ _ _ (hok i hi) _) hm
 
 theorem cvtps2pi_operation [X86.Machine.Bindings] (n : Nat) (hn : n = 64 ∨ n = 128)
     (s : X86.Machine.RamState) (b : BitVec n) (ctx : Instruction_Context) (mod : BitVec 2)
     (hb : ctx.evex_b = 0) (hm : MxcsrPre s) (hok : cvtps2piOk s.MXCSR b) :
     (X86.Instructions.Operations.CVTPf2i 32 n 32 64 b ctx mod).run s =
-      some (.ok (cvtps2piSpec s.MXCSR b),
+      (.ok (cvtps2piSpec s.MXCSR b),
         { s with MXCSR := mxOr s.MXCSR (cvtps2piFlags s.MXCSR b) }) := by
   rcases hn with rfl | rfl <;> unfold X86.Instructions.Operations.CVTPf2i <;>
     simp (config := { decide := true }) only [x86_runtime, hb, pure_bind, BitVec.reduceBEq] <;>
-    refine (partialSpecM_liftTotal_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_ <;>
-    refine (partialSpecM_liftTotal_bind_run _ _ (mxcsrMasks_run _)).trans ?_ <;>
+    refine (specM_bind_run _ _ (getDAZ_run _ (by decide) _)).trans ?_ <;>
+    refine (specM_bind_run _ _ (mxcsrMasks_run _)).trans ?_ <;>
     simp only [and_false_left, Bool.false_eq_true, ↓reduceIte] <;>
-    refine (partialSpecM_liftTotal_bind_run _ _ (mxcsrRC_run _)).trans ?_ <;>
-    refine (partialSpecM_bind_run _ _
-      (partialSpecM_liftM_run_of_ok (decodeRoundingMode_eq _) _)).trans ?_
-  · fp_cvt_loop_partial 2 32 64 32 (fun i hi => fpToInt_run 32 32 _ _ _ (hok i hi)) hm into 64
-  · fp_cvt_loop_partial 2 32 128 32 (fun i hi => fpToInt_run 32 32 _ _ _ (hok i hi)) hm into 64
+    refine (specM_bind_run _ _ (mxcsrRC_run _)).trans ?_ <;>
+    refine (specM_bind_run _ _
+      (liftM_run_of_ok (decodeRoundingMode_eq _) _)).trans ?_
+  · fp_cvt_loop 2 32 64 32 (fun i hi => fpToInt_lift_run 32 32 _ _ _ (hok i hi) _) hm into 64
+  · fp_cvt_loop 2 32 128 32 (fun i hi => fpToInt_lift_run 32 32 _ _ _ (hok i hi) _) hm into 64
 
 end X86Proofs

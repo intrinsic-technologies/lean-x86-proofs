@@ -38,10 +38,10 @@ theorem cmp_flags_run {σ : Type} (s : X86.State σ) (n : Nat)
     (do
       let (result, carry_out, overflow, alternative_carry) ← Subtract (size := (n : Int)) x y
       RFLAGS.setOF overflow
-      RFLAGS.setSF (← result[(n : Int) - 1 +: 1])
+      RFLAGS.setSF result[(n : Int) - 1 +: 1]
       RFLAGS.setZF (← Bit (← Std.Bits.Is_Zero (size := (n : Int)) result))
       RFLAGS.setAF alternative_carry
-      RFLAGS.setPF (← Bit (← Std.Bits.Is_Parity_Even (size := 8) (← result[0 +: 8])))
+      RFLAGS.setPF (← Bit (← Std.Bits.Is_Parity_Even (size := 8) result[0 +: 8]))
       RFLAGS.setCF carry_out : X86.Runtime.SpecM X86.Exception (X86.State σ) Unit).run s =
       (.ok (), setFlags s (cmpSpec x y)) := by
   have h := cmp_operation s n hn x y

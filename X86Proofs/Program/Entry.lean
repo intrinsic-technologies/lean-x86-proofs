@@ -12,11 +12,11 @@ with lean-x86's `Prelude` predicates, for bindings it takes as a parameter (lean
 production `Bindings` instance; `Prelude`'s predicates take the selected bindings):
 
 - `Prelude.SupportedIntegerMachineState bindings.processor s`,
-- `Prelude.SMRRUnblocked bindings s` and `Prelude.WriteBackMemoryType bindings s 0`: these read
-  the live SMRR, MTRR and PAT registers, so they are hypotheses on the starting state, not facts
-  about the bindings,
+- `Prelude.SMRRUnblocked bindings s` and `Prelude.WriteBackMemoryType bindings s 0`: since
+  lean-x86 a9e7ed0 these read the live SMRR, MTRR and PAT registers, so they are hypotheses on the
+  starting state, not facts about the bindings,
 - that the image is in memory (`∀ address byte, (address, byte) ∈ image → s.external[address]? =
-  some byte`).
+  some byte`, keccak's `ProgramLoaded`).
 
 `EntryReady.of_supported` turns these into `EntryReady code s` (all three of the library's
 assumptions). It needs two more facts:
@@ -46,7 +46,8 @@ theorem program_spec (bindings : Machine.Bindings) (hsmrr : SMRRUnblocked bindin
 `sec.bytes.toListFrom k n` evaluates to the literal bytes by `rfl` or `decide`, and
 `CodeIn.mono` moves to any sub-list of placed code. `toListFrom` looks a chunk up for every byte,
 by walking the chunk list, so far into a large section `chunked_toListFrom_eq_read` is the cheaper
-route: `chunkedRead` looks up each chunk the bytes span once. For an image built with `codeRange`,
+route: `chunkedRead` looks up each chunk the bytes span once (`tools/lift` places a block's code
+this way). For an image built with `codeRange` (keccak's current `CodeMap.ofBytes` images),
 `codeLow_codeRange` and `CodeLow.append` give the bound, and `codeRange_slice_subset` restricts.
 -/
 
@@ -86,7 +87,7 @@ theorem smrrUnblocked_of_mask_invalid {σ : Type} (b : Bindings) (s : X86.State 
     ext i hi
     have : i = 0 := by omega
     subst this; simpa using h
-  simp [Runtime.CheckedSlice.read, x86_runtime, hm, bind, Except.bind, pure, Except.pure]
+  simp [x86_runtime, hm, pure, Except.pure]
   generalize (_ == 0#1) = c
   intro hc
   cases c <;> exact absurd hc (by decide)
@@ -149,6 +150,32 @@ theorem chunked_toList_length (d : Prelude.Bytes.Chunked) : d.toList.length = d.
 theorem chunked_toListFrom_length (d : Prelude.Bytes.Chunked) (k n : Nat) :
     (d.toListFrom k n).length = n := by
   simp [Prelude.Bytes.Chunked.toListFrom]
+
+/-- A chunk is the array's element, or zero past the last. -/
+theorem chunked_chunk_eq (d : Prelude.Bytes.Chunked) (k : Nat) : d.chunk k = d.chunks[k]! := by
+  simp [Prelude.Bytes.Chunked.chunk, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
+    List.getD_eq_getElem?_getD]
+
+/-- Byte `i` below the size, from the chunk that holds its position. -/
+theorem chunked_getD_eq_chunk {d : Prelude.Bytes.Chunked} {i : Nat} (h : i < d.size) :
+    d.getD i = UInt8.ofNat (d.chunk ((d.base + i) / d.chunkSize) >>>
+      (8 * ((d.base + i) % d.chunkSize))) := by
+  simp [Prelude.Bytes.Chunked.getD, Prelude.Bytes.Chunked.get?, h, chunked_chunk_eq]
+
+/-- Byte `i` below the size is `getD`'s. -/
+theorem chunked_get?_eq_some {d : Prelude.Bytes.Chunked} {i : Nat} (h : i < d.size) :
+    d.get? i = some (d.getD i) := by
+  simp [Prelude.Bytes.Chunked.get?, Prelude.Bytes.Chunked.getD, h]
+
+/-- No byte at or past the size. -/
+theorem chunked_get?_eq_none {d : Prelude.Bytes.Chunked} {i : Nat} (h : d.size ≤ i) :
+    d.get? i = none := by
+  simp [Prelude.Bytes.Chunked.get?, Nat.not_lt.2 h]
+
+/-- Byte `i` of `toList` is `getD`'s. -/
+theorem chunked_getElem_toList {d : Prelude.Bytes.Chunked} {i : Nat} (h : i < d.toList.length) :
+    d.toList[i] = d.getD i := by
+  simp [Prelude.Bytes.Chunked.toList, Prelude.Bytes.Chunked.toListFrom]
 
 theorem SectionsLow.codeLow {sections : Prelude.ImageSections}
     (h : SectionsLow sections) : CodeLow sections.toCodeMap := by
@@ -222,9 +249,7 @@ private theorem chunked_toListFrom_chunk (d : Prelude.Bytes.Chunked) (c : Nat) {
     have hdiv : (d.base + start) / d.chunkSize = c := Nat.div_eq_of_lt_le hlo (by omega)
     have hmod : (d.base + start) % d.chunkSize = d.base + start - c * d.chunkSize := by
       rw [Nat.mod_eq_sub_mul_div, hdiv, Nat.mul_comm]
-    have hchunk : d.chunks[c]! = d.chunk c := by
-      simp [Prelude.Bytes.Chunked.chunk, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
-        List.getD_eq_getElem?_getD]
+    have hchunk : d.chunks[c]! = d.chunk c := (chunked_chunk_eq d c).symm
     have hlt : start < d.size := by omega
     simp only [Prelude.Bytes.bytesLE, Prelude.Bytes.Chunked.getD, Prelude.Bytes.Chunked.get?, hlt,
       ↓reduceIte, Option.getD_some, hdiv, hmod, hchunk]

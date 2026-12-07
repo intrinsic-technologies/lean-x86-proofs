@@ -33,8 +33,8 @@ def sqrtpFlags (e : Nat) (mx : BitVec 32) (_a b : BitVec 128) : BitVec 6 :=
 def sqrtpOk (e : Nat) (mx : BitVec 32) (_a b : BitVec 128) : Prop :=
   ∀ i < 128 / e, FpSqrtOk e mx (lane e b i)
 
-theorem sqrtp_operation [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
-    (s : X86.Machine.RamState) (a b : BitVec 128) (ctx : Instruction_Context)
+theorem sqrtp_operation {σ : Type} [X86.Machine.Bindings] (e : Nat) (he : e = 32 ∨ e = 64)
+    (s : X86.State σ) (a b : BitVec 128) (ctx : Instruction_Context)
     (mod : BitVec 2) (hb : ctx.evex_b = 0) (hm : MxcsrPre s) (hok : sqrtpOk e s.MXCSR a b) :
     (X86.Instructions.Operations.SQRTPf e 128 b ctx mod).run s =
       (.ok (sqrtpSpec e s.MXCSR a b),

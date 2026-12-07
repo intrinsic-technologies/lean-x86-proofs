@@ -21,14 +21,15 @@ theorem cvtps2pi_mm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
     (X86.Instructions.CVTPS2PI_MMXq_XMMq ip ctx 3 reg rm).run s =
       let dst : Operand 64 := .mmx reg
       let src : Operand 128 := .xmm (gprNumber ctx.rex_b4 ctx.rex_b3 rm)
-      some (.ok (), writeResult
+      (.ok (), writeResult
         (mmxEnter ((Operand.mxcsr : Operand 32).write s
           (mxOr s.MXCSR (cvtps2piFlags s.MXCSR (src.read s)))))
         dst (cvtps2piSpec s.MXCSR (src.read s)) ip) := by
   unfold X86.Instructions.CVTPS2PI_MMXq_XMMq
   simp only [hlock, hosz, hrep, calculateRM_run_of_mod3 rm ctx hevex]
   simp only [writeResult, mmxEnter, Operand.write_mmx, Operand.write_mxcsr, Operand.read_xmm]
-  pspec_run [
+  try simp only [bitSlice_get_bits_self]
+  spec_run [
     Read_XMM => readXMM128_run _ _ hmode,
     X86.CR4.OSFXSR => cr4OSFXSR_run hsse,
     X86.CR0.EM => cr0EM_run hsse,

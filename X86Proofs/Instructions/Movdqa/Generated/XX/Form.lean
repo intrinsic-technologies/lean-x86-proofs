@@ -8,7 +8,9 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem movdqa_xmm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
+theorem movdqa_xmm_xmm_form {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (reg rm : BitVec 3) (hmode : In64BitMode s)
     (hsse : Prelude.SupportedSSE Bindings.processor s)
     (hrep : ctx.rep_prefix = 0)
@@ -29,6 +31,6 @@ theorem movdqa_xmm_xmm_form [Bindings] (s : RamState) (ip : BitVec 64)
     X86.CR0.TS => cr0TS_run hsse,
     liftM => liftM_run_of_ok (mova_operation _) _]
   refine (writeXMM128_run _ _ _ hm').trans ?_
-  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_xmm_reg]
+  simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_gprNumber]
 
 end X86Proofs

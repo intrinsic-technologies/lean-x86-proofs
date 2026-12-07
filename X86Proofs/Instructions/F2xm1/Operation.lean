@@ -27,7 +27,5 @@ theorem f2xm1_operation [Bindings] (s : RamState) (x : BitVec 80)
   x87_cond [h0']
   pspec_run [FP87.Power2Minus_One => X87BindOk.run (by exact hok),
     X86.Helpers.Bit => partialSpecM_liftM_run_of_ok (bit_eq _) _]
-  simp only [Int.reduceToNat, extractLsb'_zero_self, oracleSkip_oracleSkip]
-  rfl
 
 end X86Proofs

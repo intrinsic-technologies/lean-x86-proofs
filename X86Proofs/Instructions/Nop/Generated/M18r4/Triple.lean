@@ -4,21 +4,40 @@ import X86Proofs.Instructions.Nop.Triple
 
 namespace X86Proofs
 
-open X86 X86.Machine X86.UserProcess
+open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem nop_18r4_m_effect_step [Bindings] (p : BitVec 64) (pre : List UInt8)
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
+theorem nop_18r4_m_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (pre : List UInt8)
     (hpre : ∀ q ∈ pre, NopPrefix q) (hlen : pre.length ≤ 7) (am : AddrMode) (hv : am.Valid)
     (hb : am.rexB = 0) (hx : am.rexX = 0) :
-    StepEffect (fun s => s.RIP = p) (codeRange p (encodeNop18R4M pre am))
+    StepEffect (σ := σ) (fun s => s.RIP = p) (codeRange p (encodeNop18R4M pre am))
       (fun _ => nopEffect p (nopMemLen pre am)) := by
   rintro s h hcode rfl
-  have hl := hcode.low (by simp [encodeNop18R4M]; omega) (by
+  have hl := hcode.below (by simp [encodeNop18R4M]; omega) (by
     have := am.tail_length_le
     simp [encodeNop18R4M]; omega)
   simp only [encodeNop18R4M, List.length_append, List.length_cons] at hl
   exact ⟨_, nop_18r4_m_step s h pre hpre hlen am hv hb hx hcode.bytesAt
       (by simp only [nopMemLen]; omega),
     ReadyToStep.afterStep_withNextIP h _ _, nopEffect_holds h _⟩
+
+theorem nop_18r4_m_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (pre : List UInt8)
+    (hpre : ∀ q ∈ pre, NopPrefix q) (hlen : pre.length ≤ 7) (am : AddrMode) (hv : am.Valid)
+    (hb : am.rexB = 0) (hx : am.rexX = 0) :
+    StepExact (σ := σ) (fun s => s.RIP = p) (codeRange p (encodeNop18R4M pre am))
+      (fun _ => nopEffect p (nopMemLen pre am)) :=
+  StepExact.of_keeps (fun s h hcode hpre' => by
+      obtain rfl := hpre'
+      have hl := hcode.below (by simp [encodeNop18R4M]; omega) (by
+        have := am.tail_length_le
+        simp [encodeNop18R4M]; omega)
+      simp only [encodeNop18R4M, List.length_append, List.length_cons] at hl
+      exact ⟨_, nop_18r4_m_step s h pre hpre hlen am hv hb hx hcode.bytesAt
+        (by simp only [nopMemLen]; omega), rfl⟩)
+    (fun _ _ => by simp [Component.isMem])
 
 theorem nop_18r4_m_triple_of_bytes [Bindings] (p : BitVec 64) (pre : List UInt8)
     (hpre : ∀ q ∈ pre, NopPrefix q) (hlen : pre.length ≤ 7) (am : AddrMode) (hv : am.Valid)

@@ -5,6 +5,7 @@ import X86Proofs.Program.ReadWrite.Store
 import X86Proofs.Program.ReadWrite.Stack
 import X86Proofs.Instructions.Movs.Decode
 import X86Proofs.Instructions.Movs.RepForm
+import X86Proofs.Step.StringModel
 
 /-!
 # Layer 3: one `rep movsq` step
@@ -14,7 +15,9 @@ One `step` of `F3 REX.W A5` with RCX ≠ 0 copies one quadword and decrements RC
 the step copies nothing and moves RIP on (`rep_movsq_step_zero`, ending in `repMovsqZeroAfter`).
 
 Both take `ReadyMidRep` (`ReadyToStep` up to the repeat flag), since the iterations after the first
-start with the flag set. The frame facts are stated between the states with the flag cleared
+start with the flag set. On any machine with a data and a string model: `rep_movsq_step_data` and
+`rep_movsq_step_zero_data`, the bytes read and written accessible (`DataReadable`,
+`DataWritable`). The frame facts are stated between the states with the flag cleared
 (`clearRep`): `AgreesExcept` compares the flag, which an iteration changes, so with the flag
 cleared the per-iteration `AgreesExcept` facts chain with `AgreesExcept.trans`; at the end of the
 instruction the flag is clear again (`AgreesExcept.of_clearRep`).
@@ -55,7 +58,7 @@ theorem rep_movsq_step [inst : Bindings] (hstride : Prelude.UnitStringStride ins
   have hmode : In64BitMode t := in64BitMode_of_userCodeSegment (s := t) hf.cs hf.efer.lma
   have ht : DataReady t := h.dataReady.of_sameControls ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     rfl rfl rfl rfl rfl hf.tables
-  have hcpu := ReadyToStep.cpu (s := clearRep s) h
+  have hcpu := (ReadyToStep.ram (s := clearRep s) h).cpu
   rw [rep_movsq_form hstride t _ _ ht hmode rfl rfl rfl (repRexContext_rex_w hrex _) rfl rfl
     hcpu.ds hcpu.es hdf hcount hsrc hdst hsrcMem hdstMem] at hdecode
   have hpreserve : scanPreservesRepeat (0xA5 : UInt8).toBitVec (repRexContext s.DS rex.toBitVec) = true := rfl
@@ -80,6 +83,75 @@ theorem rep_movsq_step_zero [Bindings] (s : RamState) (h : ReadyMidRep s) (rex :
     (legacyOpcode_of_check _ ⟨by decide, by decide⟩) hcode hlow hdecode (hmode.of_cs_lma_eq rfl rfl)
   rw [hpreserve] at hstep
   exact hstep
+
+/-! ### On any machine -/
+
+section Generic
+
+variable {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ] [StringModel σ]
+
+/--
+Layer 3 for one iteration of `rep movsq` (`F3 rex A5`, REX.W) with RCX ≠ 0, on any machine with a
+data and a string model: from a state ready mid-REP with the direction flag clear, the stride
+binding answering 1, the bytes at RIP below the model's limit, the 8 bytes at RSI readable and the
+8 bytes at RDI writable in place (both may cross a page), one `step` copies the quadword, advances
+RSI and RDI by 8 and decrements RCX (`repCount`).
+-/
+theorem rep_movsq_step_data (hstride : Prelude.UnitStringStride inst) (s : X86.State σ)
+    (h : ReadyMidRep s) (rex : UInt8) (hrex : RexWPrefix rex.toBitVec)
+    (hdf : DirectionFlagClear s.RFLAGS) (hcode : BytesAt s s.RIP [0xF3, rex, 0xA5])
+    (hlow : s.RIP.toNat + 3 ≤ memoryLimit σ) (hcount : rcx.read s ≠ 0)
+    (hrd : DataReadable s (rsi.read s) 8) (hwr : DataWritable s (rdi.read s) 8) :
+    X86.Machine.step s translation events = some (.next (afterStep s 3 fun t =>
+      repCount (movsSpec 64 { t with Next_IP := BitVec.add s.RIP (BitVec.ofNat 64 3) }))) := by
+  have hdecode := decodeLegacy0_run_of_F3_rex_A5_model s h.modelFetchReady h.features rex hrex
+    hcode hlow
+  let t := afterFetches (beforeFetch s) 4
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.readyToStepCore.cs h.readyToStepCore.lma
+  have ht : DataModel.DataReady t :=
+    DataModel.dataReady_of_fixedPart h.modelDataReady
+      (by simp only [t, fixedPart, afterFetches, beforeFetch, resetStepFields]) rfl
+  have hds : s.DS.is_code.isSome ∧ s.DS.is_64bit_mode_data_segment.isSome := by
+    simpa using DataModel.modelReady_segments h.modelReady false
+  rw [rep_movsq_form_data hstride t _ _ ht hmode rfl rfl rfl (repRexContext_rex_w hrex _) rfl rfl
+    hds h.es hdf hcount (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
+  have hpreserve : scanPreservesRepeat (0xA5 : UInt8).toBitVec
+      (repRexContext s.DS rex.toBitVec) = true := rfl
+  have hsc := scanContext_f3_rex s.DS (PrefixSegments.ofState s) hrex.rexPrefix
+  rw [← hsc] at hdecode
+  have hstep := step_scan_legacy0_midRep_model s _ h [0xF3, rex] 0xA5 []
+    (by simp [scanPrefix_f3, hrex.rexPrefix.scanPrefix])
+    (legacyOpcode_of_check _ ⟨by decide, by decide⟩) (by simp) hcode hlow hdecode
+    (hmode.of_cs_lma_eq rfl rfl)
+  rw [hsc, hpreserve] at hstep
+  exact hstep
+
+omit [DataModel σ] in
+/-- Layer 3 for `rep movsq` with RCX = 0 on any machine: from a state ready mid-REP, one `step`
+copies nothing and moves RIP on (`repZeroAfter 3`). -/
+theorem rep_movsq_step_zero_data (s : X86.State σ) (h : ReadyMidRep s) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (hcode : BytesAt s s.RIP [0xF3, rex, 0xA5])
+    (hlow : s.RIP.toNat + 3 ≤ memoryLimit σ) (hcount : rcx.read s = 0) :
+    X86.Machine.step s translation events = some (.next (repZeroAfter 3 s)) := by
+  have hdecode := decodeLegacy0_run_of_F3_rex_A5_model s h.modelFetchReady h.features rex hrex
+    hcode hlow
+  let t := afterFetches (beforeFetch s) 4
+  have hmode : In64BitMode t := in64BitMode_of_flatCode64 h.readyToStepCore.cs h.readyToStepCore.lma
+  rw [rep_movsq_form_zero t _ _ rfl rfl rfl (repRexContext_rex_w hrex _) hcount] at hdecode
+  have hpreserve : scanPreservesRepeat (0xA5 : UInt8).toBitVec
+      (repRexContext s.DS rex.toBitVec) = true := rfl
+  have hsc := scanContext_f3_rex s.DS (PrefixSegments.ofState s) hrex.rexPrefix
+  rw [← hsc] at hdecode
+  have hstep := step_scan_legacy0_midRep_model s _ h [0xF3, rex] 0xA5 []
+    (by simp [scanPrefix_f3, hrex.rexPrefix.scanPrefix])
+    (legacyOpcode_of_check _ ⟨by decide, by decide⟩) (by simp) hcode hlow hdecode
+    (hmode.of_cs_lma_eq rfl rfl)
+  rw [hsc, hpreserve] at hstep
+  exact hstep
+
+end Generic
 
 /-! ### After an iteration -/
 
@@ -148,6 +220,8 @@ theorem AgreesExcept.repMovsq (s : RamState) :
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => rfl
   · simp only [clearRep_external]
@@ -169,7 +243,7 @@ theorem ReadyMidRep.repMovsq [Bindings] {s : RamState} (h : ReadyMidRep s)
     ReadyMidRep (repMovsqAfter s) := by
   have htab : IdentityPageTableMemory (clearRep (repMovsqAfter s)).external := by
     rw [clearRep_external, repMovsqAfter_external]
-    exact IdentityPageTableMemory.memStore (ReadyToStep.memory (s := clearRep s) h).tables _ _
+    exact IdentityPageTableMemory.memStore ((ReadyToStep.ram (s := clearRep s) h).memory).tables _ _
       (by omega) (by omega)
   have : ReadyToStep (clearRep (repMovsqAfter s)) :=
     ReadyToStep.of_agreesExcept h.clear (AgreesExcept.repMovsq s) htab
@@ -218,6 +292,8 @@ theorem AgreesExcept.repMovsqZero (s : RamState) :
     | fcc => rfl
     | ftw => rfl
     | fcw => rfl
+    | fsBase => rfl
+    | gsBase => rfl
     | fpuPtr => rfl
     | df => rfl
   · simp only [fixedPart, clearRep, repMovsqZeroAfter, afterStep, finishStep, afterFetches,

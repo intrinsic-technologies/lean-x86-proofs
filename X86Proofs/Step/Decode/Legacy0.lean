@@ -4,8 +4,8 @@ import X86Proofs.Step.Decode
 # `Decode_Legacy_0`: dispatch on the opcode byte
 
 The one place that looks inside `Decode_Legacy_0` (architecture rule 5). Without a REX2 prefix it
-fetches the opcode byte at `ip`, checks a list of opcodes that are invalid in 64-bit mode
-(`decodeLegacy0_modeGuard_run`), then dispatches on the byte to a per-opcode decoder
+fetches the opcode byte at `ip`, reads 64-bit mode once, checks a list of opcodes that are invalid
+in 64-bit mode, then dispatches on the byte to a per-opcode decoder
 `Decode_Legacy_0_Opcode_XX`. `decodeLegacy0_run_of_opcodeXX` is that dispatch for one opcode byte:
 if fetching the opcode at `ip` returns `XX` and leaves state `u` in 64-bit mode, the legacy decoder
 runs the opcode-`XX` decoder from `u`.
@@ -22,6 +22,9 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
+  [Handle_Vectored_Event.Semantics σ]
+
 /-- Proof of a `decodeLegacy0_run_of_opcodeXX` lemma: skip the REX2 branch, take the fetched opcode,
 pass the invalid-opcode checks, and reduce the dispatch `match`. -/
 local macro "decode_legacy0_dispatch" hrex2:term:max hfetch:term:max hmode:term:max : tactic =>
@@ -29,12 +32,12 @@ local macro "decode_legacy0_dispatch" hrex2:term:max hfetch:term:max hmode:term:
     unfold Decode_Legacy_0
     rw [ite_eq_right (fun h => Bool.false_ne_true (($hrex2).symm.trans h))]
     rw [partialSpecM_liftTotal_bind_run _ _ $hfetch]
-    repeat erw [decodeLegacy0_modeGuard_run _ _ $hmode]
+    rw [partialSpecM_liftTotal_bind_run _ _ $hmode]
     rfl))
 
 section
 
-variable [Bindings] (s u : RamState) (ip : BitVec 64) (context : Instruction_Context)
+variable [Bindings] (s u : X86.State σ) (ip : BitVec 64) (context : Instruction_Context)
   (hrex2 : context.rex2_prefix_present = false)
 include hrex2
 
@@ -550,41 +553,35 @@ theorem decodeLegacy0_run_of_opcodeAD (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x
 
 /-- `Decode_Legacy_0` on opcode byte `AE` (`SCASB`) dispatches to its opcode decoder, which may
 diverge (`PartialSpecM`: the `REPE`/`REPNE` forms loop). The dispatch arm is the decoder itself
-rather than its `liftTotal`, so the last invalid-opcode check's mode read is run explicitly. -/
+rather than its `liftTotal`. -/
 theorem decodeLegacy0_run_of_opcodeAE (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xAE, u))
     (hmode : In64BitMode u) :
     (Decode_Legacy_0 ip context).run s = (Decode_Legacy_0_Opcode_AE ip context).run u := by
   unfold Decode_Legacy_0
   rw [ite_eq_right (fun h => Bool.false_ne_true ((hrex2).symm.trans h))]
   rw [partialSpecM_liftTotal_bind_run _ _ hfetch]
-  iterate 17 erw [decodeLegacy0_modeGuard_run _ _ hmode]
   rw [partialSpecM_liftTotal_bind_run _ _ hmode]
   rfl
 
 /-- `Decode_Legacy_0` on opcode byte `AF` (`SCASW`/`SCASD`/`SCASQ`) dispatches to its opcode decoder, which may
 diverge (`PartialSpecM`: the `REPE`/`REPNE` forms loop). The dispatch arm is the decoder itself
-rather than its `liftTotal`, so the last invalid-opcode check's mode read is run explicitly. -/
+rather than its `liftTotal`. -/
 theorem decodeLegacy0_run_of_opcodeAF (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xAF, u))
     (hmode : In64BitMode u) :
     (Decode_Legacy_0 ip context).run s = (Decode_Legacy_0_Opcode_AF ip context).run u := by
   unfold Decode_Legacy_0
   rw [ite_eq_right (fun h => Bool.false_ne_true ((hrex2).symm.trans h))]
   rw [partialSpecM_liftTotal_bind_run _ _ hfetch]
-  iterate 17 erw [decodeLegacy0_modeGuard_run _ _ hmode]
   rw [partialSpecM_liftTotal_bind_run _ _ hmode]
   rfl
 
 /-- `Decode_Legacy_0` on opcode byte `D8` (x87 arithmetic, `m32real` / ST(i)) dispatches to its
-opcode decoder, which may diverge (`PartialSpecM`) and takes the opcode byte (for FOP). -/
+opcode decoder, which takes the opcode byte (for FOP). -/
 theorem decodeLegacy0_run_of_opcodeD8 (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xD8, u))
     (hmode : In64BitMode u) :
-    (Decode_Legacy_0 ip context).run s = (Decode_Legacy_0_Opcode_D8 ip context 0xD8).run u := by
-  unfold Decode_Legacy_0
-  rw [ite_eq_right (fun h => Bool.false_ne_true ((hrex2).symm.trans h))]
-  rw [partialSpecM_liftTotal_bind_run _ _ hfetch]
-  iterate 17 erw [decodeLegacy0_modeGuard_run _ _ hmode]
-  rw [partialSpecM_liftTotal_bind_run _ _ hmode]
-  rfl
+    (Decode_Legacy_0 ip context).run s =
+      some ((Decode_Legacy_0_Opcode_D8 ip context 0xD8).run u) := by
+  decode_legacy0_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_0` on opcode byte `D9` (x87 loads, constants, control) dispatches to its opcode
 decoder, which may diverge (`PartialSpecM`) and takes the opcode byte (for FOP). -/
@@ -594,81 +591,56 @@ theorem decodeLegacy0_run_of_opcodeD9 (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x
   unfold Decode_Legacy_0
   rw [ite_eq_right (fun h => Bool.false_ne_true ((hrex2).symm.trans h))]
   rw [partialSpecM_liftTotal_bind_run _ _ hfetch]
-  iterate 17 erw [decodeLegacy0_modeGuard_run _ _ hmode]
   rw [partialSpecM_liftTotal_bind_run _ _ hmode]
   rfl
 
 /-- `Decode_Legacy_0` on opcode byte `DA` (x87 `m32int`, FCMOVcc) dispatches to its opcode decoder,
-which may diverge (`PartialSpecM`) and takes the opcode byte (for FOP). -/
+which takes the opcode byte (for FOP). -/
 theorem decodeLegacy0_run_of_opcodeDA (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xDA, u))
     (hmode : In64BitMode u) :
-    (Decode_Legacy_0 ip context).run s = (Decode_Legacy_0_Opcode_DA ip context 0xDA).run u := by
-  unfold Decode_Legacy_0
-  rw [ite_eq_right (fun h => Bool.false_ne_true ((hrex2).symm.trans h))]
-  rw [partialSpecM_liftTotal_bind_run _ _ hfetch]
-  iterate 17 erw [decodeLegacy0_modeGuard_run _ _ hmode]
-  rw [partialSpecM_liftTotal_bind_run _ _ hmode]
-  rfl
+    (Decode_Legacy_0 ip context).run s =
+      some ((Decode_Legacy_0_Opcode_DA ip context 0xDA).run u) := by
+  decode_legacy0_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_0` on opcode byte `DB` (x87 `m32int`, `m80real`, FCMOVNcc, FCOMI) dispatches to
-its opcode decoder, which may diverge (`PartialSpecM`) and takes the opcode byte (for FOP). -/
+its opcode decoder, which takes the opcode byte (for FOP). -/
 theorem decodeLegacy0_run_of_opcodeDB (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xDB, u))
     (hmode : In64BitMode u) :
-    (Decode_Legacy_0 ip context).run s = (Decode_Legacy_0_Opcode_DB ip context 0xDB).run u := by
-  unfold Decode_Legacy_0
-  rw [ite_eq_right (fun h => Bool.false_ne_true ((hrex2).symm.trans h))]
-  rw [partialSpecM_liftTotal_bind_run _ _ hfetch]
-  iterate 17 erw [decodeLegacy0_modeGuard_run _ _ hmode]
-  rw [partialSpecM_liftTotal_bind_run _ _ hmode]
-  rfl
+    (Decode_Legacy_0 ip context).run s =
+      some ((Decode_Legacy_0_Opcode_DB ip context 0xDB).run u) := by
+  decode_legacy0_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_0` on opcode byte `DC` (x87 arithmetic, `m64real` / ST(i)) dispatches to its
-opcode decoder, which may diverge (`PartialSpecM`) and takes the opcode byte (for FOP). -/
+opcode decoder, which takes the opcode byte (for FOP). -/
 theorem decodeLegacy0_run_of_opcodeDC (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xDC, u))
     (hmode : In64BitMode u) :
-    (Decode_Legacy_0 ip context).run s = (Decode_Legacy_0_Opcode_DC ip context 0xDC).run u := by
-  unfold Decode_Legacy_0
-  rw [ite_eq_right (fun h => Bool.false_ne_true ((hrex2).symm.trans h))]
-  rw [partialSpecM_liftTotal_bind_run _ _ hfetch]
-  iterate 17 erw [decodeLegacy0_modeGuard_run _ _ hmode]
-  rw [partialSpecM_liftTotal_bind_run _ _ hmode]
-  rfl
+    (Decode_Legacy_0 ip context).run s =
+      some ((Decode_Legacy_0_Opcode_DC ip context 0xDC).run u) := by
+  decode_legacy0_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_0` on opcode byte `DD` (x87 `m64real`, FST, FFREE) dispatches to its opcode
-decoder, which may diverge (`PartialSpecM`) and takes the opcode byte (for FOP). -/
+decoder, which takes the opcode byte (for FOP). -/
 theorem decodeLegacy0_run_of_opcodeDD (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xDD, u))
     (hmode : In64BitMode u) :
-    (Decode_Legacy_0 ip context).run s = (Decode_Legacy_0_Opcode_DD ip context 0xDD).run u := by
-  unfold Decode_Legacy_0
-  rw [ite_eq_right (fun h => Bool.false_ne_true ((hrex2).symm.trans h))]
-  rw [partialSpecM_liftTotal_bind_run _ _ hfetch]
-  iterate 17 erw [decodeLegacy0_modeGuard_run _ _ hmode]
-  rw [partialSpecM_liftTotal_bind_run _ _ hmode]
-  rfl
+    (Decode_Legacy_0 ip context).run s =
+      some ((Decode_Legacy_0_Opcode_DD ip context 0xDD).run u) := by
+  decode_legacy0_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_0` on opcode byte `DE` (x87 `m16int`, popping arithmetic) dispatches to its
-opcode decoder, which may diverge (`PartialSpecM`) and takes the opcode byte (for FOP). -/
+opcode decoder, which takes the opcode byte (for FOP). -/
 theorem decodeLegacy0_run_of_opcodeDE (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xDE, u))
     (hmode : In64BitMode u) :
-    (Decode_Legacy_0 ip context).run s = (Decode_Legacy_0_Opcode_DE ip context 0xDE).run u := by
-  unfold Decode_Legacy_0
-  rw [ite_eq_right (fun h => Bool.false_ne_true ((hrex2).symm.trans h))]
-  rw [partialSpecM_liftTotal_bind_run _ _ hfetch]
-  iterate 17 erw [decodeLegacy0_modeGuard_run _ _ hmode]
-  rw [partialSpecM_liftTotal_bind_run _ _ hmode]
-  rfl
+    (Decode_Legacy_0 ip context).run s =
+      some ((Decode_Legacy_0_Opcode_DE ip context 0xDE).run u) := by
+  decode_legacy0_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_0` on opcode byte `DF` (x87 `m16int`, `m64int`, FCOMIP, FNSTSW AX) dispatches to
-its opcode decoder, which may diverge (`PartialSpecM`) and takes the opcode byte (for FOP). -/
+its opcode decoder, which takes the opcode byte (for FOP). -/
 theorem decodeLegacy0_run_of_opcodeDF (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xDF, u))
     (hmode : In64BitMode u) :
-    (Decode_Legacy_0 ip context).run s = (Decode_Legacy_0_Opcode_DF ip context 0xDF).run u := by
-  unfold Decode_Legacy_0
-  rw [ite_eq_right (fun h => Bool.false_ne_true ((hrex2).symm.trans h))]
-  rw [partialSpecM_liftTotal_bind_run _ _ hfetch]
-  iterate 17 erw [decodeLegacy0_modeGuard_run _ _ hmode]
-  rw [partialSpecM_liftTotal_bind_run _ _ hmode]
-  rfl
+    (Decode_Legacy_0 ip context).run s =
+      some ((Decode_Legacy_0_Opcode_DF ip context 0xDF).run u) := by
+  decode_legacy0_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_0` on opcode byte `9B` (`FWAIT`) dispatches to its opcode decoder. -/
 theorem decodeLegacy0_run_of_opcode9B (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x9B, u))
@@ -794,6 +766,12 @@ theorem decodeLegacy0_run_of_opcodeE9 (hfetch : (Mem_Fetch ip 8).run s = (.ok 0x
 theorem decodeLegacy0_run_of_opcodeEB (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xEB, u))
     (hmode : In64BitMode u) :
     (Decode_Legacy_0 ip context).run s = some ((Decode_Legacy_0_Opcode_EB ip context).run u) := by
+  decode_legacy0_dispatch hrex2 hfetch hmode
+
+/-- `Decode_Legacy_0` on opcode byte `F4` (`HLT`) dispatches to its opcode decoder. -/
+theorem decodeLegacy0_run_of_opcodeF4 (hfetch : (Mem_Fetch ip 8).run s = (.ok 0xF4, u))
+    (hmode : In64BitMode u) :
+    (Decode_Legacy_0 ip context).run s = some ((Decode_Legacy_0_Opcode_F4 ip context).run u) := by
   decode_legacy0_dispatch hrex2 hfetch hmode
 
 /-- `Decode_Legacy_0` on opcode byte `F5` (`CMC`) dispatches to its opcode decoder. -/

@@ -20,6 +20,11 @@ Flags: all six are undefined, drawn from lean-x86's oracle in the order OF, SF, 
 
 namespace X86Proofs
 
+-- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
+-- below fail or time out. This compatibility option unifies it at default transparency.
+set_option backward.isDefEq.lazyWhnfCore false
+
 /-- Quotient (rounded toward zero) and remainder of the signed division of the `2n`-bit dividend
 `t` by `d`. -/
 def idivResult {n : Nat} (t : BitVec (n + n)) (d : BitVec n) : BitVec n × BitVec n :=
@@ -29,6 +34,10 @@ def idivResult {n : Nat} (t : BitVec (n + n)) (d : BitVec n) : BitVec n × BitVe
 signed bits. -/
 def IdivDefined {n : Nat} (t : BitVec (n + n)) (d : BitVec n) : Prop :=
   d ≠ 0 ∧ -2 ^ (n - 1) ≤ t.toInt.tdiv d.toInt ∧ t.toInt.tdiv d.toInt < 2 ^ (n - 1)
+
+/-- Whether IDIV completes is decided (the lifted IR's guard of an `idiv` computes it). -/
+instance {n : Nat} (t : BitVec (n + n)) (d : BitVec n) : Decidable (IdivDefined t d) :=
+  inferInstanceAs (Decidable (_ ∧ _))
 
 /-- Result and flags of IDIV: quotient, remainder and the flags, with `u` the unspecified bits for
 OF, SF, ZF, AF, PF, CF (in that order). -/
@@ -62,7 +71,6 @@ local macro "idiv_steps" rd:ident ra:ident wd:ident wa:ident fold:ident : tactic
   spec_bind_with $rd _
   spec_bind_with $ra _
   spec_bind_rfl
-  spec_bind_rfl
   simp only [hx0, Bool.false_eq_true, ↓reduceIte, stdTruncatedDivide_eq_pure _ _ hxi,
     stdTruncatedRemainder_eq_pure _ _ hxi]
   spec_bind_rfl
@@ -74,9 +82,7 @@ local macro "idiv_steps" rd:ident ra:ident wd:ident wa:ident fold:ident : tactic
   · rename_i hc
     simp [HOr.hOr, OrOp.or, strictOr] at hc hlo hhi
     omega
-  simp only [sliceInclusive_eq, x86_runtime, Int.pow_zero, Int.ediv_one]
-  spec_bind_rfl
-  spec_bind_rfl
+  simp only [x86_runtime, Int.pow_zero, Int.ediv_one]
   spec_bind_with $wd _ _
   spec_bind_with $wa _ _
   rw [← $fold, ← $fold]
@@ -135,9 +141,7 @@ theorem idiv_operation8 {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.Sta
   · rename_i hc
     simp [HOr.hOr, OrOp.or, strictOr] at hc hlo hhi
     omega
-  simp only [sliceInclusive_eq, x86_runtime, Int.pow_zero, Int.ediv_one]
-  spec_bind_rfl
-  spec_bind_rfl
+  simp only [x86_runtime, Int.pow_zero, Int.ediv_one]
   spec_bind_with ahWrite_run _ _
   spec_bind_with alWrite_run _ _
   rw [← Operand.write_reg_eq_set, Operand.write_reg8_setSlice_high]

@@ -19,6 +19,10 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : Translate_Linear_To_Physical.Semantics σ]
+  [events : Handle_Vectored_Event.Semantics σ]
+
 /--
 Layer 2 for `MOV_GPRv_MEMv_1` (`8B /r`, `mod ≠ 3`) at operand size `n` (64 or 32). In 64-bit mode,
 at address size `asz` (64, or 32 after `67`) and with no LOCK prefix: if the address computation
@@ -28,7 +32,8 @@ for FS or GS), and the `n / 8` bytes at `lin` lie below 4 GiB and are present in
 succeeds and equals: read them (`dataAccess t "load"`: the read's bookkeeping), set `Next_IP :=
 next`, and write the value to the `reg` register.
 -/
-theorem mov_r_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem mov_r_m_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context)
     (mod : BitVec 2) (reg rm : BitVec 3) (n : Nat) (hn : n = 64 ∨ n = 32)
     (hsize : ctx.operand_size = n) (haddr : ctx.address_size = asz)
@@ -37,9 +42,9 @@ theorem mov_r_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
     (hea : (Effective_Address asz ctx mod rm 1 ip).run s = (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + n / 8 ≤ 2^32)
-    (hmem : ∀ i, i < n / 8 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + n / 8 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin (n / 8)) :
     (X86.Instructions.MOV_GPRv_MEMv_1 ip ctx mod reg rm).run s =
       let dst : Operand n := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "load") dst
@@ -79,7 +84,8 @@ Layer 2 for `MOV_GPRv_MEMv_1` at operand size 16 (`66 8B /r`, `mod ≠ 3`): as `
 bytes at `addr` written to the low 16 bits of the `reg` register, its bits above kept. The
 generated `Instructions/Mov/Generated/RM` uses it.
 -/
-theorem mov_r16_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem mov_r16_m16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ)
+    (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (hsize : ctx.operand_size = 16)
     (haddr : ctx.address_size = asz) (hlock : ctx.lock_prefix_present = false)
@@ -88,9 +94,9 @@ theorem mov_r16_m16_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t)
-    (hlow : lin.toNat + 2 ≤ 2^32)
-    (hmem : ∀ i, i < 2 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hlow : lin.toNat + 2 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin 2) :
     (X86.Instructions.MOV_GPRv_MEMv_1 ip ctx mod reg rm).run s =
       let dst : Operand 16 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "load") dst

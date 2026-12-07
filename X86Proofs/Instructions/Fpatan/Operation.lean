@@ -32,7 +32,7 @@ theorem fpatan_operation [Bindings] (s : RamState) (x y : BitVec 80)
   pspec_run [FP87.Atan => X87BindOk.run (by exact hok),
     FP87.Is_Unmasked_Pre_Computation_Exception => isUnmaskedPre_masked _ _ (by exact hm),
     FP87.Process_Exceptions => processExceptions_run _ _ (by exact hm)]
-  simp only [Int.reduceToNat, extractLsb'_zero_self, oracleSkip_oracleSkip, Bool.not_false,
+  simp only [Int.reduceToNat, oracleSkip_oracleSkip, Bool.not_false,
     Bool.and_true]
   rfl
 

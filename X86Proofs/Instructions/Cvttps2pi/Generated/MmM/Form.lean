@@ -26,7 +26,7 @@ theorem cvttps2pi_mm_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec
     (X86.Instructions.CVTTPS2PI_MMXq_MEMq ip ctx mod reg rm).run s =
       let dst : Operand 64 := .mmx reg
       let x := (Operand.mem lin : Operand 64).read t
-      some (.ok (), writeResult
+      (.ok (), writeResult
         (mmxEnter ((Operand.mxcsr : Operand 32).write (dataAccess t "load")
           (mxOr t.MXCSR (cvttps2piFlags t.MXCSR x))))
         dst (cvttps2piSpec t.MXCSR x) next) := by
@@ -35,9 +35,10 @@ theorem cvttps2pi_mm_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec
   unfold X86.Instructions.CVTTPS2PI_MMXq_MEMq
   simp only [haddr, hlock, hosz, hrep]
   simp only [writeResult, mmxEnter, Operand.write_mmx, Operand.write_mxcsr]
-  pspec_run [
+  try simp only [bitSlice_get_bits_self]
+  spec_run [
     Effective_Address => hea,
-    Handle_RIP_Relative_Address => partialSpecM_liftM_run_of_ok hrip _,
+    Handle_RIP_Relative_Address => liftM_run_of_ok hrip _,
     X86.CR4.OSFXSR => cr4OSFXSR_run hsse,
     X86.CR0.EM => cr0EM_run hsse,
     X86.CR0.TS => cr0TS_run hsse,
