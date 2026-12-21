@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F 05`: `SYSCALL`
 
 The one place that looks inside lean-x86's opcode-`05` decoder (`Decode_Legacy_1_Opcode_05`) and
-its form selection (`Select_Legacy_1_Opcode_05`), architecture rule 5. `05` has no ModRM byte; in
+its form selection (`Select_Legacy_1_Opcode_05`). `05` has no ModRM byte; in
 64-bit mode the selection always picks `SYSCALL`, which the decoder runs at `ip + 1`. The dispatch
 to this decoder is `decodeLegacy1_run_of_opcode05` (`Step/Escape.lean`); a LinuxUser process's
 `syscall` step is `LinuxUserProofs/Instructions/Syscall.lean`.

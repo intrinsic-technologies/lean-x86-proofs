@@ -5,7 +5,7 @@ import X86Proofs.VM.Registry
 # `@[vm_env "f"]`: a fragment, checked at elaboration
 
 A registered theorem about `f` assumes the rest of the image through a fragment `Γ`
-(`VM/Env.lean`): its binders
+: its binders
 `(hlinked : Γ.Linked π img.code) (henv : Γ.Holds img π)`, and no binder about another function
 (`@[vm_spec]` refuses one, `VM/Registry.lean`). `Γ` is a declaration tagged `@[vm_env "f"]`, which
 records it (`EnvRecord`, `envExt`: its shape and sources, evaluated) and checks, at elaboration:
@@ -25,9 +25,9 @@ records it (`EnvRecord`, `envExt`: its shape and sources, evaluated) and checks,
   assumption names a registered corollary.
 - **The shape** (`VmEnvironmentFragment.shape`: callees' symbols and signatures, slots, constants)
   is the one of `f`'s frozen fragment, when the environment has one: a declaration tagged
-  `@[vm_env "f" frozen]`, the fragment of `f`'s code (R5 writes it beside a frozen lift, its
+  `@[vm_env "f" frozen]`, the fragment of `f`'s code (written beside a frozen lift, its
   callees' specs placeholders, no sources, no callee ranked).
-- **Ranked callees** (plan R10, `Callee.ranked`). A source may be a **ranked step**, a contract
+- **Ranked callees** (`Callee.ranked`). A source may be a **ranked step**, a contract
   concluding `Satisfies img "g" (S.atRank rank n)` for its binder `n` (`FnSpec.atRank`): its spec
   is then `S`, which the callee's must be, ranked or not; and a ranked callee's `rank` must be the
   step's `rank`, compared as the specs are. A ranked callee's source may also be a whole contract
@@ -60,7 +60,7 @@ def evalEnv (σ Γ : Expr) : MetaM (EnvShape × List (Option Name) × List Bool 
     ← EvalExpr.evalExpr (field ``VmEnvironmentFragment.ranks),
     ← EvalExpr.evalExpr (field ``VmEnvironmentFragment.calls))
 
-/-- Compatibility name for the original fragment reader. -/
+/-- `evalEnv` under another name. -/
 abbrev evalEnvUnsafe := evalEnv
 
 /-- A fragment's record from its shape, sources and ranked callees. -/
@@ -147,7 +147,7 @@ def checkSource (f : String) (σ c : Expr) (g : String) (src : Name) (ranked cal
   unless calls == (spec.contract == "SatisfiesCalls") do
     throwError "@[vm_env \"{f}\"]: callee `{g}`: its source `{src}` is a `{spec.contract}` contract, \
       but the callee {if calls then "supplies" else "does not supply"} a `calls` proposition"
-  -- a pure callee's premise (`Callee.holds`) is `Satisfies img g S`, which the emitter supplies
+  -- a pure callee's premise (`Callee.holds`) is `Satisfies img g S`, which `M.Specs` supplies
   -- with the source itself: a `SatisfiesK` source has another type, whatever its spec
   unless calls || spec.contract == "Satisfies" do
     throwError "@[vm_env \"{f}\"]: callee `{g}`: its source `{src}` is a `{spec.contract}` contract, \

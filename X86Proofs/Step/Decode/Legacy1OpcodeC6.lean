@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F C6`: `SHUFPD`, `SHUFPS`
 
 The one place that looks inside lean-x86's opcode-`C6` decoder (`Decode_Legacy_1_Opcode_C6`) and its
-form selection (`Select_Legacy_1_Opcode_C6`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_C6`). In 64-bit mode the selection
 picks `SHUFPD_XMMpd_XMMpd_IMMb` for `mod = 3` and `SHUFPD_XMMpd_MEMpd_IMMb` otherwise after `66`
 (with SSE2), `SHUFPS_XMMps_XMMps_IMMb` and `SHUFPS_XMMps_MEMps_IMMb` without `66` (with SSE)
 (`Instructions/Shufpd/Generated/{XXI,XMI}`, `Instructions/Shufps/Generated/{XXI,XMI}`). The decoder

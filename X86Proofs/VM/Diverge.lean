@@ -36,8 +36,8 @@ forever, every state of it at the next instruction of a thread the VM's run goes
   the image's code. `Image.Instrs.call_diverges`: with the return slot at RSP readable and the
   return address outside the code, lean-x86's return boundary of the call exists and the runner
   diverges there: `∃ boundary, Prelude.nearReturn64Boundary initial = .ok boundary ∧
-  Prelude.Diverges boundary initial panics`, a statement's divergence clause as written (P256's
-  `SigningDiverges`), for any `panics` the VM's run never puts the machine at.
+  Prelude.Diverges boundary initial panics`, a statement's divergence clause as written, for any
+  `panics` the VM's run never puts the machine at.
   `Image.Instrs.routine_diverges` takes the ABI half of a call (`FrameInfo.Pre`) instead.
 
 - **A contract of a function that never returns** (`SatisfiesNoReturn`, `VM/Compose.lean`), with a
@@ -242,7 +242,7 @@ theorem Image.Instrs.enterFn_diverges (G : Image.Instrs bareMachine img) {f : Sy
     {boundary : ReturnBoundary} (hout : ReturnOutside boundary img.code) :
     MachineDivergesAt boundary (Thread.RunAddr img t) s := by
   have hrel : ThreadRel G e.fn.sig.ret t s := by
-    refine ThreadRel.enterFn he ht hrip (fun i hi _ => regsOf_get s i hi) rfl
+    refine ThreadRel.enterFn he ht hrip (regsAt_regsOf _ s) rfl
       ⟨hready.ready, hready.sse⟩ hready.code (.nil ?_)
     rw [G.fnSig f e he]
     exact maskLe_of_testBit fun _ h => h
@@ -254,7 +254,7 @@ the library's entry assumptions (`EntryReady`), its return slot at RSP readable 
 address there outside the image's code, whose thread at its entry runs forever on the VM:
 lean-x86's return boundary of the call exists and the runner diverges there, never stopping at one
 of `panics`, addresses where the VM's run never puts the machine (`[]` for none). This is a
-statement's divergence clause as written, such as P256's `SigningDiverges initial`. -/
+statement's divergence clause as written. -/
 theorem Image.Instrs.call_diverges (G : Image.Instrs bareMachine img) {f : Sym}
     {e : Entry Ram} (he : img.entry f = some e) {initial : RamState}
     (hready : EntryReady img.code initial) (hrip : initial.RIP = e.addr)

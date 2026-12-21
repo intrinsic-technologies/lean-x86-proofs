@@ -13,7 +13,7 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 theorem afterStep_movs_rip [Bindings] {s : RamState} (h : ReadyToStep s) (length n : Nat)
     (ip : BitVec 64) :
     (afterStep s length fun t => movsSpec n { t with Next_IP := ip }).RIP = ip := by
-  simp [afterStep, finishStep, movsSpec, Operand.write, dataAccess, afterFetches,
+  simp [afterStep, finishStep, movsSpec, movsStrideSpec, Operand.write, dataAccess, afterFetches,
     beforeFetch, resetStepFields, h.ready.repeatClear, h.ready.msr]
 
 @[simp] theorem afterStep_movs_external (s : RamState) (length n : Nat) (ip : BitVec 64) :
@@ -31,13 +31,13 @@ theorem Operand.read_afterStep_movs_mem (s : RamState) (length : Nat) {n : Nat}
 theorem Operand.read_afterStep_movs_rsi (s : RamState) (length n : Nat) (ip : BitVec 64) :
     rsi.read (afterStep s length fun t => movsSpec n { t with Next_IP := ip }) = rsi.read s + BitVec.ofNat 64 (n / 8) := by
   rw [Operand.read_afterStep]
-  simp only [movsSpec, Operand.read_write_reg_of_ne _ (show (7 : BitVec 5) ≠ 6 by decide)]
+  simp only [movsSpec, movsStrideSpec, Operand.read_write_reg_of_ne _ (show (7 : BitVec 5) ≠ 6 by decide)]
   simp [afterFetches, beforeFetch, resetStepFields]
 
 theorem Operand.read_afterStep_movs_rdi (s : RamState) (length n : Nat) (ip : BitVec 64) :
     rdi.read (afterStep s length fun t => movsSpec n { t with Next_IP := ip }) = rdi.read s + BitVec.ofNat 64 (n / 8) := by
   rw [Operand.read_afterStep]
-  simp [movsSpec, afterFetches, beforeFetch, resetStepFields]
+  simp [movsSpec, movsStrideSpec, afterFetches, beforeFetch, resetStepFields]
 
 theorem AgreesExcept.afterStep_movs (s : RamState) (length n : Nat) (ip : BitVec 64) :
     AgreesExcept [.reg 6, .reg 7, .mem (rdi.read s) (n / 8), .rip] s

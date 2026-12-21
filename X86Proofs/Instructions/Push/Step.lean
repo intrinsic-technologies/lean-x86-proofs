@@ -4,7 +4,7 @@ import X86Proofs.Instructions.Push.Decode
 import X86Proofs.Instructions.Push.Form
 
 /-!
-# Layer 3: PUSH r64 step theorems
+# PUSH r64 step theorems
 
 - `push_r64_step`: `50+r` with no prefix, registers 0–7 (`push rbp` = `55`, `push rbx` = `53`).
 - `push_r64_rex_step`: `REX 50+r`, any of the 16 registers (`push r15` = `41 57`). Any REX byte:
@@ -25,10 +25,10 @@ variable {σ : Type} [PhysicalMemory σ]
   [events : Handle_Vectored_Event.Semantics σ]
 
 /--
-Layer 3 for `push r64` (`50+r` with no prefix), for any of the registers 0–7, on any machine with
+The step of `push r64` (`50+r` with no prefix), for any of the registers 0–7, on any machine with
 a data and a stack model. If the machine is ready to step, the opcode byte is at RIP below the
 model's limit and the 8 bytes at RSP - 8 can be written in place, then one `step` runs normally and
-its result is the layer-2 result (push of register `op & 7`) with `Next_IP` = RIP + 1, plus the
+its result is the form's result (push of register `op & 7`) with `Next_IP` = RIP + 1, plus the
 per-step housekeeping.
 -/
 theorem push_r64_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (s : X86.State σ)
@@ -48,7 +48,7 @@ theorem push_r64_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
   exact step_none_legacy0 s _ h op [] hop.legacyOpcode hcode hlow hdecode (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `push r64` (`REX 50+r`), for any REX byte and any of the 16 registers, on any machine
+The step of `push r64` (`REX 50+r`), for any REX byte and any of the 16 registers, on any machine
 with a data and a stack model: as `push_r64_step`, with the register extended by REX.B and
 `Next_IP` = RIP + 2.
 -/

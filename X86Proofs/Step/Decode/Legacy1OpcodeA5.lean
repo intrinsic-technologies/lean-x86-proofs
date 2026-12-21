@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F A5`: `SHLD r/m, r, CL`
 
 The one place that looks inside lean-x86's opcode-`A5` decoder (`Decode_Legacy_1_Opcode_A5`) and its
-form selection (`Select_Legacy_1_Opcode_A5`), architecture rule 5. The selection depends only on
+form selection (`Select_Legacy_1_Opcode_A5`). The selection depends only on
 `mod`: the register form (`mod = 3`, `SHLD_GPRv_GPRv_CL`, `Instructions/Shld/Generated/RRCl`) and
 the memory form (`SHLD_MEMv_GPRv_CL`, `Instructions/Shld/Generated/MRCl`). The forms read the count
 from CL. For each, a `selectLegacy1OpcodeA5_run_of_…` lemma gives the form the selection picks, and

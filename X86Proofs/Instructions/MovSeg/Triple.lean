@@ -1,6 +1,7 @@
 import X86Proofs.Instructions.MovLoad.Triple
 import X86Proofs.Instructions.Mov.Generated.MR.Step
 import X86Proofs.Instructions.Cmp.Generated.RM.Step
+import X86Proofs.Instructions.Sub.Generated.RM.Step
 import X86Proofs.Step.DecodeAt
 
 /-!
@@ -28,7 +29,7 @@ here read the base from the state they start in (`segBase (seg.read s)`), as the
   `cmp_r64_seg_m64_effect_step_data`, `cmp_r64_seg_m64_effect_exact_data`.
 
 The bare machine's `_seg` encodings of the families (`mov_r64_m64_seg_effect_step`, …, under
-`SegLoadPre` with the base a parameter) are not stated for any machine yet.
+`SegLoadPre` with the base a parameter) are stated for the bare machine only.
 -/
 
 namespace X86Proofs
@@ -84,6 +85,22 @@ def cmpR64SegM64Effect (p : BitVec 64) (len : Nat) (seg : SegReg) (dst : BitVec 
     (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
     (cmpR64SegM64Effect p len seg dst am s).components = [.flags, .rip] := rfl
 
+/-- The effect of `sub dst, qword seg:[am]` at `p`, an instruction of `len` bytes: RIP = `p + len`,
+register `dst` set to `dst` minus the 8 bytes at the base of `seg` plus the operand's address, and
+the status flags of that subtraction. -/
+def subR64SegM64Effect (p : BitVec 64) (len : Nat) (seg : SegReg) (dst : BitVec 5)
+    (am : AddrMode) (s : X86.State τ) : Effect :=
+  let a := (Operand.reg dst : Operand 64).read s
+  let b := (Operand.mem (segBase (seg.read s) + am.addr s (p + BitVec.ofNat 64 len)) :
+    Operand 64).read s
+  { rip := p + BitVec.ofNat 64 len
+    writes := [⟨(Operand.reg dst : Operand 64), a - b⟩]
+    flags := some (.ofStatusFlags (subSpec a b).2) }
+
+@[simp] theorem subR64SegM64Effect_components (p : BitVec 64) (len : Nat) (seg : SegReg)
+    (dst : BitVec 5) (am : AddrMode) (s : X86.State τ) :
+    (subR64SegM64Effect p len seg dst am s).components = [.reg dst, .flags, .rip] := rfl
+
 end Effects
 
 section Generic
@@ -133,7 +150,7 @@ theorem decodeLegacy0_run_of_seg_rex_8B_memory [Bindings] [MemoryModel σ] (s : 
   exact this
 
 /--
-Layer 3 for `mov r64, seg:[mem]` (`64`/`65`, `REX.W 8B /r`, `mod ≠ 3`) on any machine with a data
+The step of `mov r64, seg:[mem]` (`64`/`65`, `REX.W 8B /r`, `mod ≠ 3`) on any machine with a data
 model, for any destination of the 16 registers and any addressing shape `am`. If the machine is
 ready to step, the segment register `r` is ready for a data access (`SegReady`), the instruction
 is at RIP below the model's limit, and the 8 bytes at the segment's base plus
@@ -377,6 +394,83 @@ theorem cmp_r64_seg_m64_effect_exact_data [Bindings] [MemoryModel σ] [DataModel
       exact ⟨_, cmp_r64_seg_m64_step s h seg rex hrex reg am hv hx hb hcode hseg hread, rfl⟩)
     (fun _ _ => by simp [cmpR64SegM64Effect_components, Component.isMem])
 
+/-! ### `sub r64, seg:[am]` -/
+
+/-- The step of `sub r64, qword seg:[am]` from a state where its precondition holds. -/
+private theorem sub_r64_seg_m64_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State σ)
+    (h : ReadyToStep s) (seg : SegReg) (rex : UInt8) (hrex : RexWPrefix rex.toBitVec)
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX)
+    (hb : rexB rex.toBitVec = am.rexB)
+    (hcode : CodeIn (codeRange s.RIP (seg.prefixByte :: rex :: 0x2B :: am.modrm reg :: am.tail)) s)
+    (hseg : SegReady (seg.read s))
+    (hread : DataReadable s (segBase (seg.read s) + am.addrAt s (4 + am.tail.length)) 8) :
+    let ctx := segRexContext s.DS (seg.select (PrefixSegments.ofState s)) rex.toBitVec
+    let addr := segBase (seg.read s) + am.addrAt s (4 + am.tail.length)
+    let dst : Operand 64 := .reg (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
+    X86.Machine.step s translation events = some (.next (afterStep s (4 + am.tail.length) fun t =>
+      writeOutputs (dataAccess t "load") dst
+        (subSpec (dst.read t) ((Operand.mem addr : Operand 64).read t)) 0
+        (BitVec.add s.RIP (BitVec.ofNat 64 (4 + am.tail.length))))) := by
+  intro ctx addr dst
+  have hr := hrex.rexPrefix
+  have hlow : s.RIP.toNat + (4 + am.tail.length) ≤ memoryLimit σ := by
+    have := am.tail_length_le
+    have := hcode.below (by simp) (by simp; omega)
+    simp only [List.length_cons] at this
+    omega
+  have hstep := sub_r_m_step_data s h [seg.prefixByte, rex]
+    (by simp [seg.scanPrefix, hr.scanPrefix]) (by simp) 64 (.inl rfl)
+    (by rw [scanContext_seg_rex _ _ seg hr]; exact hrex.operand_size_seg _ _)
+    (by rw [scanContext_seg_rex _ _ seg hr]; rfl) (by rw [scanContext_seg_rex _ _ seg hr]; rfl)
+    (by rw [scanContext_seg_rex _ _ seg hr]; rfl) reg am hv
+    (by rw [scanContext_seg_rex _ _ seg hr]; exact SegAddrContext.seg_rex _ _ hseg _ am hx hb)
+    hcode.bytesAt hlow (by rw [scanContext_seg_rex _ _ seg hr, segAddr_segRexContext]; exact hread)
+  simp only [scanContext_seg_rex _ _ seg hr, segAddr_segRexContext] at hstep
+  exact hstep
+
+/-- The step of `sub r64, qword seg:[am]` (`64`/`65`, `REX.W 2B /r`, `mod ≠ 3`) at `p` on any
+machine with a data model: from a ready state with the instruction in memory, RIP = `p`, the segment
+usable and the 8 bytes at its base plus the operand's address readable (`DataSegLoadPre`), one
+`step` subtracts those bytes from the register (`subR64SegM64Effect`). -/
+theorem sub_r64_seg_m64_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (seg : SegReg) (rex : UInt8) (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepEffect (σ := σ)
+      (DataSegLoadPre p seg (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 8)
+      (codeRange p (seg.prefixByte :: rex :: 0x2B :: am.modrm reg :: am.tail))
+      (subR64SegM64Effect p (4 + am.tail.length) seg (gprNumber 0 (rexR rex.toBitVec) reg) am) := by
+  rintro s h hcode ⟨⟨hp, hread⟩, hseg⟩
+  subst hp
+  have hstep := sub_r64_seg_m64_step s h seg rex hrex reg am hv hx hb hcode hseg hread
+  dsimp only at hstep
+  have hdst : gprNumber (segRexContext s.DS (seg.select (PrefixSegments.ofState s))
+      rex.toBitVec).rex_r4 (segRexContext s.DS (seg.select (PrefixSegments.ofState s))
+      rex.toBitVec).rex_r3 reg = gprNumber 0 (rexR rex.toBitVec) reg := rfl
+  rw [hdst] at hstep
+  refine ⟨_, hstep, ReadyToStep.afterStep_loadWriteOutputs h _ _ _ _ _,
+    ⟨afterStep_loadWriteOutputs_rip h _ _ _ _ _, ?_, StatusFlagsOutcome.allows_store ?_ _,
+      AgreesExcept.afterStep_loadWriteOutputs s _ _ _ _ _⟩⟩
+  · show Operand.read _ _ = _
+    rw [Operand.read_afterStep]
+    simp only [Operand.read_writeOutputs_self, subSpec, Operand.read_afterFetches,
+      Operand.read_beforeFetch]
+    rfl
+  · exact StatusFlagsOutcome.allows_ofStatusFlags _
+
+/-- The step of `sub r64, qword seg:[am]` keeps memory, as its effect, which writes none, says. -/
+theorem sub_r64_seg_m64_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ] (p : BitVec 64)
+    (seg : SegReg) (rex : UInt8) (hrex : RexWPrefix rex.toBitVec) (reg : BitVec 3) (am : AddrMode)
+    (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX) (hb : rexB rex.toBitVec = am.rexB) :
+    StepExact (σ := σ)
+      (DataSegLoadPre p seg (fun s => am.addr s (p + BitVec.ofNat 64 (4 + am.tail.length))) 8)
+      (codeRange p (seg.prefixByte :: rex :: 0x2B :: am.modrm reg :: am.tail))
+      (subR64SegM64Effect p (4 + am.tail.length) seg (gprNumber 0 (rexR rex.toBitVec) reg) am) :=
+  StepExact.of_keeps (fun s h hcode hpre => by
+      obtain ⟨⟨hp, hread⟩, hseg⟩ := hpre
+      subst hp
+      exact ⟨_, sub_r64_seg_m64_step s h seg rex hrex reg am hv hx hb hcode hseg hread, rfl⟩)
+    (fun _ _ => by simp [subR64SegM64Effect_components, Component.isMem])
+
 end Generic
 
 /-! ### Locality -/
@@ -395,6 +489,11 @@ end Generic
     {len : Nat} {seg : SegReg} {dst : BitVec 5} {am : AddrMode} :
     Effect.Local (σ := τ) (cmpR64SegM64Effect p len seg dst am) := by
   effect_local [cmpR64SegM64Effect]
+
+@[x86_local] theorem subR64SegM64Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64}
+    {len : Nat} {seg : SegReg} {dst : BitVec 5} {am : AddrMode} :
+    Effect.Local (σ := τ) (subR64SegM64Effect p len seg dst am) := by
+  effect_local [subR64SegM64Effect]
 
 /-- `mov rax, fs:[0]` (`64 48 8B 04 25 00 00 00 00`), musl's read of its thread pointer: the
 absolute operand `[0]` (a SIB byte with no base and no index, `disp32`) behind the FS prefix. -/

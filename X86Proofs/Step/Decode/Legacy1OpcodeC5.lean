@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F C5`: `PEXTRW`
 
 The one place that looks inside lean-x86's opcode-`C5` decoder (`Decode_Legacy_1_Opcode_C5`) and its
-form selection (`Select_Legacy_1_Opcode_C5`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_C5`). In 64-bit mode the selection
 picks `PEXTRW_GPR32_XMMdq_IMMb` after `66` for `mod = 3`, with SSE2
 (`Instructions/Pextrw/Generated/RXI`), and without `66`, with MMX, the MMX form
 `PEXTRW_GPR32_MMXq_IMMb` (`Instructions/Pextrw/Generated/RMI`). The decoder may diverge

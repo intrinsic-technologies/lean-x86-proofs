@@ -4,7 +4,7 @@ import X86Proofs.Step.Fetch
 import X86Proofs.Step.StackModel
 
 /-!
-# Layer 2: relative branch forms
+# Relative branch forms
 
 The near relative branches fetch a displacement, set `Next_IP` past it and, if they branch, set
 RIP to `Next_IP` + the sign-extended displacement and `Branch_Taken` (so the step does not
@@ -19,13 +19,13 @@ nextIP` (as for a NOP).
   stated once, for the `JO` copies.
 - `jmp_rel8_form` / `jmp_rel32_form`: `JMP_RELBRb_1` (`EB rel8`) and `JMP_RELBRd` (`E9 rel32`),
   always taken.
-- `jmp_operation_abs`: `JMP_NEAR` with an absolute target (`FF /4`, register or memory), for the
-  generated `Instructions/Jmp`.
+- `jmp_operation_abs`: `JMP_NEAR` with an absolute target (`FF /4`, register or memory), for
+  `Instructions/Jmp`.
 
 A taken branch checks that the target is canonical (`Check_New_RIP`); `checkNewRIP_run_data`
 passes it on any machine for a target below the model's limit (the data model's canonicality of a
 1-byte access, `isCanonicalWrtPagingMode_zero_run`), `checkNewRIP_run` on the bare machine for a
-target below 4 GiB (`BranchReady`, for the forms still stated there). `JMP_NEAR` also asks whether
+target below 4 GiB (`BranchReady`, for the forms stated there). `JMP_NEAR` also asks whether
 CET end-branch tracking is on (`isEndBranchEnabledAndNotSuppressed_run_of_cet`: not with
 `CR4.CET` clear, which `StackModel.dataReady_cet` gives).
 
@@ -194,7 +194,7 @@ theorem jcc_tail [Bindings] [MemoryModel σ] [DataModel σ] (v : X86.State σ)
   cases condHolds cc (StatusFlags.ofRFLAGS v.RFLAGS) <;> rfl
 
 /--
-Layer 2 for `Jcc rel8` (`JO_RELBRb_0`, and its per-condition copies by `rfl`), on any machine with
+The form of `Jcc rel8` (`JO_RELBRb_0`, and its per-condition copies by `rfl`), on any machine with
 a data model: `ip` is the address of the displacement byte. If fetching it returns `disp` and
 leaves `v` (in 64-bit mode, ready for data accesses), the form branches to `ip + 1 + sext disp`
 (below the model's limit) if `condHolds` of the opcode's low four bits holds of the flags, else
@@ -219,7 +219,7 @@ theorem jcc_rel8_form [Bindings] [MemoryModel σ] [DataModel σ] (u v : X86.Stat
     (value := BitVec.add ip 1#64) rfl).trans ?_
   exact jcc_tail v ctx (op.extractLsb' 0 4) _ (disp.signExtend 64) hmode hready htarget
 
-/-- Layer 2 for `Jcc rel32` (`JO_RELBRd_0`, `0F 80+cc`, and its per-condition copies by `rfl`): as
+/-- The form of `Jcc rel32` (`JO_RELBRd_0`, `0F 80+cc`, and its per-condition copies by `rfl`): as
 `jcc_rel8_form` with a 32-bit displacement at `ip`; `Next_IP` is `ip + 4`. -/
 theorem jcc_rel32_form [Bindings] [MemoryModel σ] [DataModel σ] (u v : X86.State σ)
     (ip : BitVec 64) (ctx : Instruction_Context)
@@ -303,7 +303,7 @@ theorem jmp_operation_abs [Bindings] [MemoryModel σ] [DataModel σ] [StackModel
   refine (specM_bind_run _ _ hend).trans ?_
   rfl
 
-/-- Layer 2 for `JMP rel8` (`JMP_RELBRb_1`, `EB`), on any machine with a data and a stack model:
+/-- The form of `JMP rel8` (`JMP_RELBRb_1`, `EB`), on any machine with a data and a stack model:
 `ip` is the address of the displacement byte; the form branches to `ip + 1 + sext disp`. -/
 theorem jmp_rel8_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (u v : X86.State σ)
     (ip : BitVec 64) (ctx : Instruction_Context)
@@ -323,7 +323,7 @@ theorem jmp_rel8_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
     (value := BitVec.add ip 1#64) rfl).trans ?_
   exact jmp_tail v ctx _ (disp.signExtend 64) hmode hready htarget
 
-/-- Layer 2 for `JMP rel32` (`JMP_RELBRd`, `E9`): as `jmp_rel8_form` with a 32-bit displacement;
+/-- The form of `JMP rel32` (`JMP_RELBRd`, `E9`): as `jmp_rel8_form` with a 32-bit displacement;
 `Next_IP` is `ip + 4`. -/
 theorem jmp_rel32_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (u v : X86.State σ)
     (ip : BitVec 64) (ctx : Instruction_Context)

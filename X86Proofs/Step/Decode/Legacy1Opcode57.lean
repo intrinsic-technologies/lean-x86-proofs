@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 57`: `XORPS`, `XORPD`
 
 The one place that looks inside lean-x86's opcode-`57` decoder (`Decode_Legacy_1_Opcode_57`) and its
-form selection (`Select_Legacy_1_Opcode_57`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_57`). In 64-bit mode the selection
 picks, without `66` and with SSE, `XORPS_XMMxud_XMMxud` for `mod = 3` and `XORPS_XMMxud_MEMxud`
 otherwise (`Instructions/Xorps`, `Instructions/XorpsLoad`, hand-written); after `66` and with SSE2,
 `XORPD_XMMxuq_XMMxuq` for `mod = 3` and `XORPD_XMMxuq_MEMxuq` otherwise

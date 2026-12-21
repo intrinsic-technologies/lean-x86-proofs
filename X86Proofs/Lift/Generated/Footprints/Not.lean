@@ -40,6 +40,12 @@ theorem notR8NoRexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 6
   ⟨.ofLocal notR8NoRexEffect_local, by lift_reads [notR8NoRexEffect], by lift_closed, by lift_params,
     by lift_components [notR8NoRexEffect_components]⟩
 
+theorem notMEffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (notMEffect p len 16 am) (addrRegs am) []
+      [.rip] :=
+  ⟨.ofLocal notMEffect_local16, by lift_reads [notMEffect], by lift_closed, by lift_params,
+    by lift_components [notMEffect_components]⟩
+
 theorem notMEffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
     EffectFootprint (σ := σ) p (notMEffect p len 32 am) (addrRegs am) []
       [.rip] :=

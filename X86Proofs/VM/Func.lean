@@ -37,13 +37,13 @@ it is an address: it is generic in its placement.
   every register `abi` fixes (decided with `maskLe`). `FnSig.ofKeys` is a signature map from a
   list of names' keys, System V's for a name not listed.
 - **Functions.** `Func σ` is a placed function's blocks, instruction counts, liveness, signature
-  and entry block; `LiftedFn σ` is a function as the generator writes it: its name, its code, its
+  and entry block; `LiftedFn σ` is a lifted function: its name, its code, its
   signature and its IR for every placement.
 
 Lookups by name go through `lookupBy`, a `List.find?` on a key, whose result is proved by
 membership once the keys are known to be distinct (`lookupBy_of_mem`), so that no proof compares
-strings in a `match` (doc section 8, "Symbols are strings"). That the names of a literal list are
-distinct is decided once, on numbers: `Sym.nodup_of_keys` from `natDistinct` of the names' keys
+strings in a `match`. That the names of a literal list are distinct is decided once, on numbers:
+`Sym.nodup_of_keys` from `natDistinct` of the names' keys
 (`symKey`), which sorts the numbers rather than comparing every pair of strings.
 -/
 
@@ -86,7 +86,7 @@ abbrev Body (σ : Type) (n : Nat := Reg.count) :=
 the left subtree's entry `k`, entry `2k + 2` the right subtree's. A lookup (`get`) takes about
 `log₂ n` steps where a list's `getD` takes `n`, so that the address of an instruction deep in a
 long function evaluates in a few steps (`decide`, `rfl`, the kernel), whatever the function's
-length. `ofList` builds one from a list (`get_ofList`); `tools/lift` writes it as a literal. -/
+length. `ofList` builds one from a list (`get_ofList`); a lifted program writes it as a literal. -/
 inductive NatTable where
   | nil
   | node (v : Nat) (l r : NatTable)
@@ -222,14 +222,14 @@ structure FuncCode where
   the placement must put `S` there. -/
   links : List (Nat × Sym) := []
   /-- The instructions' offsets (`instrs`') as a balanced table, which `Placement.pc` reads in
-  `log n` steps (`NatTable.get_ofList`: by default the table of `instrs`' offsets; `tools/lift`
-  writes it as a literal, so that no lookup builds it). -/
+  `log n` steps (`NatTable.get_ofList`: by default the table of `instrs`' offsets; a lifted
+  program writes it as a literal, so that no lookup builds it). -/
   offsets : NatTable := .ofList (instrs.map Prod.fst)
   /-- Block `b`: the index of its first instruction, as a balanced table, which
-  `Placement.blockAddr` reads in `log n` steps (`tools/lift` writes it as a literal; the registry
-  records its list, `NatTable.toList`): a list's `getD` takes `b` steps for block `b`, so that a
-  function's blocks would take a square of them, and the elaborator runs out of recursion depth
-  past a few hundred. -/
+  `Placement.blockAddr` reads in `log n` steps (a lifted program writes it as a literal; the
+  registry records its list, `NatTable.toList`): a list's `getD` takes `b` steps for block `b`, so
+  that a function's blocks would take a square of them, and the elaborator runs out of recursion
+  depth past a few hundred. -/
   firsts : NatTable
   deriving Inhabited
 
@@ -365,8 +365,8 @@ strings in the kernel expands both literals to their UTF-8 bytes, so a few hundr
 of seconds. Instead each symbol is turned into a number once (`symKey`, its bytes), and the numbers
 are sorted by a merge sort with structural recursion (`natSort`, which the kernel reduces) and
 checked ascending (`natDistinct`, `nodup_of_natDistinct`): `n log n` comparisons of numbers.
-`Sym.nodup_of_keys` gives distinct names from distinct keys; a generated table proves it once with
-`decide +kernel`. -/
+`Sym.nodup_of_keys` gives distinct names from distinct keys; a lifted program proves it once for
+its table with `decide +kernel`. -/
 
 /-- Merge two lists of numbers by `Nat.ble`, in at most `fuel` steps (then they are appended). -/
 def natMerge : Nat → List Nat → List Nat → List Nat
@@ -469,8 +469,7 @@ theorem Sym.nodup_of_keys {α : Type} {l : List α} {name : α → Sym}
 
 /-- A symbol map from a table of symbols' keys (`symKey`) and addresses (`0` for a symbol not
 listed): a lookup computes the symbol's key once and compares numbers. Comparing strings, as
-`symOf` does, expands both literals for every row, in the kernel and by `decide` alike: 100 lookups
-in P256's table of 113 names take 7.4 s through `symOf` and 0.45 s through `symOfKeys`. -/
+`symOf` does, expands both literals for every row, in the kernel and by `decide` alike. -/
 def Placement.symOfKeys (table : List (Nat × BitVec 64)) (s : Sym) : BitVec 64 :=
   ((lookupBy Prod.fst table (symKey s)).map Prod.snd).getD 0
 
@@ -556,7 +555,7 @@ structure Func (σ : Type) where
   sig : FnSig
   entry : Nat := 0
 
-/-- A lifted function as the generator writes it: its name, its code, its signature, and its
+/-- A lifted function: its name, its code, its signature, and its
 blocks at every placement. -/
 structure LiftedFn (σ : Type) where
   name : Sym

@@ -40,9 +40,9 @@ open X86 X86.Machine X86.UserProcess
 
 variable {σ : Type} [PhysicalMemory σ]
 
-/-- A part of the state an instruction may write: a *location* in the vocabulary of
-architecture.md §3 (Dafny's and Vale's `modifies` clauses). A list of them is a write
-*footprint* (`Effect.components`, `AgreesExcept`). -/
+/-- A part of the state an instruction may write: a *location* in the sense of
+Dafny's and Vale's `modifies` clauses. A list of them is a write *footprint* (`Effect.components`,
+`AgreesExcept`). -/
 inductive Component where
   /-- General-purpose register number `r` (all 64 bits). -/
   | reg (r : BitVec 5)

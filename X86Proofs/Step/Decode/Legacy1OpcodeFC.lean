@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F FC`: `PADDB`
 
 The one place that looks inside lean-x86's opcode-`FC` decoder (`Decode_Legacy_1_Opcode_FC`) and its
-form selection (`Select_Legacy_1_Opcode_FC`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_FC`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PADDB_XMMdq_XMMdq` for `mod = 3` and `PADDB_XMMdq_MEMdq` otherwise
 (`Instructions/Paddb/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Paddb/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeFC_run_of_…` lemma gives

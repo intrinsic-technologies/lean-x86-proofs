@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `AC`: `LODSB`, `REP LODSB` (`F3` and `F2`)
 
 The one place that looks inside lean-x86's opcode-`AC` decoder (`Decode_Legacy_0_Opcode_AC`) and its
-form selection (`Select_Legacy_0_Opcode_AC`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_0_Opcode_AC`). In 64-bit mode the selection
 picks `LODSB` without a REP prefix (`Instructions/Lods/Generated/Str`) and `REP_LODSB_0` after `F3`
 (`Instructions/Lods/Generated/Rep`), and `REP_LODSB_1` after `F2` (the same operation;
 `Instructions/Lods/Generated/RepF2`). For each form, a `selectLegacy0OpcodeAC_run_of_…` lemma gives

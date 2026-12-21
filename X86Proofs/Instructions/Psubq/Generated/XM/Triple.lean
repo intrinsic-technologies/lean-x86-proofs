@@ -1,4 +1,5 @@
 
+import X86Proofs.Instructions.Psubq.Generated.DataLoad.Triple
 import X86Proofs.Instructions.Psubq.Generated.XM.Step
 import X86Proofs.Instructions.Psubq.Generated.XM.Encode
 import X86Proofs.Program.Effect
@@ -8,16 +9,9 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
 
-def psubqXmmM128Effect (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode)
-    (s : RamState) : Effect :=
-  let a := (Operand.xmm dst : Operand 128).read s
-  let b := (Operand.mem (am.addr s (p + BitVec.ofNat 64 len)) : Operand 128).read s
-  { rip := p + BitVec.ofNat 64 len
-    writes := [⟨(Operand.xmm dst : Operand 128), psubSpec 64 a b⟩] }
-
-@[simp] theorem psubqXmmM128Effect_components (p : BitVec 64) (len : Nat) (dst : BitVec 5)
-    (am : AddrMode) (s : RamState) :
-    (psubqXmmM128Effect p len dst am s).components = [.xmm dst, .rip] := rfl
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
 
 def psubqXmmM128SegEffect (p : BitVec 64) (len : Nat) (base : BitVec 64) (dst : BitVec 5)
     (am : AddrMode) (s : RamState) : Effect :=
@@ -405,9 +399,9 @@ theorem psubq_xmm_m128_a32_triple [Bindings] (p : BitVec 64) (dst : BitVec 4) (a
 
 attribute [x86_compose] psubqXmmM128Effect
 
-@[x86_local] theorem psubqXmmM128Effect_local {p : BitVec 64} {len : Nat} {dst : BitVec 5}
+@[x86_local] theorem psubqXmmM128Effect_local {τ : Type} [PhysicalMemory τ] {p : BitVec 64} {len : Nat} {dst : BitVec 5}
     {am : AddrMode} :
-    Effect.Local (psubqXmmM128Effect p len dst am) := by
+    Effect.Local (σ := τ) (psubqXmmM128Effect p len dst am) := by
   effect_local [psubqXmmM128Effect]
 
 attribute [x86_compose] psubqXmmM128SegEffect

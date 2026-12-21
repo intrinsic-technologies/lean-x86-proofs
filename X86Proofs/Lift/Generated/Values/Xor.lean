@@ -471,6 +471,30 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
     Op.eval code (.exec p (fun s => s.RIP = p) (xorRaxImm32Effect p imm) R) args mem = some (⟨1, 0⟩, mem) :=
   Op.eval_exec_rip (by lift_no_mem [xorRaxImm32Effect_components])
 
+@[cfg_eval] theorem_by xorR16M16Effect_dst {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.reg (.gpr dst)).value (xorR16M16Effect p len dst am t) t' = _ := by lift_value [xorR16M16Effect]
+
+@[cfg_eval] theorem_by xorR16M16Effect_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .CF).value (xorR16M16Effect p len dst am t) t' = _ := by lift_value [xorR16M16Effect]
+
+@[cfg_eval] theorem_by xorR16M16Effect_PF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .PF).value (xorR16M16Effect p len dst am t) t' = _ := by lift_value [xorR16M16Effect]
+
+@[cfg_eval] theorem_by xorR16M16Effect_ZF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .ZF).value (xorR16M16Effect p len dst am t) t' = _ := by lift_value [xorR16M16Effect]
+
+@[cfg_eval] theorem_by xorR16M16Effect_SF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .SF).value (xorR16M16Effect p len dst am t) t' = _ := by lift_value [xorR16M16Effect]
+
+@[cfg_eval] theorem_by xorR16M16Effect_OF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .OF).value (xorR16M16Effect p len dst am t) t' = _ := by lift_value [xorR16M16Effect]
+
+@[cfg_eval ↓] theorem xorR16M16Effect_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (L : Nat) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (LoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 L)) 2) (xorR16M16Effect p len dst am) R) args mem =
+      if LoadOk mem (am.addr (Op.state p R args mem) (p + BitVec.ofNat 64 L)) 2 then
+        some (⟨1, 0⟩, mem) else none :=
+  Op.eval_exec_load (by lift_no_mem [xorR16M16Effect_components])
+
 @[cfg_eval] theorem_by xorR32M32Effect_dst {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
     (EffectPart.reg (.gpr dst)).value (xorR32M32Effect p dst am t) t' = _ := by lift_value [xorR32M32Effect, movLoadLen]
 
@@ -612,6 +636,30 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
         some (⟨1, 0⟩, mem) else none :=
   Op.eval_exec_load (by lift_no_mem [xorR8M8NoRexEffect_components])
 
+@[cfg_eval] theorem_by xorMREffect16_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .CF).value (xorMREffect p len 16 src am t) t' = _ := by lift_value [xorMREffect]
+
+@[cfg_eval] theorem_by xorMREffect16_PF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .PF).value (xorMREffect p len 16 src am t) t' = _ := by lift_value [xorMREffect]
+
+@[cfg_eval] theorem_by xorMREffect16_ZF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .ZF).value (xorMREffect p len 16 src am t) t' = _ := by lift_value [xorMREffect]
+
+@[cfg_eval] theorem_by xorMREffect16_SF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .SF).value (xorMREffect p len 16 src am t) t' = _ := by lift_value [xorMREffect]
+
+@[cfg_eval] theorem_by xorMREffect16_OF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .OF).value (xorMREffect p len 16 src am t) t' = _ := by lift_value [xorMREffect]
+
+@[cfg_eval ↓] theorem_by xorMREffect16_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t : X86.State σ) :
+    (applyWrites t (xorMREffect p len 16 src am t).writes).external = _ := by lift_value [xorMREffect]
+
+@[cfg_eval ↓] theorem_by xorMREffect16_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (xorMREffect p len 16 src am) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [xorMREffect]
+  · simp only [xorMREffect_components]; rfl
+
 @[cfg_eval] theorem_by xorMREffect32_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
     (EffectPart.flag .CF).value (xorMREffect p len 32 src am t) t' = _ := by lift_value [xorMREffect]
 
@@ -732,6 +780,30 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
   · lift_value [xorM8Imm8Effect]
   · simp only [xorM8Imm8Effect_components]; rfl
 
+@[cfg_eval] theorem_by xorMImm8Effect16_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
+    (EffectPart.flag .CF).value (xorMImm8Effect p len 16 am imm t) t' = _ := by lift_value [xorMImm8Effect]
+
+@[cfg_eval] theorem_by xorMImm8Effect16_PF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
+    (EffectPart.flag .PF).value (xorMImm8Effect p len 16 am imm t) t' = _ := by lift_value [xorMImm8Effect]
+
+@[cfg_eval] theorem_by xorMImm8Effect16_ZF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
+    (EffectPart.flag .ZF).value (xorMImm8Effect p len 16 am imm t) t' = _ := by lift_value [xorMImm8Effect]
+
+@[cfg_eval] theorem_by xorMImm8Effect16_SF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
+    (EffectPart.flag .SF).value (xorMImm8Effect p len 16 am imm t) t' = _ := by lift_value [xorMImm8Effect]
+
+@[cfg_eval] theorem_by xorMImm8Effect16_OF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
+    (EffectPart.flag .OF).value (xorMImm8Effect p len 16 am imm t) t' = _ := by lift_value [xorMImm8Effect]
+
+@[cfg_eval ↓] theorem_by xorMImm8Effect16_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t : X86.State σ) :
+    (applyWrites t (xorMImm8Effect p len 16 am imm t).writes).external = _ := by lift_value [xorMImm8Effect]
+
+@[cfg_eval ↓] theorem_by xorMImm8Effect16_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (xorMImm8Effect p len 16 am imm) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [xorMImm8Effect]
+  · simp only [xorMImm8Effect_components]; rfl
+
 @[cfg_eval] theorem_by xorMImm8Effect32_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
     (EffectPart.flag .CF).value (xorMImm8Effect p len 32 am imm t) t' = _ := by lift_value [xorMImm8Effect]
 
@@ -779,6 +851,30 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
   rewrite [Op.eval_exec_store fun _ => ?_]
   · lift_value [xorMImm8Effect]
   · simp only [xorMImm8Effect_components]; rfl
+
+@[cfg_eval] theorem_by xorM16Imm16Effect_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t t' : X86.State σ) :
+    (EffectPart.flag .CF).value (xorM16Imm16Effect p len am imm t) t' = _ := by lift_value [xorM16Imm16Effect]
+
+@[cfg_eval] theorem_by xorM16Imm16Effect_PF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t t' : X86.State σ) :
+    (EffectPart.flag .PF).value (xorM16Imm16Effect p len am imm t) t' = _ := by lift_value [xorM16Imm16Effect]
+
+@[cfg_eval] theorem_by xorM16Imm16Effect_ZF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t t' : X86.State σ) :
+    (EffectPart.flag .ZF).value (xorM16Imm16Effect p len am imm t) t' = _ := by lift_value [xorM16Imm16Effect]
+
+@[cfg_eval] theorem_by xorM16Imm16Effect_SF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t t' : X86.State σ) :
+    (EffectPart.flag .SF).value (xorM16Imm16Effect p len am imm t) t' = _ := by lift_value [xorM16Imm16Effect]
+
+@[cfg_eval] theorem_by xorM16Imm16Effect_OF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t t' : X86.State σ) :
+    (EffectPart.flag .OF).value (xorM16Imm16Effect p len am imm t) t' = _ := by lift_value [xorM16Imm16Effect]
+
+@[cfg_eval ↓] theorem_by xorM16Imm16Effect_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t : X86.State σ) :
+    (applyWrites t (xorM16Imm16Effect p len am imm t).writes).external = _ := by lift_value [xorM16Imm16Effect]
+
+@[cfg_eval ↓] theorem_by xorM16Imm16Effect_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (xorM16Imm16Effect p len am imm) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [xorM16Imm16Effect]
+  · simp only [xorM16Imm16Effect_components]; rfl
 
 @[cfg_eval] theorem_by xorMImm32Effect32_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 32) (t t' : X86.State σ) :
     (EffectPart.flag .CF).value (xorMImm32Effect p len 32 am imm t) t' = _ := by lift_value [xorMImm32Effect]

@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 5A`: `CVTPS2PD`, `CVTPD2PS`, `CVTSS2SD`, `CVTSD2SS`
 
 The one place that looks inside lean-x86's opcode-`5A` decoder (`Decode_Legacy_1_Opcode_5A`) and its
-form selection (`Select_Legacy_1_Opcode_5A`), architecture rule 5. For each form the library uses, a
+form selection (`Select_Legacy_1_Opcode_5A`). For each form the library uses, a
 `selectLegacy1Opcode5A_run_of_…` lemma gives the form the selection picks (by the `66` and REP
 prefixes, `mod`, and the CPUID feature it requires), and a `decodeLegacy1Opcode5A_run_of_…` lemma
 runs the decoder (from the ModRM fetch at `ip + 1`, `ip` the second opcode byte's address) to the

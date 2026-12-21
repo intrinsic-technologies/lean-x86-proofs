@@ -98,6 +98,17 @@ theorem shrR8ClNoRexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec
   ⟨.ofLocal shrR8ClNoRexEffect_local, by lift_reads [shrR8ClNoRexEffect, shrR8NoRexEffect, shrFlags], by lift_closed, by lift_params,
     by lift_components [shrR8ClNoRexEffect_components]⟩
 
+theorem shrMEffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) :
+    EffectFootprint (σ := σ) p (shrMEffect p len 16 am c) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal shrMEffect_local16, by lift_reads [shrMEffect, shrFlags], by lift_closed, by lift_params,
+    by lift_components [shrMEffect_components]⟩
+
+theorem shrMEffect16_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (hc : c ≠ 0) :
+    ∀ f ∈ ([.CF, .PF, .ZF, .SF, .OF] : List StatusFlag),
+      FlagFresh (σ := σ) [] (shrMEffect p len 16 am c) f := by
+  lift_fresh [shrMEffect, shrFlags]
+
 theorem shrMEffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) :
     EffectFootprint (σ := σ) p (shrMEffect p len 32 am c) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
       [.flags, .rip] :=
@@ -119,6 +130,12 @@ theorem shrMEffect64_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len 
     ∀ f ∈ ([.CF, .PF, .ZF, .SF, .OF] : List StatusFlag),
       FlagFresh (σ := σ) [] (shrMEffect p len 64 am c) f := by
   lift_fresh [shrMEffect, shrFlags]
+
+theorem shrMClEffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (shrMClEffect p len 16 am) (([.gpr 1, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal shrMClEffect_local16, by lift_reads [shrMClEffect, shrMEffect, shrFlags], by lift_closed, by lift_params,
+    by lift_components [shrMClEffect_components]⟩
 
 theorem shrMClEffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
     EffectFootprint (σ := σ) p (shrMClEffect p len 32 am) (([.gpr 1, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []

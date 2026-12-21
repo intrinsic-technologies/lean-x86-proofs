@@ -1,4 +1,5 @@
 import X86Proofs.Lift.Footprint
+import X86Proofs.Instructions.Paddw.Generated.XM.Triple
 import X86Proofs.Instructions.Paddw.Generated.XX.Triple
 import X86Proofs.Lift.Sse
 
@@ -11,5 +12,11 @@ theorem paddwXmmXmmEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 
       [.xmm dst, .rip] :=
   ⟨.ofLocal paddwXmmXmmEffect_local, by lift_reads [paddwXmmXmmEffect, Operand.read_xmm128_get], by lift_closed, by lift_params,
     by lift_components [paddwXmmXmmEffect_components]⟩
+
+theorem paddwXmmM128Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (paddwXmmM128Effect p len dst am) (([.xmm dst] : List Reg) ++ addrRegs am) []
+      [.xmm dst, .rip] :=
+  ⟨.ofLocal paddwXmmM128Effect_local, by lift_reads [paddwXmmM128Effect, Operand.read_xmm128_get], by lift_closed, by lift_params,
+    by lift_components [paddwXmmM128Effect_components]⟩
 
 end X86Proofs.Lift

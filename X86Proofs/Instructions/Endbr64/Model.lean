@@ -16,8 +16,7 @@ A LinuxUser process's instance is `LinuxUserProofs.endBranchModel` (its `CR4` is
 CPL 3 in a ready state).
 
 Choice: this is a separate class rather than two more fields of `MemoryModel` (which every machine
-would then have to give, and which would change a shared class); folding it into `MemoryModel`
-later only changes where the two facts come from.
+would then have to give, and which would change a shared class).
 -/
 
 namespace X86Proofs

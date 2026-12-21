@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F 6E`: `MOVD`/`MOVQ xmm, r/m` and `mm, r/m`
 
 The one place that looks inside lean-x86's opcode-`6E` decoder (`Decode_Legacy_1_Opcode_6E`) and its
-form selection (`Select_Legacy_1_Opcode_6E`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_6E`). In 64-bit mode the selection
 picks `MOVD_XMMdq_GPR32_0` after `66` without REX.W and `MOVQ_XMMdq_GPR64` after `66` with REX.W,
 for `mod = 3`, with SSE2 (`Instructions/Movd/Generated/XR`, `Instructions/Movq/Generated/XR`), and
 `MOVD_XMMdq_MEMd_1` / `MOVQ_XMMdq_MEMq_0F6E_0` for `mod ≠ 3` (`Instructions/Movd/Generated/XM`,

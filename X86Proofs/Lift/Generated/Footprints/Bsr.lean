@@ -24,6 +24,12 @@ theorem bsrR64R64Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64
   ⟨.ofLocal bsrR64R64Effect_local, by lift_reads [bsrR64R64Effect], by lift_closed, by lift_params,
     by lift_components [bsrR64R64Effect_components]⟩
 
+theorem bsrR16M16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (bsrR16M16Effect p len dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []
+      [.reg dst, .flags, .rip] :=
+  ⟨.ofLocal bsrR16M16Effect_local, by lift_reads [bsrR16M16Effect], by lift_closed, by lift_params,
+    by lift_components [bsrR16M16Effect_components]⟩
+
 theorem bsrR32M32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (bsrR32M32Effect p len dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []
       [.reg dst, .flags, .rip] :=

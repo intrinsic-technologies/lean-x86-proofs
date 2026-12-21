@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `87`: `XCHG r/m, r`
 
 The one place that looks inside lean-x86's opcode-`87` decoder (`Decode_Legacy_0_Opcode_87`) and its
-form selection (`Select_Legacy_0_Opcode_87`), architecture rule 5. With a register operand (`mod =
+form selection (`Select_Legacy_0_Opcode_87`). With a register operand (`mod =
 3`) the selection picks `XCHG_GPRv_GPRv` (`Instructions/Xchg/Generated/RR`). The memory forms
 (`XCHG_MEMv_GPRv_0` with LOCK, `XCHG_MEMv_GPRv_1` without, `Instructions/Xchg/Generated/MRLock`
 and `MR`) both access memory as a locked read-modify-write (`Logical_Mem_Read` with

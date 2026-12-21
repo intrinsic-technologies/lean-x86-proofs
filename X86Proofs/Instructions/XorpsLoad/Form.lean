@@ -2,7 +2,7 @@ import X86Proofs.Instructions.Movups.Form
 import X86Proofs.Instructions.Xorps.Form
 
 /-!
-# Layer 2: `XORPS_XMMxud_MEMxud` (`0F 57 /r`, memory operand)
+# `XORPS_XMMxud_MEMxud` (`0F 57 /r`, memory operand): form theorems
 
 `xorps xmm, m128`: compute the address, read the destination (`reg`) XMM register, pass the
 prefix checks (no `F2`/`F3`, LOCK or `66`) and the SSE control-register checks, read 16 bytes at
@@ -19,13 +19,15 @@ namespace X86Proofs
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
 /--
-Layer 2 for `XORPS_XMMxud_MEMxud` (`0F 57 /r`, `mod ≠ 3`) through any segment (an FS/GS override
+The form of `XORPS_XMMxud_MEMxud` (`0F 57 /r`, `mod ≠ 3`) through any segment (an FS/GS override
 or the flat data segment): as `movups_xmm_m_seg_form`, with the 16 bytes at the linear address
 `lin` also aligned (`lin % 16 = 0`): the form succeeds and equals: read them
 (`dataAccess t "load"`), set `Next_IP := next`, and write the `reg` XMM register (as in `t`) xor
 the loaded value to that register.
 -/
-theorem xorps_xmm_m_seg_form [Bindings] (s t : RamState) (ip : BitVec 64)
+theorem xorps_xmm_m_seg_form {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3)
     (haddr : ctx.address_size = 64) (hrep : ctx.rep_prefix = 0)
     (hlock : ctx.lock_prefix_present = false) (hosz : ctx.osz_prefix_present = false)
@@ -34,9 +36,9 @@ theorem xorps_xmm_m_seg_form [Bindings] (s t : RamState) (ip : BitVec 64)
     (hea : (Effective_Address 64 ctx mod rm 1 ip).run s = (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address 64 isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t) (hsse : Prelude.SupportedSSE Bindings.processor t)
-    (halign : lin.toNat % 16 = 0) (hlow : lin.toNat + 16 ≤ 2^32)
-    (hmem : ∀ i, i < 16 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t) (hsse : Prelude.SupportedSSE Bindings.processor t)
+    (halign : lin.toNat % 16 = 0) (hlow : lin.toNat + 16 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin 16) :
     (X86.Instructions.XORPS_XMMxud_MEMxud ip ctx mod reg rm).run s =
       let dst : Operand 128 := .xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       (.ok (), writeResult (dataAccess t "load") dst
@@ -59,7 +61,7 @@ theorem xorps_xmm_m_seg_form [Bindings] (s t : RamState) (ip : BitVec 64)
   simp only [writeResult, Operand.write_xmm, Operand.read_xmm, concatBits_gprNumber]
 
 /--
-Layer 2 for `XORPS_XMMxud_MEMxud` (`0F 57 /r`, `mod ≠ 3`). As `movups_xmm_m_form`, with the 16 bytes
+The form of `XORPS_XMMxud_MEMxud` (`0F 57 /r`, `mod ≠ 3`). As `movups_xmm_m_form`, with the 16 bytes
 at `addr` also aligned (`addr % 16 = 0`): the form succeeds and equals: read them
 (`dataAccess t "load"`), set `Next_IP := next`, and write the `reg` XMM register (as in `t`) xor
 the loaded value to that register.

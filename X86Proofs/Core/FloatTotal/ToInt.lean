@@ -34,12 +34,12 @@ private theorem truncate_finite (x : F80_Type)
       (fun v => 16383 ≤ exp80 x → F80_Type.Exponent v.1 = F80_Type.Exponent x) := by
   have hc : ((fp87Class x == .FP87_Class_Normal) || (fp87Class x == .FP87_Class_Denormal)) = true := by
     rcases h with h | h <;> rw [h] <;> decide
-  have one : FP87.One 0 = .ok (0x3fff8000000000000000#80) := rfl
+  have fpOne : FP87.One 0 = .ok (0x3fff8000000000000000#80) := rfl
   have length : Std.Bits.Length (size := 64) (F80_Type.Mantissa x) = .ok 64 := rfl
   have remembered : (liftM (remember (Std.Bits.Length (size := 64) (F80_Type.Mantissa x))) :
       Result _) = .ok ⟨64, length⟩ := rfl
   unfold Emulate_FRNDINT
-  rw [classify_eq, ok_bind, pure_bind, assert_of_true hc, pure_bind, one, ok_bind]
+  rw [classify_eq, ok_bind, pure_bind, assert_of_true hc, pure_bind, fpOne, ok_bind]
   simp only [remembered, ok_bind]
   simp (disch := decide) only [shiftR, stdZero_eq_pure, pure_bind, ok_bind,
     show Unsigned (F80_Type.Exponent 0x3fff8000000000000000#80) = (16383 : Int) from rfl]

@@ -1,4 +1,5 @@
 import X86Proofs.Lift.Footprint
+import X86Proofs.Instructions.Unpckhps.Generated.XM.Triple
 import X86Proofs.Instructions.Unpckhps.Generated.XX.Triple
 import X86Proofs.Lift.Sse
 
@@ -11,5 +12,11 @@ theorem unpckhpsXmmXmmEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitV
       [.xmm dst, .rip] :=
   ⟨.ofLocal unpckhpsXmmXmmEffect_local, by lift_reads [unpckhpsXmmXmmEffect, Operand.read_xmm128_get], by lift_closed, by lift_params,
     by lift_components [unpckhpsXmmXmmEffect_components]⟩
+
+theorem unpckhpsXmmM128Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (unpckhpsXmmM128Effect p len dst am) (([.xmm dst] : List Reg) ++ addrRegs am) []
+      [.xmm dst, .rip] :=
+  ⟨.ofLocal unpckhpsXmmM128Effect_local, by lift_reads [unpckhpsXmmM128Effect, Operand.read_xmm128_get], by lift_closed, by lift_params,
+    by lift_components [unpckhpsXmmM128Effect_components]⟩
 
 end X86Proofs.Lift

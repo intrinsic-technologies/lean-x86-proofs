@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F 00`: group 6 (`SLDT`, `STR`, …)
 
 The one place that looks inside lean-x86's opcode-`0F 00` decoder (`Decode_Legacy_1_Opcode_00`) and
-its form selection (`Select_Legacy_1_Opcode_00`), architecture rule 5. For each ModRM case the
+its form selection (`Select_Legacy_1_Opcode_00`). For each ModRM case the
 library uses (`reg = 0`, SLDT, and `reg = 1`, STR, each with `mod = 3` and with a memory operand;
 `Instructions/{Sldt,Str}/Generated`), a `selectLegacy1Opcode00_run_of_…` lemma gives the form the
 selection picks, and a `decodeLegacy1Opcode00_run_of_…` lemma runs the decoder (from the ModRM fetch

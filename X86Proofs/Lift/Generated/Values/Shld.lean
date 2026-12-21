@@ -98,6 +98,30 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
     Op.eval code (.exec p (fun s => s.RIP = p) (shldR64R64ClEffect p len dst src) R) args mem = some (⟨1, 0⟩, mem) :=
   Op.eval_exec_rip (by lift_no_mem [shldR64R64ClEffect_components])
 
+@[cfg_eval] theorem_by shldM16R16Effect_CF (p : BitVec 64) (len : Nat) (am : AddrMode) (src : BitVec 5) (c : Nat) (t t' : RamState) :
+    (EffectPart.flag .CF).value (shldM16R16Effect p len am src c t) t' = _ := by lift_value [shldM16R16Effect, shldFlags]
+
+@[cfg_eval] theorem_by shldM16R16Effect_PF (p : BitVec 64) (len : Nat) (am : AddrMode) (src : BitVec 5) (c : Nat) (t t' : RamState) :
+    (EffectPart.flag .PF).value (shldM16R16Effect p len am src c t) t' = _ := by lift_value [shldM16R16Effect, shldFlags]
+
+@[cfg_eval] theorem_by shldM16R16Effect_AF (p : BitVec 64) (len : Nat) (am : AddrMode) (src : BitVec 5) (c : Nat) (t t' : RamState) :
+    (EffectPart.flag .AF).value (shldM16R16Effect p len am src c t) t' = _ := by lift_value [shldM16R16Effect, shldFlags]
+
+@[cfg_eval] theorem_by shldM16R16Effect_ZF (p : BitVec 64) (len : Nat) (am : AddrMode) (src : BitVec 5) (c : Nat) (t t' : RamState) :
+    (EffectPart.flag .ZF).value (shldM16R16Effect p len am src c t) t' = _ := by lift_value [shldM16R16Effect, shldFlags]
+
+@[cfg_eval] theorem_by shldM16R16Effect_SF (p : BitVec 64) (len : Nat) (am : AddrMode) (src : BitVec 5) (c : Nat) (t t' : RamState) :
+    (EffectPart.flag .SF).value (shldM16R16Effect p len am src c t) t' = _ := by lift_value [shldM16R16Effect, shldFlags]
+
+@[cfg_eval] theorem_by shldM16R16Effect_OF (p : BitVec 64) (len : Nat) (am : AddrMode) (src : BitVec 5) (c : Nat) (t t' : RamState) :
+    (EffectPart.flag .OF).value (shldM16R16Effect p len am src c t) t' = _ := by lift_value [shldM16R16Effect, shldFlags]
+
+@[cfg_eval ↓] theorem_by shldM16R16Effect_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (am : AddrMode) (src : BitVec 5) (c : Nat) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (shldM16R16Effect p len am src c) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [shldM16R16Effect, shldFlags]
+  · simp only [shldM16R16Effect_components]; rfl
+
 @[cfg_eval] theorem_by shldM32R32Effect_CF (p : BitVec 64) (len : Nat) (am : AddrMode) (src : BitVec 5) (c : Nat) (t t' : RamState) :
     (EffectPart.flag .CF).value (shldM32R32Effect p len am src c t) t' = _ := by lift_value [shldM32R32Effect, shldFlags]
 

@@ -3,7 +3,7 @@ import X86Proofs.Program.ReadWrite.WriteResult
 import X86Proofs.Instructions.Lea.Operation
 
 /-!
-# Layer 2: `LEA_GPRv_AGEN` (`8D /r`)
+# `LEA_GPRv_AGEN` (`8D /r`): form theorems
 
 `lea r, [mem]` at operand size 64: compute the address (`Effective_Address`, then
 `Handle_RIP_Relative_Address`), set `Next_IP`, and write the address to the `reg` register. The
@@ -14,8 +14,8 @@ As for `mov_r_m_form`, the form lemma takes the address computation as a hypothe
 `hrip`), so it holds for every addressing shape.
 
 - `lea_r32_m_form`, `lea_r16_m_form`: the same at operand size 32 and 16, the result the address's
-  low bits (`leaSpec`, `lea_operation`), zero-extended (32) or merged into the register (16). The
-  generated `Instructions/Lea/Generated/RM` uses them.
+  low bits (`leaSpec`, `lea_operation`), zero-extended (32) or merged into the register (16).
+  `Instructions/Lea/Generated/RM` uses them.
 -/
 
 namespace X86Proofs
@@ -25,7 +25,7 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
 
 /--
-Layer 2 for `LEA_GPRv_AGEN` (`8D /r`, `mod ≠ 3`) at operand size 64. In 64-bit mode, at
+The form of `LEA_GPRv_AGEN` (`8D /r`, `mod ≠ 3`) at operand size 64. In 64-bit mode, at
 address size `asz` (64, or 32 after a `67` prefix) and with no LOCK prefix: if the address
 computation returns offset `off` and the address after the displacement `next` and leaves state
 `t`, and RIP-relative handling gives `addr`, the form succeeds and equals: set
@@ -59,7 +59,7 @@ theorem lea_r_m_form [Bindings] {asz : Int} (s t : X86.State σ) (ip : BitVec 64
   rfl
 
 /--
-Layer 2 for `LEA_GPRv_AGEN` at operand size 32 (`8D /r`, `mod ≠ 3`, no `66`, no REX.W): as
+The form of `LEA_GPRv_AGEN` at operand size 32 (`8D /r`, `mod ≠ 3`, no `66`, no REX.W): as
 `lea_r_m_form`, with the address's low 32 bits (`leaSpec 32`) written to the `reg` register,
 zero-extended.
 -/
@@ -87,7 +87,7 @@ theorem lea_r32_m_form [Bindings] {asz : Int} (s t : X86.State σ) (ip : BitVec 
     Write_GPR => writeGPR32_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
 
 /--
-Layer 2 for `LEA_GPRv_AGEN` at operand size 16 (`66 8D /r`, `mod ≠ 3`): as `lea_r_m_form`, with
+The form of `LEA_GPRv_AGEN` at operand size 16 (`66 8D /r`, `mod ≠ 3`): as `lea_r_m_form`, with
 the address's low 16 bits (`leaSpec 16`) written to the low 16 bits of the `reg` register, its bits
 above kept.
 -/

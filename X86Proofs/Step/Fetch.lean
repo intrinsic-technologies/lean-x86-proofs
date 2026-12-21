@@ -11,10 +11,11 @@ the oracle bits lean-x86's address translation draws (464 per byte, `afterFetche
 
 - `memFetch_byte_stages`: the four stages of one byte's fetch (logical address, linear address,
   physical address, the byte), from `Step/LogicalToLinear.lean` and `Step/Paging.lean`.
-- `memFetch_run_imm`: the fetch of `n / 8` bytes, one `memFetch_byte_stages` per byte; the value is
-  `immPartial b (n / 8)`, the bytes assembled the way lean-x86 assembles them.
-- `memFetch_run`: its one-byte instance; `memFetch_run_of_bytesAt`: byte `i` of an instruction
-  stored at RIP (`BytesAt`).
+- `RamReady`: the bare machine's facts of a state ready to step, and the bare machine's
+  `MemoryModel` instance, whose one-byte fetch is `memFetch_byte_stages`. With it the fetch lemmas
+  of `Step/MemoryModel.lean` hold on the bare machine: `memFetch_run_imm` (the fetch of `n / 8`
+  bytes, the value `immPartial b (n / 8)`), `memFetch_run` (one byte) and
+  `memFetch_run_of_bytesAt` (byte `i` of an instruction stored at RIP, `BytesAt`).
 
 Immediates as byte strings are in `Step/FetchImm.lean`.
 -/

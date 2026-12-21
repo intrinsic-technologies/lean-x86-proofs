@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `89`: `MOV r/m, r`
 
 The one place that looks inside lean-x86's opcode-`89` decoder (`Decode_Legacy_0_Opcode_89`) and its
-form selection (`Select_Legacy_0_Opcode_89`), architecture rule 5. Several instruction folders use
+form selection (`Select_Legacy_0_Opcode_89`). Several instruction folders use
 the opcode, each through the lemmas here. For each ModRM case the library uses — `mod = 3`
 (`Instructions/Mov`) and a memory operand (`Instructions/MovStore`) — a
 `selectLegacy0Opcode89_run_of_…` lemma gives the form the selection picks, and a

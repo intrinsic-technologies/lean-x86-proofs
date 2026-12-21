@@ -18,6 +18,7 @@ import X86Proofs.Lift.Generated.Values.Btr
 import X86Proofs.Lift.Generated.Values.Bts
 import X86Proofs.Lift.Generated.Values.Call
 import X86Proofs.Lift.Generated.Values.Cbw
+import X86Proofs.Lift.Generated.Values.Cld
 import X86Proofs.Lift.Generated.Values.Cmov
 import X86Proofs.Lift.Generated.Values.Cmp
 import X86Proofs.Lift.Generated.Values.Cmppd
@@ -181,6 +182,7 @@ import X86Proofs.Lift.Generated.Values.Sqrtpd
 import X86Proofs.Lift.Generated.Values.Sqrtps
 import X86Proofs.Lift.Generated.Values.Sqrtsd
 import X86Proofs.Lift.Generated.Values.Sqrtss
+import X86Proofs.Lift.Generated.Values.Std
 import X86Proofs.Lift.Generated.Values.Stos
 import X86Proofs.Lift.Generated.Values.Sub
 import X86Proofs.Lift.Generated.Values.Subpd

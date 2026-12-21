@@ -18,10 +18,10 @@ state:
 - the footprints of `movR64SegM64Effect`, `movSegM64R64Effect` and `cmpR64SegM64Effect`: each reads
   the segment's base, then its register (but a load's destination), then its memory operand's.
 
-They are written here by hand, not by `tools/lift/rules.py`: the forms are lifted for a LinuxUser
-process alone (`tools/lift/forms.py`, `seg_encodings`), whose ready states have FS and GS usable
-(`SegReady`), which the library's preconditions (`DataSegLoadPre`, `DataSegStorePre`) ask beside
-the guard (`LinuxUserProofs/Lift/Seg.lean`).
+They are stated here, apart from the other effects' footprints: the forms are lifted for a
+LinuxUser process alone, whose ready states have FS and GS usable (`SegReady`), which the library's
+preconditions (`DataSegLoadPre`, `DataSegStorePre`) ask beside the guard
+(`LinuxUserProofs/Lift/Seg.lean`).
 -/
 
 namespace X86Proofs.Lift
@@ -98,5 +98,15 @@ theorem cmpR64SegM64Effect_footprint (p : BitVec 64) (len : Nat) (seg : SegReg) 
       simp [Reg.FlagsClosed, Reg.flags, Reg.isFlag, addrRegs_any_isFlag, SegReg.baseReg],
     by lift_params,
     by lift_components [cmpR64SegM64Effect_components]⟩
+
+theorem subR64SegM64Effect_footprint (p : BitVec 64) (len : Nat) (seg : SegReg) (dst : BitVec 5)
+    (am : AddrMode) :
+    EffectFootprint (σ := σ) p (subR64SegM64Effect p len seg dst am)
+      (([seg.baseReg, .gpr dst] : List Reg) ++ addrRegs am) [] [.reg dst, .flags, .rip] :=
+  ⟨.ofLocal subR64SegM64Effect_local, by lift_reads [subR64SegM64Effect, segBase_read_get],
+    by cases seg <;>
+      simp [Reg.FlagsClosed, Reg.flags, Reg.isFlag, addrRegs_any_isFlag, SegReg.baseReg],
+    by lift_params,
+    by lift_components [subR64SegM64Effect_components]⟩
 
 end X86Proofs.Lift

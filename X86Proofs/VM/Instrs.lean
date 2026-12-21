@@ -24,8 +24,9 @@ tied together. From it the machine runs every instruction step of a thread.
   its view of the image (`ctx f`), and what ties them: a function's symbol for `g` is `g`'s entry
   address (`link`), its view's signature of `g` is `g`'s (`sigs`, `fnSig`), an address `fnAt`
   resolves is a registered function's entry that conforms to the ABI (`fnAt`), and every function
-  is placed in the code (`placed`). A generated image's is built from a list of its entries'
-  certificates (`Image.ofList.instrs`, `Image.ofList.Cert`), a name's the one listed with its entry.
+  is placed in the code (`placed`). For an image from a list of entries, it is built from its
+  entries' certificates (`Image.ofList.instrs`, `Image.ofList.Cert`), a name's the one listed with
+  its entry.
 - **Frames the VM pushes** (`StackOk img base ret stack`, `ResumeOk`): a call frame's guard is its
   continuation's address and the registers live there are among those the function returning into
   it fixes (`ret`, then that frame's function's for the frames below); a restorer frame is returned
@@ -88,6 +89,7 @@ theorem Target.kernelEnd_callsSys {target : Target} {n : Nat} {map : RegMap} {bo
       cases label <;> cases target <;> simp [Target.kernelEnd, Body.callsSys] at h hsys
     | condBr c e₁ e₂ => cases target <;> simp [Target.kernelEnd] at h
     | switchBr i cases | switchCall i cases _ => cases target <;> simp [Target.kernelEnd] at h
+    | switch value cases => cases target <;> simp [Target.kernelEnd] at h
     | ret o tag => cases target <;> simp [Target.kernelEnd] at h
 
 /-- The instructions after the first `k` end the block as all of them do: in a `syscall` if it
@@ -119,6 +121,12 @@ def kernelTransfer : CFG.Transfer Value σ Target Target.sig Reg.count → Bool
   | .jump ⟨.sigreturn, _, _⟩ => true
   | _ => false
 
+/-- Whether a jump to a target stays in user mode: the target is none of `.sys`, `.trap` and
+`.sigreturn` (`termUserEnd`'s for a `switch`'s cases). -/
+def targetUserEnd : Target → Bool
+  | .sys | .trap | .sigreturn => false
+  | _ => true
+
 /-- Whether a terminator stays in user mode: it calls neither `.sys` nor `.trap` and branches to
 no `.sigreturn`. -/
 def termUserEnd {n : Nat} : CFG.Terminator Target Target.sig Reg.count n → Bool
@@ -127,6 +135,7 @@ def termUserEnd {n : Nat} : CFG.Terminator Target Target.sig Reg.count n → Boo
   | .condBr _ _ ⟨.sigreturn, _⟩ => false
   | .switchBr _ cases => cases.all fun (_, e) => e.target != .sigreturn
   | .switchCall _ cases _ => cases.all fun (_, e) => e.target != .sys && e.target != .trap
+  | .switch _ cases => cases.all (fun c => targetUserEnd c.2.target)
   | .call ⟨.sys, _⟩ _ => false
   | .call ⟨.trap, _⟩ _ => false
   | _ => true
@@ -144,11 +153,13 @@ theorem kernelTransfer_eval_of_userEnd [PhysicalMemory σ] [WriteGuard σ] {n : 
   induction body generalizing m with
   | letOp op operands next ih =>
     simp only [Block.eval]
+    simp only [userEnd] at h
     split
     · exact ih h _ _
     · rfl
   | terminate t =>
     simp only [Block.eval]
+    simp only [userEnd] at h
     match t, h with
     | .br ⟨label, args⟩, h => cases label <;> first | rfl | exact nomatch h
     | .condBr c ⟨lt, _⟩ ⟨lf, _⟩, h =>
@@ -170,6 +181,23 @@ theorem kernelTransfer_eval_of_userEnd [PhysicalMemory σ] [WriteGuard σ] {n : 
         obtain ⟨label, args⟩ := edge
         cases label <;> first | rfl | exact nomatch ht
       · rfl
+    | .switch value cases, h =>
+      simp only [Terminator.eval]
+      change cases.all (fun c => targetUserEnd c.2.target) = true at h
+      by_cases hnone :
+          cases.find? (fun c => (dialect (σ := σ) code).equal regs[c.1] regs[value]) = none
+      · rw [hnone]
+        rfl
+      · obtain ⟨pair, hfind0⟩ := Option.ne_none_iff_exists.mp hnone
+        have hfind := hfind0.symm
+        rw [hfind]
+        rcases pair with ⟨key, edge⟩
+        have hmem : (key, edge) ∈ cases := by
+          obtain ⟨_, ⟨i, hi, heq, _⟩⟩ := List.find?_eq_some_iff_getElem.mp hfind
+          exact List.mem_of_getElem (i := i) (h := hi) heq
+        have hall := (List.all_eq_true.mp h) (key, edge) hmem
+        rcases edge with ⟨target, arguments⟩
+        cases target <;> simp [CFG.Edge.eval, kernelTransfer, targetUserEnd] at hall ⊢
     | .call ⟨label, args⟩ cont, h => cases label <;> first | rfl | exact nomatch h
     | .ret _ _, _ => rfl
 
@@ -286,10 +314,10 @@ structure Image.Instrs (M : InstrMachine σ) (img : Image σ) where
 
 end Lockstep
 
-/-! ## A generated image's certificate
+/-! ## The certificate of an image from a list of entries
 
 `Image.Instrs` asks, for every name the image registers, its function's certificate, which is data:
-a proof cannot pick it by a case analysis on a proposition. For a generated image
+a proof cannot pick it by a case analysis on a proposition. For an image given as a list of entries
 (`Image.ofList entries code`), `Image.ofList.instrs` builds it from a list of certificates, one per
 entry in the entries' order (`Image.ofList.Cert`: the entry, its function's `FuncInstrs`, its
 blocks' signature, its placement and its symbol map), checked against the entries once
@@ -318,13 +346,22 @@ variable {M : InstrMachine σ} {entries : List (Entry σ)} {code : CodeMap} {ctx
   {link : Sym → BitVec 64} {certs : List (Image.ofList.Cert M code ctx link)}
 
 /-- A list of certificates in chunks is checked against the entries a chunk at a time: the first
-chunk's against the first `n` entries, the rest against the others (`tools/lift`'s root module, a
-chunk of at most 32 certificates a `rfl`, so that the elaborator never compares two long lists). -/
+chunk's against the first `n` entries, the rest against the others (in a lifted program's root
+module, a chunk of at most 32 certificates a `rfl`, so that the elaborator never compares two long
+lists). -/
 theorem Image.ofList.Cert.map_append {c₁ c₂ : List (Image.ofList.Cert M code ctx link)}
     {l : List (Entry σ)} (n : Nat) (h₁ : c₁.map Image.ofList.Cert.entry = l.take n)
     (h₂ : c₂.map Image.ofList.Cert.entry = l.drop n) :
     (c₁ ++ c₂).map Image.ofList.Cert.entry = l := by
   rw [List.map_append, h₁, h₂, List.take_append_drop]
+
+/-- Two certificate lists whose mapped entries equal `l₁` and `l₂` append to `l₁ ++ l₂` (for
+balanced chunked certificate lists on large images). -/
+theorem Image.ofList.Cert.map_append_eq {c₁ c₂ : List (Image.ofList.Cert M code ctx link)}
+    {l₁ l₂ : List (Entry σ)} (h₁ : c₁.map Image.ofList.Cert.entry = l₁)
+    (h₂ : c₂.map Image.ofList.Cert.entry = l₂) :
+    (c₁ ++ c₂).map Image.ofList.Cert.entry = l₁ ++ l₂ := by
+  rw [List.map_append, h₁, h₂]
 
 /-- A listed entry's certificate: one listed with it. -/
 theorem Image.ofList.Cert.exists_of_mem (hcerts : certs.map Image.ofList.Cert.entry = entries)
@@ -332,9 +369,9 @@ theorem Image.ofList.Cert.exists_of_mem (hcerts : certs.map Image.ofList.Cert.en
   subst hcerts
   exact List.mem_map.mp he
 
-/-- The certificate of a generated image from one certificate per entry, in the entries' order
-(`hcerts`), the link map's addresses (`haddr`) and the signatures (`hsigs`): a name's certificate is
-the one found with its entry. -/
+/-- The certificate of an image given as a list of entries, from one certificate per entry, in the
+entries' order (`hcerts`), the link map's addresses (`haddr`) and the signatures (`hsigs`): a name's
+certificate is the one found with its entry. -/
 def Image.ofList.instrs (hnames : Image.ofList.NamesNodup entries)
     (certs : List (Image.ofList.Cert M code ctx link))
     (hcerts : certs.map Image.ofList.Cert.entry = entries)
@@ -369,6 +406,81 @@ def Image.ofList.instrs (hnames : Image.ofList.NamesNodup entries)
   fnAt _ _ h := Image.ofList_fnAt_entry hnames h
   placed f e h := by
     obtain ⟨c, -, rfl⟩ := Image.ofList.Cert.exists_of_mem hcerts (Image.ofList_entry_eq_some h).1
+    exact c.placed
+
+/-- The certificate of an image from a list of entries with symbol aliases (`aliases`), each alias
+pointing to an entry whose link address and signature match its own. -/
+def Image.ofList.instrsWithAliases {aliases : List (Sym × Sym)}
+    (hnames : Image.ofList.NamesNodup entries)
+    (certs : List (Image.ofList.Cert M code ctx link))
+    (hcerts : certs.map Image.ofList.Cert.entry = entries)
+    (haddr : ∀ e ∈ entries, link e.fn.name = e.addr)
+    (hsigs : ∀ e ∈ entries, ctx.sigOf e.fn.name = e.fn.sig)
+    (halias_addr : ∀ p ∈ aliases, link p.1 = link p.2)
+    (halias_sig : ∀ p ∈ aliases, ctx.sigOf p.1 = ctx.sigOf p.2) :
+    Image.Instrs M (Image.ofList entries code aliases) where
+  ctx _ := ctx
+  fn f e h :=
+    let findCert (g : Sym) :=
+      lookupBy (fun c : Image.ofList.Cert M code ctx link => c.entry.fn.name) certs g
+    have hmap : ∀ g, (findCert g).map Image.ofList.Cert.entry =
+        lookupBy (fun e : Entry σ => e.fn.name) entries g := fun g => by
+      rw [← hcerts]
+      simp [findCert, lookupBy, List.find?_map, Function.comp_def]
+    let found :=
+      if aliases.isEmpty then findCert f
+      else match findCert f with
+        | some c => some c
+        | none => (lookupBy Prod.fst aliases f).bind fun p => findCert p.2
+    have hfind : found.map Image.ofList.Cert.entry = some e := by
+      dsimp only [found]
+      simp only [Image.ofList] at h
+      split at h
+      · rename_i he
+        simp only [he, ↓reduceIte, hmap, h]
+      · rename_i he
+        simp only [he]
+        cases hf : findCert f with
+        | some c =>
+          have he1 := hmap f
+          rw [hf] at he1
+          rw [← he1] at h
+          exact h
+        | none =>
+          have he1 := hmap f
+          rw [hf] at he1
+          rw [← he1] at h
+          cases ha : lookupBy Prod.fst aliases f with
+          | none => rw [ha] at h; cases h
+          | some p =>
+            rw [ha] at h
+            simpa [hmap] using h
+    match found, hfind with
+    | some c, hf => by
+      obtain rfl : c.entry = e := Option.some.inj hf
+      exact c.instrs
+    | none, hf => absurd hf (by simp)
+  link f e g e' he he' := by
+    obtain ⟨hm, -⟩ := Image.ofList_entry_eq_some_aliases he
+    obtain ⟨hm', hname'⟩ := Image.ofList_entry_eq_some_aliases he'
+    obtain ⟨c, -, rfl⟩ := Image.ofList.Cert.exists_of_mem hcerts hm
+    rw [c.sym]
+    rcases hname' with rfl | hal
+    · exact haddr e' hm'
+    · exact (halias_addr _ hal).trans (haddr e' hm')
+  sigs f g e' h := by
+    obtain ⟨hm, hname⟩ := Image.ofList_entry_eq_some_aliases h
+    rcases hname with rfl | hal
+    · exact hsigs e' hm
+    · exact (halias_sig _ hal).trans (hsigs e' hm)
+  fnSig f e h := by
+    obtain ⟨c, -, rfl⟩ := Image.ofList.Cert.exists_of_mem hcerts
+      (Image.ofList_entry_eq_some_aliases h).1
+    exact c.sig
+  fnAt _ _ h := Image.ofList_fnAt_entry hnames h
+  placed f e h := by
+    obtain ⟨c, -, rfl⟩ := Image.ofList.Cert.exists_of_mem hcerts
+      (Image.ofList_entry_eq_some_aliases h).1
     exact c.placed
 
 end OfList
@@ -608,9 +720,8 @@ theorem ThreadAt.enter {g : Sym} {e : Entry σ} (he : img.entry g = some e) {k :
     hrip.trans bi.address.symm, ?_, ?_, bi.code, hstack⟩
   · intro i j hij
     rw [bi.entry] at hij
-    obtain ⟨hji, hi, hlive⟩ := mem_entryMap hij
-    subst hji
-    exact ⟨hi, hregs j hi hlive⟩
+    obtain ⟨rfl, hi, hlive⟩ := mem_entryMap hij
+    exact ⟨Reg.slotIndex_lt hi, hregs i hi hlive⟩
   · rw [bi.address]
     exact fun _ h => h
 
@@ -1060,15 +1171,13 @@ theorem ThreadAt.kernel_resume {t : Thread σ} {s : X86.State σ} (h : ThreadAt 
   · exact .block he hstack
   · exact .sigreturn (hstack.innermostSignal hsig)
 
-/-- **A thread's step to the kernel, at its boundary.** A thread at its boundary whose instruction
-step enters the kernel is at the kernel instruction: RIP is its address, and the image's code there
-holds its bytes, a `syscall`'s or a trap's (`Target.kernelBytes`). A block whose last instruction
-is in lockstep stays in user mode (`BlockLockstep.last`, `userEnd`), so the instructions left are
-the kernel instruction (`BlockLockstep.kernel`). -/
-theorem ThreadAt.kernel {t : Thread σ} {s : X86.State σ} (h : ThreadAt G base t s)
+/-- A successful transfer into the kernel is at a certified kernel terminator. Its opcode and
+the terminator's operands come from the same instruction boundary. -/
+theorem ThreadAt.kernelEnd {t : Thread σ} {s : X86.State σ} (h : ThreadAt G base t s)
     {args : CFG.Values Value Reg.count} {m : σ} {r : Resume σ}
     (hk : t.step img = .kernel args m r) :
-    ∃ (target : Target) (bytes : List UInt8), bytes ∈ target.kernelBytes ∧
+    ∃ (map : RegMap) (target : Target) (bytes : List UInt8),
+      target.kernelEnd map t.cursor.body = true ∧ bytes ∈ target.kernelBytes ∧
       ∀ x ∈ codeRange s.RIP bytes, x ∈ img.code := by
   obtain ⟨e, he, -, is, blockCode, -, hbody, hcounts, hlock, hrip, -, hbytes, hblock, -⟩ := h
   obtain ⟨fn, label, index, ⟨scope, body, store⟩, stack⟩ := t
@@ -1089,9 +1198,11 @@ theorem ThreadAt.kernel {t : Thread σ} {s : X86.State σ} (h : ThreadAt G base 
     rw [Thread.kernelTransfer_of_transfer hk] at this
     exact nomatch this
   | @kernel _ map address bytes left tail target hk' hbytes' =>
-    refine ⟨target, bytes, hbytes', fun x hx => hblock x (hbytes x ?_)⟩
-    rw [← hrip]
-    exact hx
+    refine ⟨map,target,bytes,?_,hbytes',fun x hx => hblock x (hbytes x ?_)⟩
+    · rw [hbody]
+      exact hk'
+    · rw [← hrip]
+      exact hx
   | @cons _ m' map address bytes ops rest step nonempty lockstep =>
     simp only [InstrsOn.block] at hbody
     subst body
@@ -1102,6 +1213,64 @@ theorem ThreadAt.kernel {t : Thread σ} {s : X86.State σ} (h : ThreadAt G base 
     rw [Thread.step_inside (t := ⟨fn, label, index, ⟨scope, ops.append rest.block, store⟩, stack⟩)
       hF hlt] at hk
     split at hk <;> exact nomatch hk
+
+/-- **A thread's step to the kernel, at its boundary.** A thread at its boundary whose instruction
+step enters the kernel is at the kernel instruction: RIP is its address, and the image's code there
+holds its bytes, a `syscall`'s or a trap's (`Target.kernelBytes`). A block whose last instruction
+is in lockstep stays in user mode (`BlockLockstep.last`, `userEnd`), so the instructions left are
+the kernel instruction (`BlockLockstep.kernel`). -/
+theorem ThreadAt.kernel {t : Thread σ} {s : X86.State σ} (h : ThreadAt G base t s)
+    {args : CFG.Values Value Reg.count} {m : σ} {r : Resume σ}
+    (hk : t.step img = .kernel args m r) :
+    ∃ (target : Target) (bytes : List UInt8), bytes ∈ target.kernelBytes ∧
+      ∀ x ∈ codeRange s.RIP bytes, x ∈ img.code := by
+  obtain ⟨_,target,bytes,_,opcode,code⟩ := h.kernelEnd hk
+  exact ⟨target,bytes,opcode,code⟩
+
+/-- A certified kernel terminator takes the same arguments and continuation when its store is
+refreshed, passing the refreshed store to the kernel. -/
+theorem ThreadAt.kernel_withStore {t : Thread σ} {s : X86.State σ} (h : ThreadAt G base t s)
+    {args : CFG.Values Value Reg.count} {m : σ} {r : Resume σ}
+    (step : t.step img = .kernel args m r) (k : σ) :
+    (t.withStore k).step img = .kernel args k r := by
+  obtain ⟨map,target,_,ends,_,_⟩ := h.kernelEnd step
+  obtain ⟨F,func⟩ := Thread.step_func step (by simp)
+  have last : ¬ t.index + 1 < (F.counts t.label).length := by
+    intro inside
+    rw [Thread.step_inside func inside] at step
+    split at step <;> cases step
+  rw [Thread.step_last func last] at step
+  rw [Thread.step_last (t := t.withStore k) func last]
+  obtain ⟨fn,b,ix,⟨scope,body,store⟩,stack⟩ := t
+  change target.kernelEnd map body = true at ends
+  change Thread.transfer img fn b stack (body.eval (dialect img.code) scope store) = _ at step
+  change Thread.transfer img fn b stack (body.eval (dialect img.code) scope k) = _
+  match target, body, ends with
+  | .sys, .terminate (.call ⟨.sys,a⟩ cont), _ =>
+    change Thread.transfer img fn b stack (.call ⟨.sys,scope.select a,store⟩ (cont.eval scope)) = _ at step
+    change Thread.transfer img fn b stack (.call ⟨.sys,scope.select a,k⟩ (cont.eval scope)) = _
+    by_cases localCont : ∃ n, (cont.eval scope).target = .local n
+    · obtain ⟨n,eq⟩ := localCont
+      rw [Thread.transfer_call_sys_of _ _ _ _ _ _ eq] at step ⊢
+      injection step with a _ r
+      rw [a,r]
+    · rw [Thread.transfer_call_nonlocal _ _ _ _ _ _ fun n eq => localCont ⟨n,eq⟩] at step
+      cases step
+  | .trap, .terminate (.call ⟨.trap,a⟩ cont), _ =>
+    change Thread.transfer img fn b stack (.call ⟨.trap,scope.select a,store⟩ (cont.eval scope)) = _ at step
+    change Thread.transfer img fn b stack (.call ⟨.trap,scope.select a,k⟩ (cont.eval scope)) = _
+    by_cases localCont : ∃ n, (cont.eval scope).target = .local n
+    · obtain ⟨n,eq⟩ := localCont
+      rw [Thread.transfer_call_trap_of _ _ _ _ _ _ eq] at step ⊢
+      injection step with a _ r
+      rw [a,r]
+    · rw [Thread.transfer_call_nonlocal _ _ _ _ _ _ fun n eq => localCont ⟨n,eq⟩] at step
+      cases step
+  | .sigreturn, .terminate (.br ⟨.sigreturn,a⟩), _ =>
+    change Thread.transfer img fn b stack (.jump ⟨.sigreturn,scope.select a,store⟩) = _ at step
+    change Thread.transfer img fn b stack (.jump ⟨.sigreturn,scope.select a,k⟩) = _
+    rw [Thread.transfer_jump_sigreturn] at step ⊢
+    split at step <;> cases step <;> rfl
 
 /-- **The number at a `syscall`, certified.** A thread at its boundary whose instruction step enters
 the kernel at the end of a block that ends in a `syscall` (`Body.callsSys` of what is left of its
@@ -1149,7 +1318,8 @@ theorem ThreadAt.kernel_sys_rax {t : Thread σ} {s : X86.State σ} (h : ThreadAt
       rw [Thread.transfer_call_sys_of img fn label stack _ store hc] at hk
       cases hk
       obtain ⟨_, hv⟩ := hat 0 _ (RegMap.has_iff.mp hhas)
-      simpa only [Values.getElem_select, Fin.getElem_fin] using hv
+      simpa only [Values.getElem_select, Fin.getElem_fin] using
+        (Reg.slotMatches_of_lt (by decide : 0 < Reg.count)).mp hv
     · rw [Thread.transfer_call_nonlocal img fn label stack _ _ fun k h => hc ⟨k, h⟩] at hk
       exact nomatch hk
   | @cons _ m' map address bytes ops rest step nonempty lockstep =>

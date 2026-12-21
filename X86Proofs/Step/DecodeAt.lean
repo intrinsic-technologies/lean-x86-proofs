@@ -17,8 +17,7 @@ the prefix scan hands over, for any machine with a memory model:
   `getElem?_pre_esc_op`, `getElem?_pre_esc_modrm`: the bytes of `pre ++ op :: modrm :: rest` and
   of `pre ++ 0x0F :: op :: modrm :: rest` by offset.
 
-`Step/MemOperand.lean` adds the address computation of a memory operand, which is the bare
-machine's so far.
+`Step/MemOperand.lean` adds the address computation of a memory operand.
 -/
 
 namespace X86Proofs

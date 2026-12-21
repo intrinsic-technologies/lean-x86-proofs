@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F AE`: Group 15, `LDMXCSR`, `STMXCSR`
 
 The one place that looks inside lean-x86's opcode-`AE` decoder (`Decode_Legacy_1_Opcode_AE`) and
-its form selection (`Select_Legacy_1_Opcode_AE`), architecture rule 5. Group 15: the ModRM `reg`
+its form selection (`Select_Legacy_1_Opcode_AE`). Group 15: the ModRM `reg`
 digit picks the form. In 64-bit mode, with a memory ModRM (`mod ≠ 3`) and no `66` prefix, the
 selection picks `LDMXCSR_MEMd` for `/2` and `STMXCSR_MEMd` for `/3` (each if CPUID reports SSE);
 both forms then raise #UD for a `66` or REP prefix. With a register ModRM

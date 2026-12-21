@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F D7`: `PMOVMSKB`
 
 The one place that looks inside lean-x86's opcode-`D7` decoder (`Decode_Legacy_1_Opcode_D7`) and its
-form selection (`Select_Legacy_1_Opcode_D7`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_D7`). In 64-bit mode the selection
 picks `PMOVMSKB_GPR32_XMMdq` after `66`, for `mod = 3`, with SSE2
 (`Instructions/Pmovmskb/Generated/RX`). Without `66`, with SSE, it picks the MMX form
 `PMOVMSKB_GPR32_MMXq` (`Instructions/Pmovmskb/Generated/RM`). For each, a

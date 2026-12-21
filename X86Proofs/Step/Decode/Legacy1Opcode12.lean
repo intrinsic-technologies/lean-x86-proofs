@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 12`: `MOVLPS`, `MOVLPD xmm, m64`, `MOVHLPS`
 
 The one place that looks inside lean-x86's opcode-`12` decoder (`Decode_Legacy_1_Opcode_12`) and its
-form selection (`Select_Legacy_1_Opcode_12`), architecture rule 5. In 64-bit mode, without a REP
+form selection (`Select_Legacy_1_Opcode_12`). In 64-bit mode, without a REP
 prefix, the selection picks `MOVLPS_XMMq_MEMq` (no `66`, SSE, `mod ≠ 3`), `MOVLPD_XMMsd_MEMq` (`66`,
 SSE2, `mod ≠ 3`) and `MOVHLPS_XMMq_XMMq` (no `66`, SSE, `mod = 3`)
 (`Instructions/{Movlps,Movlpd,Movhlps}/Generated`). For each, a `selectLegacy1Opcode12_run_of_…`

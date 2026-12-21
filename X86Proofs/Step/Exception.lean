@@ -17,8 +17,7 @@ leave it a hypothesis too:
 - `shouldPushErrorCode_run_hardware`: in IA-32e mode a hardware exception pushes an error code
   exactly for `#DF`, `#TS`, `#NP`, `#SS`, `#GP`, `#PF`, `#AC` and `#CP`.
 
-The only module that unfolds `Handle_Exception` and `Should_Push_Error_Code` (architecture.md §2
-rule 5).
+This is the only module that unfolds `Handle_Exception` and `Should_Push_Error_Code`.
 -/
 
 namespace X86Proofs

@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 50`: `MOVMSKPS`, `MOVMSKPD`
 
 The one place that looks inside lean-x86's opcode-`50` decoder (`Decode_Legacy_1_Opcode_50`) and its
-form selection (`Select_Legacy_1_Opcode_50`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_50`). In 64-bit mode the selection
 picks `MOVMSKPS_GPR32_XMMps` without `66` (with SSE) and `MOVMSKPD_GPR32_XMMpd` after `66` (with
 SSE2), for `mod = 3` (`Instructions/Movmskps/Generated/RX`, `Instructions/Movmskpd/Generated/RX`).
 For each, a `selectLegacy1Opcode50_run_of_…` lemma gives the form the selection picks, and a

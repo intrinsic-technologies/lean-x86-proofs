@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `A7`: `CMPSW`, `CMPSD`, `CMPSQ` and their REPE and REPNE forms
 
 The one place that looks inside lean-x86's opcode-`A7` decoder (`Decode_Legacy_0_Opcode_A7`) and its
-form selection (`Select_Legacy_0_Opcode_A7`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_0_Opcode_A7`). In 64-bit mode the selection
 picks the form by the operand size (REX.W, else `66`) and the REP prefix: `CMPSW`, `CMPSD`, `CMPSQ`
 without one (`Instructions/Cmps/Generated/Str`), `REPE_CMPSW`, `REPE_CMPSD`, `REPE_CMPSQ` after `F3`
 (`Instructions/Cmps/Generated/Repe`), `REPNE_CMPSW`, `REPNE_CMPSD`, `REPNE_CMPSQ` after `F2`

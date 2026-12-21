@@ -3,12 +3,12 @@ import X86Proofs.Step.Decode
 /-!
 # `Decode_Legacy_0`: dispatch on the opcode byte
 
-The one place that looks inside `Decode_Legacy_0` (architecture rule 5). Without a REX2 prefix it
-fetches the opcode byte at `ip`, reads 64-bit mode once, checks a list of opcodes that are invalid
-in 64-bit mode, then dispatches on the byte to a per-opcode decoder
-`Decode_Legacy_0_Opcode_XX`. `decodeLegacy0_run_of_opcodeXX` is that dispatch for one opcode byte:
-if fetching the opcode at `ip` returns `XX` and leaves state `u` in 64-bit mode, the legacy decoder
-runs the opcode-`XX` decoder from `u`.
+The one place that looks inside `Decode_Legacy_0`. Without a REX2 prefix it fetches the opcode
+byte at `ip`, reads 64-bit mode once, checks a list of opcodes that are invalid in 64-bit mode,
+then dispatches on the byte to a per-opcode decoder `Decode_Legacy_0_Opcode_XX`.
+`decodeLegacy0_run_of_opcodeXX` is that dispatch for one opcode byte: if fetching the opcode at
+`ip` returns `XX` and leaves state `u` in 64-bit mode, the legacy decoder runs the opcode-`XX`
+decoder from `u`.
 
 The dispatch is a `match` on the byte, so a lemma names the byte; the proof is the same for every
 byte (`decode_legacy0_dispatch`). Lemmas are given for the opcodes the library uses; for a new one,

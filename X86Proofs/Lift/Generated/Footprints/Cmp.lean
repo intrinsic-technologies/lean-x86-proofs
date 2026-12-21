@@ -123,6 +123,12 @@ theorem cmpRaxImm32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 
   ⟨.ofLocal cmpRaxImm32Effect_local, by lift_reads [cmpRaxImm32Effect], by lift_closed, by lift_params,
     by lift_components [cmpRaxImm32Effect_components]⟩
 
+theorem cmpR16M16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (cmpR16M16Effect p len dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal cmpR16M16Effect_local, by lift_reads [cmpR16M16Effect], by lift_closed, by lift_params,
+    by lift_components [cmpR16M16Effect_components]⟩
+
 theorem cmpR32M32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (cmpR32M32Effect p len dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []
       [.flags, .rip] :=
@@ -146,6 +152,12 @@ theorem cmpR8M8NoRexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec
       [.flags, .rip] :=
   ⟨.ofLocal cmpR8M8NoRexEffect_local, by lift_reads [cmpR8M8NoRexEffect], by lift_closed, by lift_params,
     by lift_components [cmpR8M8NoRexEffect_components]⟩
+
+theorem cmpMREffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (cmpMREffect p len 16 src am) (([.gpr src] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal cmpMREffect_local, by lift_reads [cmpMREffect], by lift_closed, by lift_params,
+    by lift_components [cmpMREffect_components]⟩
 
 theorem cmpMREffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (cmpMREffect p len 32 src am) (([.gpr src] : List Reg) ++ addrRegs am) []
@@ -194,6 +206,12 @@ theorem cmpMImm8Effect64_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 6
       [.flags, .rip] :=
   ⟨.ofLocal cmpMImm8Effect_local, by lift_reads [cmpMImm8Effect], by lift_closed, by lift_params,
     by lift_components [cmpMImm8Effect_components]⟩
+
+theorem cmpM16Imm16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) :
+    EffectFootprint (σ := σ) p (cmpM16Imm16Effect p len am imm) (addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal cmpM16Imm16Effect_local, by lift_reads [cmpM16Imm16Effect], by lift_closed, by lift_params,
+    by lift_components [cmpM16Imm16Effect_components]⟩
 
 theorem cmpMImm32Effect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 32) :
     EffectFootprint (σ := σ) p (cmpMImm32Effect p len 32 am imm) (addrRegs am) []

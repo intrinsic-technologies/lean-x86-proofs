@@ -50,7 +50,7 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
 
 /-- `memCopy`'s implementation, with its equation: an `opaque` constant, which neither the
 elaborator nor the kernel unfolds (as Mathlib's `irreducible_def`). Compiled code runs its value.
-Only this module names it (`tools/lint/unfold_opaque.py`). -/
+Only this module names it. -/
 opaque memCopyImpl : {f : Ram → BitVec 64 → BitVec 64 → Nat → Ram //
     f = fun mem dst src len => memStore mem dst (memLoad mem src (8 * len))} :=
   ⟨_, rfl⟩
@@ -86,7 +86,7 @@ theorem memFillImpl_eq {w : Nat} (mem : Ram) (dst : BitVec 64) (v : BitVec w) (c
 `memCopy` and `memFill` are opaque: each is an `@[irreducible]` definition of an `opaque` constant
 (`memCopyImpl`, `memFillImpl`) whose value the kernel never unfolds, so that neither the
 elaborator nor the kernel computes a copy or a fill. No module but this one unfolds them or names
-their implementations (`tools/lint/unfold_opaque.py`): a proof about a copy or a fill uses the
+their implementations: a proof about a copy or a fill uses the
 lemmas here. Unfolded, a copy would be one store of a value as wide as the bytes it copies
 (`memLoad mem src (8 * len)`), and a `rfl`, `decide` or `simp`, or the kernel checking one, would
 compute with that value. Each byte of the result is the source's or the fill's inside the
@@ -221,6 +221,18 @@ theorem RepStosbPre.iff : RepStosbPre p t ↔ t.RIP = p ∧ RepStosOk [] t.exter
   ⟨fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f, nofun⟩,
     fun ⟨a, b, c, d, e, f, _⟩ => ⟨a, b, c, d, e, f⟩⟩
 
+/-- `rep stosw`'s whole-loop precondition is `RepStosOk` of words with no code. -/
+theorem RepStoswPre.iff : RepStoswPre p t ↔ t.RIP = p ∧ RepStosOk [] t.external
+    ((Operand.df : Operand 1).read t) (rdi.read t) (rcx.read t) 2 p 3 :=
+  ⟨fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f, nofun⟩,
+    fun ⟨a, b, c, d, e, f, _⟩ => ⟨a, b, c, d, e, f⟩⟩
+
+/-- `rep stosd`'s whole-loop precondition is `RepStosOk` of doublewords with no code. -/
+theorem RepStosdPre.iff : RepStosdPre p t ↔ t.RIP = p ∧ RepStosOk [] t.external
+    ((Operand.df : Operand 1).read t) (rdi.read t) (rcx.read t) 4 p 2 :=
+  ⟨fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f, nofun⟩,
+    fun ⟨a, b, c, d, e, f, _⟩ => ⟨a, b, c, d, e, f⟩⟩
+
 /-- `rep stosq`'s whole-loop precondition is `RepStosOk` of quadwords with no code. -/
 theorem RepStosqPre.iff : RepStosqPre p t ↔ t.RIP = p ∧ RepStosOk [] t.external
     ((Operand.df : Operand 1).read t) (rdi.read t) (rcx.read t) 8 p 3 :=
@@ -279,6 +291,40 @@ theorem rep_stosb_runs :
       hpre.dstTables, hpre.rip ▸ hpre.dstCode⟩)
     (fun c _ h => h.step hstride c.succ_pos) (fun _ _ h => h.next)
     (fun _ _ h => RepStosbLoop.rip_next h) (by decide)
+
+/-- `rep stosw`'s run (`F3 66 AB`): one step with RCX zero, else its loop's (`rep_stosw_steps`). -/
+theorem rep_stosw_runs :
+    RunsEffect (RepPre p (RepStoswPre p)) (codeRange p [0xF3, 0x66, 0xAB]) (repStoswEffect p) :=
+  .of_rep (inv := fun c s => RepStoswLoop s c) rep_stosw_zero (rep_stosw_steps hstride p)
+    (fun _ h => h.rip)
+    (fun _ h hcode hpre hc => ⟨h.midRep, hpre.df, hpre.rip ▸ hcode.bytesAt,
+      hpre.rip ▸ hcode.low (by simp) (by simp), hc, hpre.dstLow, hpre.dstMem,
+      hpre.dstTables, hpre.rip ▸ hpre.dstCode⟩)
+    (fun c _ h => h.step hstride c.succ_pos) (fun _ _ h => h.next)
+    (fun _ _ h => RepStoswLoop.rip_next h) (by decide)
+
+/-- `rep stosw`'s run (`66 F3 AB`): one step with RCX zero, else its loop's
+(`rep_stosw_66_steps`). -/
+theorem rep_stosw_66_runs :
+    RunsEffect (RepPre p (RepStoswPre p)) (codeRange p [0x66, 0xF3, 0xAB]) (repStoswEffect p) :=
+  .of_rep (inv := fun c s => RepStosw66Loop s c) rep_stosw_66_zero (rep_stosw_66_steps hstride p)
+    (fun _ h => h.rip)
+    (fun _ h hcode hpre hc => ⟨h.midRep, hpre.df, hpre.rip ▸ hcode.bytesAt,
+      hpre.rip ▸ hcode.low (by simp) (by simp), hc, hpre.dstLow, hpre.dstMem,
+      hpre.dstTables, hpre.rip ▸ hpre.dstCode⟩)
+    (fun c _ h => h.step hstride c.succ_pos) (fun _ _ h => h.next)
+    (fun _ _ h => RepStosw66Loop.rip_next h) (by decide)
+
+/-- `rep stosd`'s run: one step with RCX zero, else its loop's (`rep_stosd_steps`). -/
+theorem rep_stosd_runs :
+    RunsEffect (RepPre p (RepStosdPre p)) (codeRange p [0xF3, 0xAB]) (repStosdEffect p) :=
+  .of_rep (inv := fun c s => RepStosdLoop s c) rep_stosd_zero (rep_stosd_steps hstride p)
+    (fun _ h => h.rip)
+    (fun _ h hcode hpre hc => ⟨h.midRep, hpre.df, hpre.rip ▸ hcode.bytesAt,
+      hpre.rip ▸ hcode.low (by simp) (by simp), hc, hpre.dstLow, hpre.dstMem,
+      hpre.dstTables, hpre.rip ▸ hpre.dstCode⟩)
+    (fun c _ h => h.step hstride c.succ_pos) (fun _ _ h => h.next)
+    (fun _ _ h => RepStosdLoop.rip_next h) (by decide)
 
 /-- `rep stosq`'s run: one step with RCX zero, else its loop's (`rep_stosq_steps`). -/
 theorem rep_stosq_runs (rex : UInt8) (hrex : RexWPrefix rex.toBitVec) :
@@ -492,6 +538,44 @@ AL `RCX` times at RDI. -/
   simp only [Operand.read_reg_get, Operand.read_df_get]
   exact ite_congr rfl (fun _ => rfl) (fun _ => rfl)
 
+/-- `rep stosw`'s `exec`: unless RCX is zero, its guard on the store (`RepStosOk`); the store gets
+AX `RCX` times at RDI. -/
+@[cfg_eval ↓] theorem repStoswEffect_exec :
+    Op.eval code (.exec p (RepPre p (RepStoswPre p)) (repStoswEffect p) R) args mem =
+      if ((Reg.gpr 1).read (Op.state p R args mem)).get 64 = 0 ∨
+          RepStosOk code mem ((Reg.df.read (Op.state p R args mem)).get 1)
+            (((Reg.gpr 7).read (Op.state p R args mem)).get 64)
+            (((Reg.gpr 1).read (Op.state p R args mem)).get 64) 2 p 3 then
+        some (⟨1, 0⟩, memFill mem (((Reg.gpr 7).read (Op.state p R args mem)).get 64)
+          (((Reg.gpr 0).read (Op.state p R args mem)).get 16)
+          (((Reg.gpr 1).read (Op.state p R args mem)).get 64).toNat)
+      else none := by
+  rw [Op.eval_exec, propext (RepStosOk.guard_iff RepStoswPre.iff
+      (by rw [repStoswEffect_components]; rfl) (Op.state_RIP R args) (Op.state_external R args)),
+    repStoswEffect_external, Op.state_external]
+  rw [memFill_eq_memStore]
+  simp only [Operand.read_reg_get, Operand.read_df_get]
+  exact ite_congr rfl (fun _ => rfl) (fun _ => rfl)
+
+/-- `rep stosd`'s `exec`: unless RCX is zero, its guard on the store (`RepStosOk`); the store gets
+EAX `RCX` times at RDI. -/
+@[cfg_eval ↓] theorem repStosdEffect_exec :
+    Op.eval code (.exec p (RepPre p (RepStosdPre p)) (repStosdEffect p) R) args mem =
+      if ((Reg.gpr 1).read (Op.state p R args mem)).get 64 = 0 ∨
+          RepStosOk code mem ((Reg.df.read (Op.state p R args mem)).get 1)
+            (((Reg.gpr 7).read (Op.state p R args mem)).get 64)
+            (((Reg.gpr 1).read (Op.state p R args mem)).get 64) 4 p 2 then
+        some (⟨1, 0⟩, memFill mem (((Reg.gpr 7).read (Op.state p R args mem)).get 64)
+          (((Reg.gpr 0).read (Op.state p R args mem)).get 32)
+          (((Reg.gpr 1).read (Op.state p R args mem)).get 64).toNat)
+      else none := by
+  rw [Op.eval_exec, propext (RepStosOk.guard_iff RepStosdPre.iff
+      (by rw [repStosdEffect_components]; rfl) (Op.state_RIP R args) (Op.state_external R args)),
+    repStosdEffect_external, Op.state_external]
+  rw [memFill_eq_memStore]
+  simp only [Operand.read_reg_get, Operand.read_df_get]
+  exact ite_congr rfl (fun _ => rfl) (fun _ => rfl)
+
 /-- `rep stosq`'s `exec`: unless RCX is zero, its guard on the store (`RepStosOk`); the store gets
 RAX `RCX` times at RDI. -/
 @[cfg_eval ↓] theorem repStosqEffect_exec :
@@ -567,6 +651,15 @@ def repMovsStepEffect (n : Nat) (p : BitVec 64) (len : Nat) (s : X86.State σ) :
       writes := [⟨rsi, rsi.read s⟩, ⟨rdi, rdi.read s⟩, ⟨rcx, rcx.read s⟩] }
   else repMovsIterEffect n p len s
 
+/-- Direction-general one step of `rep movs` of `n` bits at `p` (`len` bytes), for either `DF = 0`
+or `DF = 1`: with RCX zero, RIP past the instruction and RSI/RDI/RCX unchanged; with RCX ≠ 0,
+one iteration (`repMovsDirIterEffect`). -/
+def repMovsDirStepEffect (n : Nat) (p : BitVec 64) (len : Nat) (s : X86.State σ) : Effect :=
+  if rcx.read s = 0 then
+    { rip := p + BitVec.ofNat 64 len,
+      writes := [⟨rsi, rsi.read s⟩, ⟨rdi, rdi.read s⟩, ⟨rcx, rcx.read s⟩] }
+  else repMovsDirIterEffect n p len s
+
 /-- The repeat flag one step of a `rep` string instruction leaves: set when it is an iteration
 after which RCX is not zero. -/
 def repStepFlag (s : X86.State σ) : Bool := !(rcx.read s == 0) && repIterFlag s
@@ -616,7 +709,7 @@ theorem repMovsStepEffect_rip (n : Nat) (p : BitVec 64) (len : Nat) (s : X86.Sta
     (repMovsStepEffect n p len s).rip =
       if (nonzeroOp #v[(EffectPart.reg (.gpr 1)).value (repMovsStepEffect n p len s) s]).truth
       then p else p + BitVec.ofNat 64 len := by
-  unfold repMovsStepEffect repMovsIterEffect
+  unfold repMovsStepEffect repMovsIterEffect repMovsStrideEffect
   generalize rcx.read s = c
   by_cases h : c = 0
   · rw [ite_eq_left_of_eq_true _ _ (eq_true h)]
@@ -720,13 +813,13 @@ theorem repMovsStepEffect_local {n : Nat} (hn : n % 8 = 0) {p : BitVec 64} {len 
     Effect.Local (σ := σ) (repMovsStepEffect n p len) := by
   refine ⟨fun t t' h => ?_, fun t t' h => ?_, fun t t' h => ?_, fun t t' h i hi => ?_,
     fun t w hw => ?_⟩
-  · simp [repMovsStepEffect, repMovsIterEffect, h.read_reg, h.read_mem]
-  · simp [repMovsStepEffect, repMovsIterEffect, h.read_reg, h.read_mem]
+  · simp [repMovsStepEffect, repMovsIterEffect, repMovsStrideEffect, h.read_reg, h.read_mem]
+  · simp [repMovsStepEffect, repMovsIterEffect, repMovsStrideEffect, h.read_reg, h.read_mem]
   · simp [repMovsStepEffect_flags]
   · simp [Effect.flag, repMovsStepEffect_flags, hi]
   · unfold repMovsStepEffect at hw
     split at hw <;>
-      simp only [repMovsIterEffect, List.mem_cons, List.not_mem_nil, or_false] at hw <;>
+      simp only [repMovsIterEffect, repMovsStrideEffect, List.mem_cons, List.not_mem_nil, or_false] at hw <;>
       rcases hw with rfl | rfl | rfl | rfl <;> first | rfl | exact hn
 
 /-- What the lifted IR needs of one step of `rep stos` of `n` bits (`EffectFootprint`): it reads
@@ -742,8 +835,83 @@ DF) and memory, and changes RSI, RDI, RCX and RIP. -/
 theorem repMovsStepEffect_footprint {n : Nat} (hn : n % 8 = 0) (p : BitVec 64) (len : Nat) :
     EffectFootprint (σ := σ) p (repMovsStepEffect n p len) [.gpr 6, .gpr 7, .gpr 1, .df] []
       [.reg 6, .reg 7, .reg 1, .rip] :=
-  ⟨.ofLocal (repMovsStepEffect_local hn), by lift_reads [repMovsStepEffect, repMovsIterEffect],
+  ⟨.ofLocal (repMovsStepEffect_local hn), by lift_reads [repMovsStepEffect, repMovsIterEffect, repMovsStrideEffect],
     by lift_closed, by lift_params, repMovsStepEffect_components n p len⟩
+
+/-- After one direction-general step of `rep movs`, RIP is the instruction's own address while
+RCX is not zero, else past it. -/
+theorem repMovsDirStepEffect_rip (n : Nat) (p : BitVec 64) (len : Nat) (s : X86.State σ) :
+    (repMovsDirStepEffect n p len s).rip =
+      if (nonzeroOp #v[(EffectPart.reg (.gpr 1)).value (repMovsDirStepEffect n p len s) s]).truth
+      then p else p + BitVec.ofNat 64 len := by
+  unfold repMovsDirStepEffect repMovsDirIterEffect
+  generalize rcx.read s = c
+  by_cases h : c = 0
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true h)]
+    simp only [EffectPart.value, writtenValue_rcx_movs, truth_nonzeroOp, h]
+    rfl
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false h)]
+    simp only [EffectPart.value, writtenValue_rcx_movs, truth_nonzeroOp]
+    simp
+
+/-- A direction-general step of `rep movs` that leaves the repeat flag set stays on the
+instruction. -/
+theorem repMovsDirStepEffect_loop {n : Nat} {p : BitVec 64} {len : Nat} (s : X86.State σ)
+    (h : repStepFlag s = true) : (repMovsDirStepEffect n p len s).rip = p := by
+  simp only [repStepFlag, repIterFlag, Bool.and_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne,
+    ne_eq] at h
+  rw [repMovsDirStepEffect, ite_eq_right_of_eq_false _ _ (eq_false h.1)]
+  exact ite_eq_right_of_eq_false _ _ (eq_false h.2)
+
+theorem repMovsDirStepEffect_components (n : Nat) (p : BitVec 64) (len : Nat) (s : X86.State σ)
+    (c : Component) (hc : c.isMem = false) :
+    c ∈ (repMovsDirStepEffect n p len s).components ↔ c ∈ [.reg 6, .reg 7, .reg 1, .rip] := by
+  unfold repMovsDirStepEffect
+  split
+  · simp [Effect.components]
+  · rw [repMovsDirIterEffect_components]
+    cases c <;> simp_all [Component.isMem]
+
+theorem repMovsDirStepEffect_holds_zero [MemoryLayout σ] {n : Nat} {p : BitVec 64} {len : Nat}
+    {s t u : X86.State σ} (hz : rcx.read s = 0) (h : (repZeroEffect p len s).Holds t u)
+    (hsi : rsi.read t = rsi.read s) (hdi : rdi.read t = rdi.read s)
+    (hci : rcx.read t = rcx.read s) :
+    (repMovsDirStepEffect n p len s).Holds t u := by
+  have hsi' := h.agrees.read (n := 64) (r := 6) (by simp)
+  have hdi' := h.agrees.read (n := 64) (r := 7) (by simp)
+  have hci' := h.agrees.read (n := 64) (r := 1) (by simp)
+  rw [repMovsDirStepEffect, ite_eq_left_of_eq_true _ _ (eq_true hz)]
+  refine ⟨h.rip, ⟨hsi'.trans hsi, hdi'.trans hdi, hci'.trans hci⟩, trivial,
+    h.agrees.mono fun c hc => ?_⟩
+  rw [repZeroEffect_components] at hc
+  obtain rfl := List.mem_singleton.mp hc
+  simp [Effect.components]
+
+theorem repMovsDirStepEffect_flags (n : Nat) (p : BitVec 64) (len : Nat) (s : X86.State σ) :
+    (repMovsDirStepEffect n p len s).flags = none := by
+  unfold repMovsDirStepEffect; split <;> rfl
+
+theorem repMovsDirStepEffect_local {n : Nat} (hn : n % 8 = 0) {p : BitVec 64} {len : Nat} :
+    Effect.Local (σ := σ) (repMovsDirStepEffect n p len) := by
+  refine ⟨fun t t' h => ?_, fun t t' h => ?_, fun t t' h => ?_, fun t t' h i hi => ?_,
+    fun t w hw => ?_⟩
+  · simp [repMovsDirStepEffect, repMovsDirIterEffect, h.read_reg, h.read_df, h.read_mem]
+  · simp [repMovsDirStepEffect, repMovsDirIterEffect, h.read_reg, h.read_df, h.read_mem]
+  · simp [repMovsDirStepEffect_flags]
+  · simp [Effect.flag, repMovsDirStepEffect_flags, hi]
+  · unfold repMovsDirStepEffect at hw
+    split at hw <;>
+      simp only [repMovsDirIterEffect, List.mem_cons, List.not_mem_nil, or_false] at hw <;>
+      rcases hw with rfl | rfl | rfl | rfl <;> first | rfl | exact hn
+
+/-- What the lifted IR needs of one direction-general step of `rep movs` of `n` bits: it reads
+RSI, RDI, RCX, DF and memory, and changes RSI, RDI, RCX and RIP. -/
+theorem repMovsDirStepEffect_footprint {n : Nat} (hn : n % 8 = 0) (p : BitVec 64) (len : Nat) :
+    EffectFootprint (σ := σ) p (repMovsDirStepEffect n p len) [.gpr 6, .gpr 7, .gpr 1, .df] []
+      [.reg 6, .reg 7, .reg 1, .rip] :=
+  ⟨.ofLocal (repMovsDirStepEffect_local hn),
+    by lift_reads [repMovsDirStepEffect, repMovsDirIterEffect],
+    by lift_closed, by lift_params, repMovsDirStepEffect_components n p len⟩
 
 /-- What the lifted IR needs of `movs` of `n` bits (`movsEffect`, the library's for any memory;
 `movsb`'s is `movsEffect 8 p 1`): it reads RSI, RDI (and DF, which its precondition reads) and
@@ -770,6 +938,11 @@ abbrev RepStosStepPre [DataModel σ] (p : BitVec 64) (len : Nat) (s : X86.State 
 iteration's (`DataRepMovsPre`). -/
 abbrev RepMovsStepPre [DataModel σ] (p : BitVec 64) (len : Nat) (s : X86.State σ) : Prop :=
   RepZeroPre p s ∨ DataRepMovsPre p len s
+
+/-- Direction-general precondition of one step of `rep movs` of `len` bytes at `p`: RCX zero, or
+an iteration's (`DataRepMovsDirPre`, for either `DF = 0` or `DF = 1`). -/
+abbrev RepMovsDirStepPre [DataModel σ] (p : BitVec 64) (len : Nat) (s : X86.State σ) : Prop :=
+  RepZeroPre p s ∨ DataRepMovsDirPre p len s
 
 variable {code : CodeMap} {n : Nat} {p : BitVec 64} {len : Nat} {pre : X86.State σ → Prop}
 
@@ -845,6 +1018,42 @@ theorem StepExactRep.repMovsStep
   · rw [hi s h hcode hpre s' hstep, repMovsStepEffect,
       ite_eq_right_of_eq_false _ _ (eq_false (hrcx s hpre))]
 
+/-- Direction-general `StepEffectRep` for one step of `rep movs`. -/
+theorem StepEffectRep.repMovsDirStep
+    (hz : StepEffectRep (σ := σ) (RepZeroPre p) code (repZeroEffect p len) (fun _ => false))
+    (hi : StepEffectRep (σ := σ) pre code (repMovsDirIterEffect n p len) repIterFlag)
+    (hrcx : ∀ s, pre s → rcx.read s ≠ 0) :
+    StepEffectRep (σ := σ) (fun s => RepZeroPre p s ∨ pre s) code (repMovsDirStepEffect n p len)
+      repStepFlag := by
+  rintro s h hcode (hpre | hpre)
+  · obtain ⟨s', hstep, hready, hflag, hholds⟩ := hz s h hcode hpre
+    exact ⟨s', hstep, hready, hflag.trans (repStepFlag_of_zero hpre.rcxZero).symm,
+      repMovsDirStepEffect_holds_zero hpre.rcxZero hholds (Operand.read_clearRep s _)
+        (Operand.read_clearRep s _) (Operand.read_clearRep s _)⟩
+  · obtain ⟨s', hstep, hready, hflag, hholds⟩ := hi s h hcode hpre
+    have hne := hrcx s hpre
+    refine ⟨s', hstep, hready, hflag.trans (repStepFlag_of_ne hne).symm, ?_⟩
+    rwa [repMovsDirStepEffect, ite_eq_right_of_eq_false _ _ (eq_false hne)]
+
+/-- Direction-general `StepExactRep` for one step of `rep movs`. -/
+theorem StepExactRep.repMovsDirStep
+    (hz : StepExactRep (σ := σ) (RepZeroPre p) code (repZeroEffect p len))
+    (hi : StepExactRep (σ := σ) pre code (repMovsDirIterEffect n p len))
+    (hrcx : ∀ s, pre s → rcx.read s ≠ 0) :
+    StepExactRep (σ := σ) (fun s => RepZeroPre p s ∨ pre s) code
+      (repMovsDirStepEffect n p len) := by
+  rintro s h hcode (hpre | hpre) s' hstep
+  · rw [hz s h hcode hpre s' hstep, repMovsDirStepEffect,
+      ite_eq_left_of_eq_true _ _ (eq_true hpre.rcxZero)]
+    rw [X86Proofs.applyWrites_external_of_noMem
+      [⟨rsi, rsi.read s⟩, ⟨rdi, rdi.read s⟩, ⟨rcx, rcx.read s⟩] s
+      fun w hw => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+        rcases hw with rfl | rfl | rfl <;> rfl]
+    rfl
+  · rw [hi s h hcode hpre s' hstep, repMovsDirStepEffect,
+      ite_eq_right_of_eq_false _ _ (eq_false (hrcx s hpre))]
+
 variable [DataModel σ] {L : List Reg}
 
 /-- `movs`' precondition of a machine with a data model (`DataMovsPre`), carried over when the
@@ -899,8 +1108,90 @@ theorem RepMovsStepPre.of_stateOf
   · exact .inl ⟨hrip, hci s ▸ hz⟩
   · exact .inr ⟨DataMovsPre.of_stateOf hsi hdi hdf s hrip h, hci s ▸ hc⟩
 
+/-- Direction-general `movs` precondition carried over when the instruction state agrees on
+RSI and RDI. -/
+theorem DataMovsDirPre.of_stateOf
+    (hsi : ∀ s : X86.State σ, rsi.read (stateOf p (entriesOf L s) s.external) = rsi.read s)
+    (hdi : ∀ s : X86.State σ, rdi.read (stateOf p (entriesOf L s) s.external) = rdi.read s) :
+    ∀ s : X86.State σ, s.RIP = p → DataMovsDirPre p len (stateOf p (entriesOf L s) s.external) →
+      DataMovsDirPre p len s := by
+  rintro s hrip ⟨-, hr, hw⟩
+  rw [hsi] at hr
+  rw [hdi] at hw
+  exact ⟨hrip, hr.of_external_eq (stateOf_external _ _ _).symm,
+    hw.of_external_eq (stateOf_external _ _ _).symm⟩
+
+/-- Direction-general `rep movs` step precondition carried over when the instruction state agrees
+on RSI, RDI and RCX. -/
+theorem RepMovsDirStepPre.of_stateOf
+    (hsi : ∀ s : X86.State σ, rsi.read (stateOf p (entriesOf L s) s.external) = rsi.read s)
+    (hdi : ∀ s : X86.State σ, rdi.read (stateOf p (entriesOf L s) s.external) = rdi.read s)
+    (hci : ∀ s : X86.State σ, rcx.read (stateOf p (entriesOf L s) s.external) = rcx.read s) :
+    ∀ s : X86.State σ, s.RIP = p →
+      RepMovsDirStepPre p len (stateOf p (entriesOf L s) s.external) →
+      RepMovsDirStepPre p len s := by
+  rintro s hrip (⟨-, hz⟩ | ⟨h, hc⟩)
+  · exact .inl ⟨hrip, hci s ▸ hz⟩
+  · exact .inr ⟨DataMovsDirPre.of_stateOf hsi hdi s hrip h, hci s ▸ hc⟩
+
 end Steps
 
 end Step
+
+/-- One iteration of `rep stosw` encoded with `66 F3 AB` (operand-size prefix first). -/
+theorem rep_stosw_66_iter_effect_step_data {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+    [X86.Helpers.Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ] [StringModel σ]
+    (hstride : Prelude.UnitStringStride inst) (p : BitVec 64) :
+    StepEffectRep (σ := σ) (DataRepStosPre p 2) (codeRange p [0x66, 0xF3, 0xAB])
+      (repStosIterEffect 16 p 3) repIterFlag :=
+  StepEffectRep.of_repStos (n := 16) (by decide) (by decide) (fun _ h => h)
+    fun s h hcode hpre => by
+      have hp := hpre.rip
+      subst hp
+      exact rep_stosw_step_data hstride s h [0x66, 0xF3]
+        (by simp [scanPrefix_66, scanPrefix_f3]) (by simp) rfl rfl rfl rfl rfl rfl
+        hpre.df hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcx hpre.write
+
+/-- Exact external memory after one iteration of `rep stosw` (`66 F3 AB`). -/
+theorem rep_stosw_66_iter_effect_exact_data {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+    [X86.Helpers.Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ] [StringModel σ]
+    (hstride : Prelude.UnitStringStride inst) (p : BitVec 64) :
+    StepExactRep (σ := σ) (DataRepStosPre p 2) (codeRange p [0x66, 0xF3, 0xAB])
+      (repStosIterEffect 16 p 3) :=
+  StepExactRep.of_repStos fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact rep_stosw_step_data hstride s h [0x66, 0xF3]
+      (by simp [scanPrefix_66, scanPrefix_f3]) (by simp) rfl rfl rfl rfl rfl rfl
+      hpre.df hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcx hpre.write
+
+/-- Zero-count step of `rep stosw` (`66 F3 AB`). -/
+theorem rep_stosw_66_zero_effect_step_data {σ : Type} [PhysicalMemory σ] [Bindings]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+    [X86.Helpers.Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [StringModel σ]
+    (p : BitVec 64) :
+    StepEffectRep (σ := σ) (RepZeroPre p) (codeRange p [0x66, 0xF3, 0xAB]) (repZeroEffect p 3)
+      (fun _ => false) :=
+  StepEffectRep.of_repZero fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact rep_stosw_step_zero_data s h [0x66, 0xF3]
+      (by simp [scanPrefix_66, scanPrefix_f3]) (by simp) rfl rfl rfl rfl rfl rfl
+      hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcxZero
+
+/-- Exact external memory after a zero-count step of `rep stosw` (`66 F3 AB`). -/
+theorem rep_stosw_66_zero_effect_exact_data {σ : Type} [PhysicalMemory σ] [Bindings]
+    [X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+    [X86.Helpers.Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [StringModel σ]
+    (p : BitVec 64) :
+    StepExactRep (σ := σ) (RepZeroPre p) (codeRange p [0x66, 0xF3, 0xAB]) (repZeroEffect p 3) :=
+  StepExactRep.of_repZero fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact rep_stosw_step_zero_data s h [0x66, 0xF3]
+      (by simp [scanPrefix_66, scanPrefix_f3]) (by simp) rfl rfl rfl rfl rfl rfl
+      hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcxZero
 
 end X86Proofs.Lift

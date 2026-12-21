@@ -7,8 +7,8 @@ import X86Proofs.Lift.InstrOn
 ready to step with SSE supported at every boundary, an instruction's run its machine steps inside
 the block's code, keeping what no instruction's effect writes (`fixedPart`). An instruction's run
 on it, from its run with its effect (`RunsEffect.machine`) or from its specification
-(`InstrSpec.runsEffect`). The VM's lockstep at the bare machine (`VM/Instrs.lean`, the generated
-`M.Fn.<F>.Instrs`) is proved against it.
+(`InstrSpec.runsEffect`). The VM's lockstep at the bare machine (`VM/Instrs.lean`, a lifted
+program's `M.Fn.<F>.Instrs`) is proved against it.
 -/
 
 namespace X86Proofs.Lift

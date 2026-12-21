@@ -236,84 +236,9 @@ theorem fp87ConvertFromInteger_eq64 (x : BitVec 64) :
 
 /-! ### Stores: from the 80-bit format -/
 
-/-- The x87 store conversion reads the FCW and preserves the rest of either machine. -/
-abbrev FcwRuns {σ α : Type} := @ControlRuns σ α (fun s t => s.FP87_Control = t.FP87_Control)
-
-namespace FcwRuns
-
-private theorem om {σ : Type} : FcwRuns (σ := σ) X86.FP87_Control.OM X86.FP87_Control.OM := by
-  refine ⟨fun s t h => ⟨_, rfl, ?_⟩⟩
-  change (Except.ok (t.FP87_Control.extractLsb' 3 1), t) = (Except.ok (s.FP87_Control.extractLsb' 3 1), t)
-  rw [h]
-
-private theorem um {σ : Type} : FcwRuns (σ := σ) X86.FP87_Control.UM X86.FP87_Control.UM := by
-  refine ⟨fun s t h => ⟨_, rfl, ?_⟩⟩
-  change (Except.ok (t.FP87_Control.extractLsb' 4 1), t) = (Except.ok (s.FP87_Control.extractLsb' 4 1), t)
-  rw [h]
-
-private theorem exception_masks {σ : Type} : FcwRuns (σ := σ) X86.FP87_Control.Exception_Masks X86.FP87_Control.Exception_Masks := by
-  refine ⟨fun s t h => ⟨_, rfl, ?_⟩⟩
-  change (Except.ok (t.FP87_Control.extractLsb' 0 6), t) = (Except.ok (s.FP87_Control.extractLsb' 0 6), t)
-  rw [h]
-
-private theorem rc {σ : Type} : FcwRuns (σ := σ) X86.FP87_Control.RC X86.FP87_Control.RC := by
-  refine ⟨fun s t h => ⟨_, rfl, ?_⟩⟩
-  change (Except.ok (t.FP87_Control.extractLsb' 10 2), t) = (Except.ok (s.FP87_Control.extractLsb' 10 2), t)
-  rw [h]
-
-private theorem liftError {σ α : Type} (e : Except (Error X86.Exception) α) :
-    FcwRuns (σ := σ) (liftM e) (liftM e) := by
-  cases e <;> exact ⟨fun _ _ _ => ⟨_, rfl, rfl⟩⟩
-
-end FcwRuns
-
-open Lean Meta Elab Tactic in
-elab "fcw_runs_step" : tactic => withMainContext do
-  let tgt ← instantiateMVars (← getMainTarget)
-  if tgt.isForall then
-    evalTactic (← `(tactic| intro _))
-    return
-  unless tgt.isAppOf ``FcwRuns || tgt.isAppOf ``ControlRuns do throwError "reads_fcw: not a ReadsFcw goal"
-  let some m := tgt.getAppArgs.back? | throwError "reads_fcw: unexpected goal"
-  let m := m.consumeMData
-  if m.isLet || m.isAppOf ``letFun || m.getAppFn.isLambda then
-    evalTactic (← `(tactic| dsimp only))
-    return
-  let head := m.getAppFn.constName?.getD .anonymous
-  let run (t : TSyntax `tactic) : TacticM Unit := evalTactic t
-  if head == ``Bind.bind then
-    run (← `(tactic| refine ControlRuns.bind' ?_ ?_))
-  else if head == ``Pure.pure then run (← `(tactic| exact ControlRuns.pure' _))
-  else if head == ``liftM then
-    run (← `(tactic| first | exact ControlRuns.lift _ | exact FcwRuns.liftError _))
-  else if head == ``X86.Runtime.assert then run (← `(tactic| exact ControlRuns.assert' _))
-  else if head == ``X86.Runtime.readInitialized then
-    run (← `(tactic| exact ControlRuns.readInitialized' _))
-  else if head == ``ite then
-    let c := m.getAppArgs[1]!
-    if !c.hasFVar && !c.hasMVar then
-      let cs ← Term.exprToSyntax c
-      run (← `(tactic| first | rw [ReadsFcw.ite_of_true (c := $cs) (by decide)] |
-        rw [ReadsFcw.ite_of_false (c := $cs) (by decide)] | refine ControlRuns.ite' ?_ ?_))
-    else
-      run (← `(tactic| refine ControlRuns.ite' ?_ ?_))
-  else if head == ``dite then run (← `(tactic| refine ControlRuns.dite' ?_ ?_))
-  else if head == ``MonadExcept.throw || head == ``throw || head == ``throwThe then
-    run (← `(tactic| exact ControlRuns.throw' _))
-  else if head == ``X86.FP87_Control.OM then run (← `(tactic| exact FcwRuns.om))
-  else if head == ``X86.FP87_Control.UM then run (← `(tactic| exact FcwRuns.um))
-  else if head == ``X86.FP87_Control.RC then run (← `(tactic| exact FcwRuns.rc))
-  else if head == ``X86.FP87_Control.Exception_Masks then run (← `(tactic| exact FcwRuns.exception_masks))
-  else if (← isMatcherApp m) then run (← `(tactic| split))
-  else if head != .anonymous then run (← `(tactic| unfold $(mkIdent head):ident))
-  else if m.getAppFn.isProj then
-    run (← `(tactic|
-      dsimp only [X86.Runtime.instBitSliceInt, X86.Runtime.instBitSliceBitVec]))
-  else throwError "reads_fcw: cannot step {m}"
-
 private theorem convertToFloat_fcwRuns {σ : Type} (n : Nat) (hn : n = 32 ∨ n = 64) (x : BitVec 80) :
     FcwRuns (σ := σ) (FP87.Convert_To_Float x n) (FP87.Convert_To_Float x n) := by
-  rcases hn with rfl | rfl <;> unfold FP87.Convert_To_Float <;> repeat' fcw_runs_step
+  rcases hn with rfl | rfl <;> unfold FP87.Convert_To_Float <;> reads_fcw
 
 theorem convertToFloat_reads32 (x : BitVec 80) :
     ReadsFcw (FP87.Convert_To_Float x 32 : SpecM X86.Exception RamState _) := by
@@ -440,29 +365,53 @@ theorem x87CommitFsw_store (fsw : BitVec 16) (o : X86.Runtime.Oracle) (up : Bool
 
 /-- lean-x86's helper for `op` as the memory forms call it, with whether `x` (`dx`) or `y` (`dy`)
 was a denormal before its conversion (FADD and FMUL take only `dy`). -/
-def x87OpMD (op : X87Op) (dx dy : Bool) (x y : BitVec 80) :
-    SpecM X86.Exception RamState (BitVec 80 × Bool × BitVec 6) :=
+def x87OpMD {σ : Type} (op : X87Op) (dx dy : Bool) (x y : BitVec 80) :
+    SpecM X86.Exception (X86.State σ) (BitVec 80 × Bool × BitVec 6) :=
   match op with
   | .add => FP87.Add x y dy
   | .sub => FP87.Subtract x y dx dy
   | .mul => FP87.Multiply x y dy
   | .div => FP87.Divide x y dx dy
 
+theorem fp87AddD_runs {σ : Type} (x y : BitVec 80) (dy : Bool) :
+    MaskedFcwRuns (σ := σ) (FP87.Add x y dy) (FP87.Add x y dy) := by
+  reads_fcw
+
 theorem fp87AddD_reads (x y : BitVec 80) (dy : Bool) :
     ReadsFcw (FP87.Add x y dy : SpecM X86.Exception RamState _) := by
+  exact ⟨MaskedFcwRuns.run_eq (fp87AddD_runs x y dy)⟩
+
+theorem fp87SubtractD_runs {σ : Type} (x y : BitVec 80) (dx dy : Bool) :
+    MaskedFcwRuns (σ := σ) (FP87.Subtract x y dx dy) (FP87.Subtract x y dx dy) := by
   reads_fcw
 
 theorem fp87SubtractD_reads (x y : BitVec 80) (dx dy : Bool) :
     ReadsFcw (FP87.Subtract x y dx dy : SpecM X86.Exception RamState _) := by
+  exact ⟨MaskedFcwRuns.run_eq (fp87SubtractD_runs x y dx dy)⟩
+
+theorem fp87MultiplyD_runs {σ : Type} (x y : BitVec 80) (dy : Bool) :
+    MaskedFcwRuns (σ := σ) (FP87.Multiply x y dy) (FP87.Multiply x y dy) := by
   reads_fcw
 
 theorem fp87MultiplyD_reads (x y : BitVec 80) (dy : Bool) :
     ReadsFcw (FP87.Multiply x y dy : SpecM X86.Exception RamState _) := by
+  exact ⟨MaskedFcwRuns.run_eq (fp87MultiplyD_runs x y dy)⟩
+
+theorem fp87DivideD_runs {σ : Type} (x y : BitVec 80) (dx dy : Bool) :
+    MaskedFcwRuns (σ := σ) (FP87.Divide x y dx dy) (FP87.Divide x y dx dy) := by
   reads_fcw
 
 theorem fp87DivideD_reads (x y : BitVec 80) (dx dy : Bool) :
     ReadsFcw (FP87.Divide x y dx dy : SpecM X86.Exception RamState _) := by
-  reads_fcw
+  exact ⟨MaskedFcwRuns.run_eq (fp87DivideD_runs x y dx dy)⟩
+
+theorem x87OpMD_runs {σ : Type} (op : X87Op) (dx dy : Bool) (x y : BitVec 80) :
+    MaskedFcwRuns (σ := σ) (x87OpMD op dx dy x y) (x87OpMD op dx dy x y) := by
+  cases op
+  · exact fp87AddD_runs x y dy
+  · exact fp87SubtractD_runs x y dx dy
+  · exact fp87MultiplyD_runs x y dy
+  · exact fp87DivideD_runs x y dx dy
 
 theorem x87OpMD_reads (op : X87Op) (dx dy : Bool) (x y : BitVec 80) :
     ReadsFcw (x87OpMD op dx dy x y) := by
@@ -482,10 +431,10 @@ def x87ArithD (op : X87Op) (fcw : BitVec 16) (dx dy : Bool) (x y : BitVec 80) :
 def X87ArithDOk (op : X87Op) (fcw : BitVec 16) (dx dy : Bool) (x y : BitVec 80) : Prop :=
   LaneOk (fcwRun (x87OpMD op dx dy x y) fcw)
 
-theorem x87OpMD_run (op : X87Op) (dx dy : Bool) (x y : BitVec 80) (s : RamState)
+theorem x87OpMD_run {σ : Type} (op : X87Op) (dx dy : Bool) (x y : BitVec 80) (s : X86.State σ)
     (hm : FcwMasked s.FP87_Control) (hok : X87ArithDOk op s.FP87_Control dx dy x y) :
     (x87OpMD op dx dy x y).run s = (.ok (x87ArithD op s.FP87_Control dx dy x y), s) := by
-  rw [(x87OpMD_reads op dx dy x y).run_eq s hm]
+  rw [MaskedFcwRuns.run_eq (x87OpMD_runs op dx dy x y) s hm]
   exact congrArg (fun r => (r, s)) hok.eq
 
 /-- lean-x86's comparison of `x` with `y` (`FP87.Compare`, ordered or not) with whether `y` was a
@@ -503,5 +452,82 @@ theorem X87CompareDOk.eq {ordered d : Bool} {x y : BitVec 80} (h : X87CompareDOk
     FP87.Compare x y ordered d = .ok (x87CompareD ordered d x y) := by
   obtain ⟨v, hv⟩ := h
   simp only [x87CompareD, hv]
+
+theorem normalize_loop {ε : Type}
+    (body : Unit → BitVec 80 → PartialSpecM ε Unit (ForInStep (BitVec 80)))
+    (hy : ∀ v : BitVec 80, (F80_Type.Mantissa v).toNat < 2 ^ 63 → F80_Type.Mantissa v ≠ 0 →
+      ∃ v', (body () v).run () = some (.ok (.yield v'), ()) ∧
+        (F80_Type.Mantissa v').toNat = 2 * (F80_Type.Mantissa v).toNat)
+    (hd : ∀ v : BitVec 80, ¬ ((F80_Type.Mantissa v).toNat < 2 ^ 63 ∧ F80_Type.Mantissa v ≠ 0) →
+      (body () v).run () = some (.ok (.done v), ())) :
+    ∀ x : BitVec 80, ∃ r, PartialLoop.forIn x body () = some (.ok r, ()) := by
+  suffices H : ∀ k : Nat, ∀ x : BitVec 80, 2 ^ 64 - (F80_Type.Mantissa x).toNat ≤ k →
+      ∃ r, PartialLoop.forIn x body () = some (.ok r, ()) from
+    fun x => H _ x (Nat.le_refl _)
+  intro k
+  induction k with
+  | zero =>
+    intro x hk
+    have hlt := (F80_Type.Mantissa x).isLt
+    exact ⟨x, partialSpecM_loop_done_run _ _ _ (hd x (by omega))⟩
+  | succ k ih =>
+    intro x hk
+    by_cases hc : (F80_Type.Mantissa x).toNat < 2 ^ 63 ∧ F80_Type.Mantissa x ≠ 0
+    · obtain ⟨v', hv', hm⟩ := hy x hc.1 hc.2
+      have hpos : 0 < (F80_Type.Mantissa x).toNat := by
+        rcases Nat.eq_zero_or_pos (F80_Type.Mantissa x).toNat with h0 | h0
+        · exact absurd (BitVec.eq_of_toNat_eq (by simpa using h0)) hc.2
+        · exact h0
+      obtain ⟨r, hr⟩ := ih v' (by omega)
+      exact ⟨r, partialSpecM_loop_yield_run _ _ _ _ hv' hr⟩
+    · exact ⟨x, partialSpecM_loop_done_run _ _ _ (hd x hc)⟩
+
+theorem partialResult_normalize_loop {ε : Type}
+    (body : Unit → BitVec 80 → PartialResult ε (ForInStep (BitVec 80)))
+    (hy : ∀ v : BitVec 80, (F80_Type.Mantissa v).toNat < 2 ^ 63 → F80_Type.Mantissa v ≠ 0 →
+      ∃ v', (body () v).run = some (.ok (.yield v')) ∧
+        (F80_Type.Mantissa v').toNat = 2 * (F80_Type.Mantissa v).toNat)
+    (hd : ∀ v : BitVec 80, ¬ ((F80_Type.Mantissa v).toNat < 2 ^ 63 ∧ F80_Type.Mantissa v ≠ 0) →
+      (body () v).run = some (.ok (.done v))) (x : BitVec 80) :
+    ∃ r, (forIn PartialLoop.mk x body : PartialResult ε _).run = some (.ok r) := by
+  obtain ⟨r, hr⟩ := normalize_loop (ε := ε)
+    (fun t v _ => Option.map (fun result => (result, ())) (body t v).run)
+    (fun v h1 h2 => by
+      obtain ⟨v', hv', hm⟩ := hy v h1 h2
+      exact ⟨v', by simp only [hv']; rfl, hm⟩)
+    (fun v h => by simp only [hd v h]; rfl) x
+  refine ⟨r, ?_⟩
+  show (PartialLoop.forIn (σ := Unit) x _ ()).map Prod.fst = _
+  rw [hr]
+  rfl
+
+theorem partialResult_bind_ok {ε α β : Type} {m : PartialResult ε α} {k : α → PartialResult ε β}
+    (hm : ∃ a, m.run = some (.ok a)) (hk : ∀ a, ∃ v, (k a).run = some (.ok v)) :
+    ∃ v, (m >>= k).run = some (.ok v) := by
+  obtain ⟨a, ha⟩ := hm
+  obtain ⟨v, hv⟩ := hk a
+  exact ⟨v, by simp only [ExceptT.run_bind, ha]; exact hv⟩
+
+theorem partialResult_ite_ok {ε α : Type} {c : Prop} [Decidable c] {a b : PartialResult ε α}
+    (ha : c → ∃ v, a.run = some (.ok v)) (hb : ¬ c → ∃ v, b.run = some (.ok v)) :
+    ∃ v, (if c then a else b).run = some (.ok v) := by
+  by_cases h : c
+  · simp only [h, ite_true]
+    exact ha h
+  · simp only [h, ite_false]
+    exact hb h
+
+theorem partialResult_ite_bind_ok {ε α β : Type} {c : Prop} [Decidable c]
+    {a b : PartialResult ε α} {k : α → PartialResult ε β}
+    (ha : c → ∃ v, (a >>= k).run = some (.ok v)) (hb : ¬ c → ∃ v, (b >>= k).run = some (.ok v)) :
+    ∃ v, ((if c then a else b) >>= k).run = some (.ok v) := by
+  by_cases h : c
+  · simp only [h, ite_true]
+    exact ha h
+  · simp only [h, ite_false]
+    exact hb h
+
+theorem partialResult_eq_pure {ε α : Type} [Inhabited α] {m : PartialResult ε α} {v : α}
+    (h : m.run = some (.ok v)) : m = pure v := h
 
 end X86Proofs

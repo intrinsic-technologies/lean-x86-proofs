@@ -3,7 +3,7 @@ import X86Proofs.Program.ReadWrite.WriteResult
 import X86Proofs.Instructions.Mov.Operation
 
 /-!
-# Layer 2: MOV register forms
+# MOV register forms
 
 - `mov_r_r_form`: `MOV_GPRv_GPRv_89` (`89 /r`, `mod = 3`), register to register;
   `mov_r16_r16_form` the same at 16 bits.
@@ -14,8 +14,9 @@ import X86Proofs.Instructions.Mov.Operation
   operand size.
 - `mov_r16_imm16_c7_form`: the same at operand size 16 (`66 C7 /0 iw`).
 
-The 16-bit ones are used by the generated `mov_imm` rows (`Generated/R16Imm16`, `Generated/RImmC7`):
-this file is the one place that unfolds `MOV_GPRv_IMMv` and `MOV_GPRv_IMMz` (architecture rule 5).
+The 16-bit ones are used by the modules `Instructions/Mov/Generated/R16Imm16` and
+`Instructions/Mov/Generated/RImmC7`: this file is the one place that unfolds `MOV_GPRv_IMMv` and
+`MOV_GPRv_IMMz`.
 
 Each form ends in `writeResult`: MOV sets no flags and uses no oracle bits (besides the immediate
 fetch's, which the caller's fetch lemma accounts for). A 32-bit result is written zero-extended.
@@ -28,7 +29,7 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
 
 /--
-Layer 2 for `MOV_GPRv_GPRv_89` (`89 /r`, `mod = 3`) at operand size `n` (64 or 32), for any
+The form of `MOV_GPRv_GPRv_89` (`89 /r`, `mod = 3`) at operand size `n` (64 or 32), for any
 registers. In 64-bit mode, with operand size `n` and no LOCK prefix, the form succeeds and equals:
 read the `reg` (source) register at `n` bits and write it to the `rm` (destination) register, with
 `Next_IP := ip`.
@@ -62,9 +63,9 @@ theorem mov_r_r_form {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.State 
       Write_GPR => writeGPR32_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
 
 /--
-Layer 2 for `MOV_GPRv_GPRv_89` at operand size 16 (`66 89 /r`, `mod = 3`): as `mov_r_r_form`, the
+The form of `MOV_GPRv_GPRv_89` at operand size 16 (`66 89 /r`, `mod = 3`): as `mov_r_r_form`, the
 low 16 bits of the `reg` register written to the `rm` register, its bits above kept (`writeResult`
-of a 16-bit register operand). The generated `Instructions/Mov/Generated/RR16` uses it.
+of a 16-bit register operand). `Instructions/Mov/Generated/RR16` uses it.
 -/
 theorem mov_r16_r16_form {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.State σ)
     (ip : BitVec 64) (ctx : Instruction_Context) (reg rm : BitVec 3) (hmode : In64BitMode s)
@@ -85,7 +86,7 @@ theorem mov_r16_r16_form {σ : Type} [X86.Machine.PhysicalMemory σ] (s : X86.St
     Write_GPR => writeGPR16_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
 
 /--
-Layer 2 for `MOV_GPRv_IMMv` (`B8+r`, the register in the opcode's low three bits) at operand size
+The form of `MOV_GPRv_IMMv` (`B8+r`, the register in the opcode's low three bits) at operand size
 `n` (64 or 32). In 64-bit mode, with operand size `n` and no LOCK prefix, if fetching `n` bits at
 `ip` returns `imm` and leaves state `t` (in 64-bit mode), the form succeeds and equals: write
 `imm` to register `opcode[2:0]` (extended by REX.B), with `Next_IP := ip + n / 8`.
@@ -124,7 +125,7 @@ theorem mov_r_imm_form [Bindings] (s t : X86.State σ)
     exact writeGPR32_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 2 for `MOV_GPRv_IMMv` (`66 B8+r iw`) at operand size 16: as `mov_r_imm_form`, with a 16-bit
+The form of `MOV_GPRv_IMMv` (`66 B8+r iw`) at operand size 16: as `mov_r_imm_form`, with a 16-bit
 immediate written to the low 16 bits of the register (the rest kept) and `Next_IP := ip + 2`.
 -/
 theorem mov_r16_imm16_form [Bindings] (s t : X86.State σ) (ip : BitVec 64)
@@ -148,7 +149,7 @@ theorem mov_r16_imm16_form [Bindings] (s t : X86.State σ) (ip : BitVec 64)
   exact writeGPR16_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 2 for `MOV_GPRv_IMMz` (`C7 /0`, `mod = 3`) at operand size `n` (64 or 32). In 64-bit mode,
+The form of `MOV_GPRv_IMMz` (`C7 /0`, `mod = 3`) at operand size `n` (64 or 32). In 64-bit mode,
 with operand size `n` and no LOCK prefix, if fetching 32 bits at `ip` returns `imm` and leaves
 state `t` (in 64-bit mode), the form succeeds and equals: write `imm` sign-extended to `n` bits to
 the `rm` register (extended by REX.B), with `Next_IP := ip + 4`.
@@ -183,7 +184,7 @@ theorem mov_r_imm32_form [Bindings] (s t : X86.State σ) (ip : BitVec 64) (ctx :
     exact writeGPR32_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 2 for `MOV_GPRv_IMMz` (`66 C7 /0 iw`, `mod = 3`) at operand size 16: as `mov_r_imm32_form`,
+The form of `MOV_GPRv_IMMz` (`66 C7 /0 iw`, `mod = 3`) at operand size 16: as `mov_r_imm32_form`,
 with a 16-bit immediate (sign-extended to 16 bits, unchanged) written to the low 16 bits of the
 `rm` register (the rest kept) and `Next_IP := ip + 2`.
 -/

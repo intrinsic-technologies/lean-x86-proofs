@@ -25,7 +25,7 @@ theorem repMovsAfter_gpr (n len : Nat) (s : RamState) :
     (repMovsAfter n len s).GPR =
       Vector.set (Vector.set (Vector.set s.GPR 6 (s.GPR[6] + BitVec.ofNat _ (n / 8))) 7
         (s.GPR[7] + BitVec.ofNat _ (n / 8))) 1 (s.GPR[1] - 1) := by
-  simp [repMovsAfter, repCount, afterStep, finishStep, movsSpec, Operand.write, Operand.read,
+  simp [repMovsAfter, repCount, afterStep, finishStep, movsSpec, movsStrideSpec, Operand.write, Operand.read,
     dataAccess, afterFetches, beforeFetch, resetStepFields, gprIndex, mergeGPR_64, Vector.getElem_set]
   rfl
 
@@ -52,7 +52,7 @@ theorem repMovsAfter_rip (n len : Nat) (s : RamState) (hmsr : s.«MSRLIST::In_Pr
     (repMovsAfter n len s).RIP =
       if rcx.read s - 1 = 0 then BitVec.add s.RIP (BitVec.ofNat 64 len) else s.RIP := by
   simp only [repMovsAfter, afterStep, finishStep, repCount, rcx_read_movsSpec]
-  simp [movsSpec, Operand.write, dataAccess, afterFetches, beforeFetch, resetStepFields, hmsr]
+  simp [movsSpec, movsStrideSpec, Operand.write, dataAccess, afterFetches, beforeFetch, resetStepFields, hmsr]
 
 theorem AgreesExcept.repMovs (n len : Nat) (s : RamState) :
     AgreesExcept [.reg 1, .reg 6, .reg 7, .mem (rdi.read s) (n / 8), .rip] (clearRep s)
@@ -86,7 +86,7 @@ theorem AgreesExcept.repMovs (n len : Nat) (s : RamState) :
     apply memStore_getElem?_of_ne
     intro i hi he
     exact hx (.mem (rdi.read s) (n / 8)) (by simp) ⟨i, hi, he.symm⟩
-  · simp only [fixedPart, clearRep, repMovsAfter, repCount, afterStep, finishStep, movsSpec,
+  · simp only [fixedPart, clearRep, repMovsAfter, repCount, afterStep, finishStep, movsSpec, movsStrideSpec,
       Operand.write, dataAccess, afterFetches, beforeFetch, resetStepFields]
   · simp only [clearRep_external] at hx ⊢
     rw [repMovsAfter_external]
@@ -535,6 +535,79 @@ theorem rep_movsd_zero_effect_exact_data {σ : Type} [PhysicalMemory σ] [Bindin
     exact rep_movsd_step_zero_data s h [0xF3] (by simpa using scanPrefix_f3) (by simp) rfl rfl rfl rfl rfl rfl
       hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcxZero
 
+theorem rep_movsd_dir_step_data {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+    [translation : Translate_Linear_To_Physical.Semantics σ]
+    [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ] [StringModel σ]
+    (hstride : Prelude.UnitStringStride inst) (s : X86.State σ)
+    (h : ReadyMidRep s) (pre : List UInt8) (hpre : ∀ p ∈ pre, ScanPrefix p)
+    (hlen : pre.length ≤ 13)
+    (haddr : (scanContext s.DS (PrefixSegments.ofState s) pre).address_size = 64)
+    (hrex2 : (scanContext s.DS (PrefixSegments.ofState s) pre).rex2_prefix_present = false)
+    (hosz : (scanContext s.DS (PrefixSegments.ofState s) pre).osz_prefix_present = false)
+    (hw : (scanContext s.DS (PrefixSegments.ofState s) pre).rex_w = 0)
+    (hrep : (scanContext s.DS (PrefixSegments.ofState s) pre).rep_prefix = 243)
+    (hlock : (scanContext s.DS (PrefixSegments.ofState s) pre).lock_prefix_present = false)
+    (hseg : (scanContext s.DS (PrefixSegments.ofState s) pre).seg_prefix_present = false)
+    (hm64 : (scanContext s.DS (PrefixSegments.ofState s) pre).is_mode64 = true)
+    (hcode : BytesAt s s.RIP (pre ++ [0xA5]))
+    (hlow : s.RIP.toNat + (pre.length + 1) ≤ memoryLimit σ) (hcount : rcx.read s ≠ 0)
+    (hrd : DataReadable s (rsi.read s) 4)
+    (hwr : DataWritable s (rdi.read s) 4) :
+    X86.Machine.step s translation events = some (.next (afterStep s (pre.length + 1) fun t =>
+      repCount (movsDirSpec 32 { t with Next_IP := BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 1)) }))) := by
+  have hlen' : (pre ++ [0xA5]).length = pre.length + 1 := by simp
+  have hlow' : s.RIP.toNat + (pre ++ [0xA5]).length ≤ memoryLimit σ := by
+    rw [hlen']; exact hlow
+  have hf := h.modelFetchReady
+  have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
+    in64BitMode_of_flatCode64 (MemoryModel.fetchReady_cs (MemoryModel.fetchReady_afterFetches hf k))
+      (MemoryModel.fetchReady_lma (MemoryModel.fetchReady_afterFetches hf k))
+  have hdecode := decodeLegacy0_run_of_A5_rep_movsd_model s hf h.features _ hrex2 hosz hw hrep _
+    pre.length (by omega) (by simp) hcode hlow'
+  have ht : DataModel.DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
+    DataModel.dataReady_of_fixedPart h.modelDataReady
+      (by simp only [fixedPart, afterFetches, beforeFetch, resetStepFields]) rfl
+  have hds : s.DS.is_code.isSome ∧ s.DS.is_64bit_mode_data_segment.isSome := by
+    simpa using DataModel.modelReady_segments h.modelReady false
+  rw [rep_movsd_dir_form_data hstride (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) haddr hrex2 hlock hosz hw hseg hm64 hds h.es
+    hcount (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
+  have hpreserve : scanPreservesRepeat (0xA5 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
+    simp [scanPreservesRepeat, hrep]
+  have hstep := step_scan_legacy0_midRep_model s _ h pre 0xA5 [] hpre
+    (legacyOpcode_of_check _ ⟨by decide, by decide⟩) (by omega) hcode hlow' hdecode
+    ((hmode (pre.length + 2)).of_cs_lma_eq
+      (by unfold repCount movsDirSpec; split <;> rfl)
+      (by unfold repCount movsDirSpec; split <;> rfl))
+  rw [hpreserve] at hstep
+  exact hstep
+
+theorem rep_movsd_dir_iter_effect_step_data {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] [StringModel σ] (hstride : Prelude.UnitStringStride inst)
+    (p : BitVec 64) :
+    StepEffectRep (σ := σ) (DataRepMovsDirPre p 4) (codeRange p [0xF3, 0xA5])
+      (repMovsDirIterEffect 32 p 2) repIterFlag :=
+  StepEffectRep.of_repMovsDir (n := 32) (by decide) (by decide) (fun _ h => h)
+    fun s h hcode hpre => by
+      have hp := hpre.rip
+      subst hp
+      exact rep_movsd_dir_step_data hstride s h [0xF3] (by simpa using scanPrefix_f3) (by simp) rfl rfl rfl rfl rfl rfl rfl rfl
+        hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcx
+        hpre.read hpre.write
+
+theorem rep_movsd_dir_iter_effect_exact_data {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] [StringModel σ] (hstride : Prelude.UnitStringStride inst)
+    (p : BitVec 64) :
+    StepExactRep (σ := σ) (DataRepMovsDirPre p 4) (codeRange p [0xF3, 0xA5])
+      (repMovsDirIterEffect 32 p 2) :=
+  StepExactRep.of_repMovsDir fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact rep_movsd_dir_step_data hstride s h [0xF3] (by simpa using scanPrefix_f3) (by simp) rfl rfl rfl rfl rfl rfl rfl rfl
+      hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcx
+      hpre.read hpre.write
+
 theorem rep_movsw_step [inst : Bindings] (hstride : Prelude.UnitStringStride inst) (s : RamState)
     (h : ReadyMidRep s) (pre : List UInt8) (hpre : ∀ p ∈ pre, ScanPrefix p)
     (hlen : pre.length ≤ 13)
@@ -760,6 +833,79 @@ theorem rep_movsw_zero_effect_exact_data {σ : Type} [PhysicalMemory σ] [Bindin
     exact rep_movsw_step_zero_data s h [0xF3, 0x66] (by simp [scanPrefix_f3, scanPrefix_66]) (by simp) rfl rfl rfl rfl rfl rfl
       hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcxZero
 
+theorem rep_movsw_dir_step_data {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+    [translation : Translate_Linear_To_Physical.Semantics σ]
+    [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ] [StringModel σ]
+    (hstride : Prelude.UnitStringStride inst) (s : X86.State σ)
+    (h : ReadyMidRep s) (pre : List UInt8) (hpre : ∀ p ∈ pre, ScanPrefix p)
+    (hlen : pre.length ≤ 13)
+    (haddr : (scanContext s.DS (PrefixSegments.ofState s) pre).address_size = 64)
+    (hrex2 : (scanContext s.DS (PrefixSegments.ofState s) pre).rex2_prefix_present = false)
+    (hosz : (scanContext s.DS (PrefixSegments.ofState s) pre).osz_prefix_present = true)
+    (hw : (scanContext s.DS (PrefixSegments.ofState s) pre).rex_w = 0)
+    (hrep : (scanContext s.DS (PrefixSegments.ofState s) pre).rep_prefix = 243)
+    (hlock : (scanContext s.DS (PrefixSegments.ofState s) pre).lock_prefix_present = false)
+    (hseg : (scanContext s.DS (PrefixSegments.ofState s) pre).seg_prefix_present = false)
+    (hm64 : (scanContext s.DS (PrefixSegments.ofState s) pre).is_mode64 = true)
+    (hcode : BytesAt s s.RIP (pre ++ [0xA5]))
+    (hlow : s.RIP.toNat + (pre.length + 1) ≤ memoryLimit σ) (hcount : rcx.read s ≠ 0)
+    (hrd : DataReadable s (rsi.read s) 2)
+    (hwr : DataWritable s (rdi.read s) 2) :
+    X86.Machine.step s translation events = some (.next (afterStep s (pre.length + 1) fun t =>
+      repCount (movsDirSpec 16 { t with Next_IP := BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 1)) }))) := by
+  have hlen' : (pre ++ [0xA5]).length = pre.length + 1 := by simp
+  have hlow' : s.RIP.toNat + (pre ++ [0xA5]).length ≤ memoryLimit σ := by
+    rw [hlen']; exact hlow
+  have hf := h.modelFetchReady
+  have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
+    in64BitMode_of_flatCode64 (MemoryModel.fetchReady_cs (MemoryModel.fetchReady_afterFetches hf k))
+      (MemoryModel.fetchReady_lma (MemoryModel.fetchReady_afterFetches hf k))
+  have hdecode := decodeLegacy0_run_of_A5_rep_movsw_model s hf h.features _ hrex2 hosz hw hrep _
+    pre.length (by omega) (by simp) hcode hlow'
+  have ht : DataModel.DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
+    DataModel.dataReady_of_fixedPart h.modelDataReady
+      (by simp only [fixedPart, afterFetches, beforeFetch, resetStepFields]) rfl
+  have hds : s.DS.is_code.isSome ∧ s.DS.is_64bit_mode_data_segment.isSome := by
+    simpa using DataModel.modelReady_segments h.modelReady false
+  rw [rep_movsw_dir_form_data hstride (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) haddr hrex2 hlock hw hseg hm64 hds h.es
+    hcount (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
+  have hpreserve : scanPreservesRepeat (0xA5 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
+    simp [scanPreservesRepeat, hrep]
+  have hstep := step_scan_legacy0_midRep_model s _ h pre 0xA5 [] hpre
+    (legacyOpcode_of_check _ ⟨by decide, by decide⟩) (by omega) hcode hlow' hdecode
+    ((hmode (pre.length + 2)).of_cs_lma_eq
+      (by unfold repCount movsDirSpec; split <;> rfl)
+      (by unfold repCount movsDirSpec; split <;> rfl))
+  rw [hpreserve] at hstep
+  exact hstep
+
+theorem rep_movsw_dir_iter_effect_step_data {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] [StringModel σ] (hstride : Prelude.UnitStringStride inst)
+    (p : BitVec 64) :
+    StepEffectRep (σ := σ) (DataRepMovsDirPre p 2) (codeRange p [0xF3, 0x66, 0xA5])
+      (repMovsDirIterEffect 16 p 3) repIterFlag :=
+  StepEffectRep.of_repMovsDir (n := 16) (by decide) (by decide) (fun _ h => h)
+    fun s h hcode hpre => by
+      have hp := hpre.rip
+      subst hp
+      exact rep_movsw_dir_step_data hstride s h [0xF3, 0x66] (by simp [scanPrefix_f3, scanPrefix_66]) (by simp) rfl rfl rfl rfl rfl rfl rfl rfl
+        hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcx
+        hpre.read hpre.write
+
+theorem rep_movsw_dir_iter_effect_exact_data {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] [StringModel σ] (hstride : Prelude.UnitStringStride inst)
+    (p : BitVec 64) :
+    StepExactRep (σ := σ) (DataRepMovsDirPre p 2) (codeRange p [0xF3, 0x66, 0xA5])
+      (repMovsDirIterEffect 16 p 3) :=
+  StepExactRep.of_repMovsDir fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact rep_movsw_dir_step_data hstride s h [0xF3, 0x66] (by simp [scanPrefix_f3, scanPrefix_66]) (by simp) rfl rfl rfl rfl rfl rfl rfl rfl
+      hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcx
+      hpre.read hpre.write
+
 theorem rep_movsb_step [inst : Bindings] (hstride : Prelude.UnitStringStride inst) (s : RamState)
     (h : ReadyMidRep s) (pre : List UInt8) (hpre : ∀ p ∈ pre, ScanPrefix p)
     (hlen : pre.length ≤ 13)
@@ -974,6 +1120,77 @@ theorem rep_movsb_zero_effect_exact_data {σ : Type} [PhysicalMemory σ] [Bindin
     subst hp
     exact rep_movsb_step_zero_data s h [0xF3] (by simpa using scanPrefix_f3) (by simp) rfl rfl rfl rfl
       hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcxZero
+
+theorem rep_movsb_dir_step_data {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+    [translation : Translate_Linear_To_Physical.Semantics σ]
+    [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ] [DataModel σ] [StringModel σ]
+    (hstride : Prelude.UnitStringStride inst) (s : X86.State σ)
+    (h : ReadyMidRep s) (pre : List UInt8) (hpre : ∀ p ∈ pre, ScanPrefix p)
+    (hlen : pre.length ≤ 13)
+    (haddr : (scanContext s.DS (PrefixSegments.ofState s) pre).address_size = 64)
+    (hrex2 : (scanContext s.DS (PrefixSegments.ofState s) pre).rex2_prefix_present = false)
+    (hrep : (scanContext s.DS (PrefixSegments.ofState s) pre).rep_prefix = 243)
+    (hlock : (scanContext s.DS (PrefixSegments.ofState s) pre).lock_prefix_present = false)
+    (hseg : (scanContext s.DS (PrefixSegments.ofState s) pre).seg_prefix_present = false)
+    (hm64 : (scanContext s.DS (PrefixSegments.ofState s) pre).is_mode64 = true)
+    (hcode : BytesAt s s.RIP (pre ++ [0xA4]))
+    (hlow : s.RIP.toNat + (pre.length + 1) ≤ memoryLimit σ) (hcount : rcx.read s ≠ 0)
+    (hrd : DataReadable s (rsi.read s) 1)
+    (hwr : DataWritable s (rdi.read s) 1) :
+    X86.Machine.step s translation events = some (.next (afterStep s (pre.length + 1) fun t =>
+      repCount (movsDirSpec 8 { t with Next_IP := BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 1)) }))) := by
+  have hlen' : (pre ++ [0xA4]).length = pre.length + 1 := by simp
+  have hlow' : s.RIP.toNat + (pre ++ [0xA4]).length ≤ memoryLimit σ := by
+    rw [hlen']; exact hlow
+  have hf := h.modelFetchReady
+  have hmode (k : Nat) : In64BitMode (afterFetches (beforeFetch s) k) :=
+    in64BitMode_of_flatCode64 (MemoryModel.fetchReady_cs (MemoryModel.fetchReady_afterFetches hf k))
+      (MemoryModel.fetchReady_lma (MemoryModel.fetchReady_afterFetches hf k))
+  have hdecode := decodeLegacy0_run_of_A4_rep_movsb_model s hf h.features _ hrex2 hrep _
+    pre.length (by omega) (by simp) hcode hlow'
+  have ht : DataModel.DataReady (afterFetches (beforeFetch s) (pre.length + 2)) :=
+    DataModel.dataReady_of_fixedPart h.modelDataReady
+      (by simp only [fixedPart, afterFetches, beforeFetch, resetStepFields]) rfl
+  have hds : s.DS.is_code.isSome ∧ s.DS.is_64bit_mode_data_segment.isSome := by
+    simpa using DataModel.modelReady_segments h.modelReady false
+  rw [rep_movsb_dir_form_data hstride (afterFetches (beforeFetch s) (pre.length + 2)) _ _ ht (hmode _) haddr hrex2 hlock hseg hm64 hds h.es
+    hcount (hrd.of_external_eq rfl) (hwr.of_external_eq rfl)] at hdecode
+  have hpreserve : scanPreservesRepeat (0xA4 : UInt8).toBitVec (scanContext s.DS (PrefixSegments.ofState s) pre) = true := by
+    simp [scanPreservesRepeat, hrep]
+  have hstep := step_scan_legacy0_midRep_model s _ h pre 0xA4 [] hpre
+    (legacyOpcode_of_check _ ⟨by decide, by decide⟩) (by omega) hcode hlow' hdecode
+    ((hmode (pre.length + 2)).of_cs_lma_eq
+      (by unfold repCount movsDirSpec; split <;> rfl)
+      (by unfold repCount movsDirSpec; split <;> rfl))
+  rw [hpreserve] at hstep
+  exact hstep
+
+theorem rep_movsb_dir_iter_effect_step_data {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] [StringModel σ] (hstride : Prelude.UnitStringStride inst)
+    (p : BitVec 64) :
+    StepEffectRep (σ := σ) (DataRepMovsDirPre p 1) (codeRange p [0xF3, 0xA4])
+      (repMovsDirIterEffect 8 p 2) repIterFlag :=
+  StepEffectRep.of_repMovsDir (n := 8) (by decide) (by decide) (fun _ h => h)
+    fun s h hcode hpre => by
+      have hp := hpre.rip
+      subst hp
+      exact rep_movsb_dir_step_data hstride s h [0xF3] (by simpa using scanPrefix_f3) (by simp) rfl rfl rfl rfl rfl rfl
+        hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcx
+        hpre.read hpre.write
+
+theorem rep_movsb_dir_iter_effect_exact_data {σ : Type} [PhysicalMemory σ] [inst : Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] [StringModel σ] (hstride : Prelude.UnitStringStride inst)
+    (p : BitVec 64) :
+    StepExactRep (σ := σ) (DataRepMovsDirPre p 1) (codeRange p [0xF3, 0xA4])
+      (repMovsDirIterEffect 8 p 2) :=
+  StepExactRep.of_repMovsDir fun s h hcode hpre => by
+    have hp := hpre.rip
+    subst hp
+    exact rep_movsb_dir_step_data hstride s h [0xF3] (by simpa using scanPrefix_f3) (by simp) rfl rfl rfl rfl rfl rfl
+      hcode.bytesAt (by simpa using hcode.below (by simp) (by simp)) hpre.rcx
+      hpre.read hpre.write
 
 theorem rep_movsq_a32_step [inst : Bindings] (hstride : Prelude.UnitStringStride inst) (s : RamState)
     (h : ReadyMidRep s) (pre : List UInt8) (hpre : ∀ p ∈ pre, ScanPrefix p)

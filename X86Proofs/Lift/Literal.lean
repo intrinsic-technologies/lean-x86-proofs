@@ -3,9 +3,9 @@ import Lean.Elab.Term
 import Lean.Meta.AppBuilder
 
 /-!
-# Literals and closed side conditions of generated certificates
+# Literals and closed side conditions of lifted programs' certificates
 
-A lifted function's lockstep (`Lift/InstrOn.lean`, `tools/lift`) states hundreds of instructions,
+A lifted function's lockstep (`Lift/InstrOn.lean`) states hundreds of instructions,
 each with its register maps and a dozen side conditions on literals: the library's hypotheses on
 an encoding's bytes, `refusalFree` and `notRepString` on a process, the rules' Boolean checks
 (`operandsOk`, `remapOk`, `maskLe`), an address equation. `decide` and `rfl` evaluate each in the

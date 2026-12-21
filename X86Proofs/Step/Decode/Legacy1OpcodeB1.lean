@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F B1`: `CMPXCHG r/m, r`
 
 The one place that looks inside lean-x86's opcode-`B1` decoder (`Decode_Legacy_1_Opcode_B1`) and its
-form selection (`Select_Legacy_1_Opcode_B1`), architecture rule 5. The selection depends on `mod`
+form selection (`Select_Legacy_1_Opcode_B1`). The selection depends on `mod`
 and the LOCK prefix: the register form (`mod = 3`, `CMPXCHG_GPRv_GPRv`,
 `Instructions/Cmpxchg/Generated/RR`), the memory form without LOCK (`CMPXCHG_MEMv_GPRv`, `MR`) and
 the locked memory form (`CMPXCHG_LOCK_MEMv_GPRv`, `…_lock` below). For each form, a
@@ -13,7 +13,7 @@ the locked memory form (`CMPXCHG_LOCK_MEMv_GPRv`, `…_lock` below). For each fo
 second opcode byte's address) to the call of that form at `ip + 2`.
 
 The `…_lock` pairs are the same cases with a LOCK prefix (`lock_prefix_present = true`),
-selecting the `<OP>_LOCK_…` form (the generated `…Lock` rows).
+selecting the `<OP>_LOCK_…` form (the `…Lock` modules).
 
 The dispatch to this decoder is `decodeLegacy1_run_of_opcodeB1` (`Step/Escape.lean`).
 -/

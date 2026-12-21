@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `DA`: x87 `m32int` arithmetic, FCMOVB/E/BE/U, FUCOMPP
 
 The one place that looks inside lean-x86's opcode-`DA` decoder (`Decode_Legacy_0_Opcode_DA`) and its
-form selection (`Select_Legacy_0_Opcode_DA`), architecture rule 5. The decoder is total (`SpecM`)
+form selection (`Select_Legacy_0_Opcode_DA`). The decoder is total (`SpecM`)
 and passes the opcode byte to the x87 forms (for FOP). For each register form
 (`mod = 3`) the library uses, a `selectLegacy0OpcodeDA_run_of_r<reg>[_rm<rm>]_register` lemma gives
 the form the selection picks, and a `decodeLegacy0OpcodeDA_run_of_…` lemma runs the decoder (from

@@ -416,8 +416,7 @@ theorem memLoad_memStore_8 (m : Ram) (addr : BitVec 64) (v : BitVec 8) :
 
 `logicalMemRead_run_seg_align` and `logicalMemWrite_run_seg_align` hold for any memory with a
 `DataModel` (`Step/DataAccess.lean`). They are here, not there, so that one file looks inside
-`Logical_Mem_Read` and `Logical_Mem_Write`: the locked accesses below are still the bare
-machine's. -/
+`Logical_Mem_Read` and `Logical_Mem_Write`, which the locked accesses below unfold too. -/
 
 section Model
 
@@ -464,6 +463,8 @@ theorem logicalMemRead_run_seg_align (s : X86.State σ) (h : DataModel.DataReady
   have hphys := physicalMemRead_run n (by omega) hid t (DataModel.dataReady_smrr ht)
     (DataModel.accessible_present hmem)
   unfold Logical_Mem_Read
+  rw [accelerated_eq_self]
+  unfold Logical_Mem_Read.source
   rcases hn with rfl | rfl | rfl | rfl | rfl <;> rcases haccess with rfl | rfl <;>
   · simp (config := { decide := true }) only [assert_of_true, ↓reduceIte, pure_bind]
     rw [specM_bind_run _ _ (checkReadPermission_run_of_mode _ _ hmode)]
@@ -553,6 +554,8 @@ theorem logicalMemWrite_run_seg_align (s : X86.State σ) (h : DataModel.DataRead
   have hphys := physicalMemWrite_run n (by omega) hid v t (DataModel.dataReady_smrr ht)
     (DataModel.accessible_present hmem)
   unfold Logical_Mem_Write
+  rw [accelerated_eq_self]
+  unfold Logical_Mem_Write.source
   rcases hn with rfl | rfl | rfl | rfl | rfl <;> cases nt <;>
   · simp (config := { decide := true }) only [assert_of_true, ↓reduceIte, pure_bind]
     rw [specM_bind_run _ _ (checkWritePermission_run_of_mode _ _ hmode),
@@ -626,6 +629,8 @@ theorem logicalMemWrite_translation_error_of_canonical (s : X86.State σ) (h : D
       show AlignmentOk align lin ((n / 8 : Nat) : Int).toNat
       rw [Int.toNat_natCast]; exact halign)
   unfold Logical_Mem_Write
+  rw [accelerated_eq_self]
+  unfold Logical_Mem_Write.source
   rcases hn with rfl | rfl | rfl | rfl | rfl <;>
   · simp (config := { decide := true }) only [assert_of_true, ↓reduceIte, pure_bind]
     rw [specM_bind_run _ _ (checkWritePermission_run_of_mode _ _ hmode),
@@ -1117,6 +1122,8 @@ theorem logicalMemRead_run_seg_lock [Bindings] (s : RamState) (h : DataReady s) 
   have hpa' : (dataPhysical (accessLinear s seg off lin n)).translation1.physical_address = lin :=
     hpa
   unfold Logical_Mem_Read
+  rw [accelerated_eq_self]
+  unfold Logical_Mem_Read.source
   rcases hn with rfl | rfl | rfl | rfl | rfl <;>
   · simp (config := { decide := true }) only [assert_of_true, ↓reduceIte, pure_bind]
     rw [specM_bind_run _ _ (checkReadPermission_run _ _ h.cs h.efer.lma)]
@@ -1166,6 +1173,8 @@ theorem logicalMemWrite_run_seg_lock [Bindings] (s : RamState) (h : DataReady s)
   have hphys := physicalMemWrite_dataPhysical_run (accessLinear s seg off lin n) lin rfl n
     (by omega) rfl v t ht.smrr ht.cpl hmem
   unfold Logical_Mem_Write
+  rw [accelerated_eq_self]
+  unfold Logical_Mem_Write.source
   rcases hn with rfl | rfl | rfl | rfl | rfl <;>
   · simp (config := { decide := true }) only [assert_of_true, ↓reduceIte, pure_bind]
     rw [specM_bind_run _ _ (checkWritePermission_run _ _ h.cs h.efer.lma),
@@ -1244,6 +1253,8 @@ theorem logicalMemRead_run_seg_lock_data (s : X86.State σ) (h : DataModel.DataR
   have hpa := hid.translation1_address
   have hmt := hid.writeBack
   unfold Logical_Mem_Read
+  rw [accelerated_eq_self]
+  unfold Logical_Mem_Read.source
   rcases hn with rfl | rfl | rfl | rfl | rfl <;>
   · simp (config := { decide := true }) only [assert_of_true, ↓reduceIte, pure_bind]
     rw [specM_bind_run _ _ (checkReadPermission_run_of_mode _ _ hmode)]
@@ -1298,6 +1309,8 @@ theorem logicalMemWrite_run_seg_lock_data (s : X86.State σ) (h : DataModel.Data
   have hphys := physicalMemWrite_run n (by omega) hid v t (DataModel.dataReady_smrr ht)
     (DataModel.accessible_present hmem)
   unfold Logical_Mem_Write
+  rw [accelerated_eq_self]
+  unfold Logical_Mem_Write.source
   rcases hn with rfl | rfl | rfl | rfl | rfl <;>
   · simp (config := { decide := true }) only [assert_of_true, ↓reduceIte, pure_bind]
     rw [specM_bind_run _ _ (checkWritePermission_run_of_mode _ _ hmode),

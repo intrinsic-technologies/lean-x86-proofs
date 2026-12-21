@@ -224,6 +224,43 @@ theorem Terminator.eval_ret {values : Vector (Fin n) results} {tag : Option (Fin
   simp only [Terminator.eval, h, ← hg]
   rfl
 
+/-- A switch's transfer case by case, for `value`'s value `x`: the first case whose key's value
+equals `x`, else stuck (`Terminator.eval_switch_cases`). -/
+def Terminator.switchCases (dialect : Dialect Op Value Store) (R : Values Value n) (store : Store)
+    (x : Value) : List (Fin n × Edge Label signature n) → Transfer Value Store Label signature results
+  | [] => .stuck
+  | (key, edge) :: rest =>
+    bif dialect.equal R[key] x then .jump (edge.eval R store) else switchCases dialect R store x rest
+
+theorem Terminator.switchCases_nil (x : Value) :
+    (Terminator.switchCases dialect R store x [] :
+      Transfer Value Store Label signature results) = .stuck := rfl
+
+theorem Terminator.switchCases_cons {x y : Value} {key : Fin n} {target : Label}
+    {arguments : Vector (Fin n) (signature target)} {a : Values Value (signature target)}
+    {rest : List (Fin n × Edge Label signature n)} {T : Transfer Value Store Label signature results}
+    (hk : R[key.val] = y) (ha : R.select arguments = a)
+    (h : Terminator.switchCases dialect R store x rest = T) :
+    Terminator.switchCases dialect R store x ((key, ⟨target, arguments⟩) :: rest) =
+      bif dialect.equal y x then .jump ⟨target, a, store⟩ else T := by
+  subst hk ha h
+  rfl
+
+/-- A switch on `value`, its value `x`, case by case (`Terminator.switchCases`). -/
+theorem Terminator.eval_switch_cases {value : Fin n} {cases : List (Fin n × Edge Label signature n)}
+    {x : Value} {T : Transfer Value Store Label signature results} (hx : R[value.val] = x)
+    (h : Terminator.switchCases dialect R store x cases = T) :
+    (Terminator.switch value cases : Terminator Label signature results n).eval dialect R store =
+      T := by
+  subst h
+  simp only [Terminator.eval, Fin.getElem_fin, hx]
+  induction cases with
+  | nil => rfl
+  | cons c rest ih =>
+    obtain ⟨key, edge⟩ := c
+    simp only [List.find?_cons, Terminator.switchCases, Fin.getElem_fin]
+    cases dialect.equal R[key.val] x <;> simp [ih]
+
 end Terminators
 
 /-! ### Runs with fuel -/

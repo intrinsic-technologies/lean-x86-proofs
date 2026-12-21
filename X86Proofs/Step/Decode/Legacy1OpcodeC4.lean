@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F C4`: `PINSRW`
 
 The one place that looks inside lean-x86's opcode-`C4` decoder (`Decode_Legacy_1_Opcode_C4`) and its
-form selection (`Select_Legacy_1_Opcode_C4`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_C4`). In 64-bit mode the selection
 picks `PINSRW_XMMdq_GPR32_IMMb` after `66` for `mod = 3` and `PINSRW_XMMdq_MEMw_IMMb` otherwise,
 with SSE2 (`Instructions/Pinsrw/Generated/{XRI,XMI}`). Without `66`, with MMX, it picks the MMX
 forms `PINSRW_MMXq_GPR32_IMMb` and `PINSRW_MMXq_MEMw_IMMb`

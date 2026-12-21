@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `AF`: `SCASW`, `SCASD`, `SCASQ` and their REPE and REPNE forms
 
 The one place that looks inside lean-x86's opcode-`AF` decoder (`Decode_Legacy_0_Opcode_AF`) and its
-form selection (`Select_Legacy_0_Opcode_AF`), architecture rule 5. The decoder may diverge
+form selection (`Select_Legacy_0_Opcode_AF`). The decoder may diverge
 (`PartialSpecM`: the `REPE`/`REPNE` forms loop), so the selection runs through
 `decoder_select_partial`; the one-iteration forms are total and run through `liftTotal`.
 In 64-bit mode the selection picks the form by the operand size (REX.W, else `66`) and the REP

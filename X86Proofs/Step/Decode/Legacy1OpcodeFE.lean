@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F FE`: `PADDD`
 
 The one place that looks inside lean-x86's opcode-`FE` decoder (`Decode_Legacy_1_Opcode_FE`) and its
-form selection (`Select_Legacy_1_Opcode_FE`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_FE`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PADDD_XMMdq_XMMdq` for `mod = 3` and `PADDD_XMMdq_MEMdq` otherwise
 (`Instructions/Paddd/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Paddd/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeFE_run_of_…` lemma gives

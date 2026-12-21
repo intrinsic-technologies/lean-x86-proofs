@@ -4,7 +4,7 @@ import X86Proofs.Instructions.Lea.Decode
 import X86Proofs.Instructions.Lea.Form
 
 /-!
-# Layer 3: `lea r64, [mem]` step theorem
+# `lea r64, [mem]` step theorem
 
 `REX.W 8D /r` with an addressing shape `am` (any of `[base + disp]`, `[base + index * 2^scale +
 disp]`, `[rip + disp32]`), the instruction `rex, 8D, am.modrm reg, am.tail`, `3 + am.tail.length`
@@ -25,7 +25,7 @@ variable {σ : Type} [PhysicalMemory σ]
   [events : Handle_Vectored_Event.Semantics σ]
 
 /--
-Layer 3 for `lea r64, [mem]` (`REX.W 8D /r`, `mod ≠ 3`), for any destination of the 16 registers
+The step of `lea r64, [mem]` (`REX.W 8D /r`, `mod ≠ 3`), for any destination of the 16 registers
 and any addressing shape `am` (REX.X and REX.B as `am` needs), on any memory model. If the machine
 is ready to step and the instruction is at RIP below the model's limit, one `step` writes
 `am.addrAt s (3 + am.tail.length)` to the `reg` register (extended by REX.R), with `Next_IP` = RIP

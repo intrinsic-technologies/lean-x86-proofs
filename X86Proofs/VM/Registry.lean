@@ -5,10 +5,11 @@ import X86Proofs.VM.RegistryExt
 /-!
 # Library functions: the attributes `vm_fn` and `vm_spec`
 
-A proof library ships lifted functions and the contracts it proves of them:
+A proof library ships lifted functions and the contracts it proves of them
+:
 
 - `@[vm_fn]` (or `@[vm_fn "VERSION"]`, the lifter's version) on a `LiftedFn σ`, as
-  `lift.py --object FILE --library NS` writes it: records the function (`FnRecord`): its symbol,
+  the lifter writes it for a library: records the function (`FnRecord`): its symbol,
   its memory model, its signature, and its code, evaluated (the bytes with every relocation's field
   zero, the instructions, the blocks' first instructions, `NatTable.toList` of its `firsts`, the
   relocations, the links).
@@ -18,7 +19,7 @@ A proof library ships lifted functions and the contracts it proves of them:
   the shape
   `(img) (π) (h : img.entry "f" = some ⟨Lib.f.fn, π⟩) (hplaced) (hlinked : Γ.Linked π img.code)
   (henv : Γ.Holds img π)` (or `Γ.HoldsCalls img π`, a callee through the kernel among its
-  callees), or for a ranked step (plan R10)
+  callees), or for a ranked step
   `… (n : Nat) (henv : Γ.HoldsBelow img π n)` concluding `Satisfies img "f" (S.atRank rank n)`:
   records the contract (`SpecRecord`), with each binder's kind: the image, the placement, the
   function's entry, its code placed in the image's (`FuncCode.Placed`), its fragment linked
@@ -28,8 +29,7 @@ A proof library ships lifted functions and the contracts it proves of them:
   `@[vm_env "f"]` (`VM/EnvAttr.lean`, which checks it); a binder assuming another function's
   contract (`Satisfies img "g" _`, `SatisfiesK img _ "g" _`, `SatisfiesCalls img "g" _`, `g ≠ f`),
   which a theorem assumes through its fragment instead.
-  The registry's format 1 calls such a binder `callee`; `tools/lift/registry.py` still reads it,
-  as a one-callee fragment.
+  An explicit binder that assumes a contract of `f` itself is recorded with the kind `callee`.
 
 `lake exe lift-registry <Lib>` (`VM/LiftRegistry.lean`) writes the records of a library as its
 registry (`Registry.json`, `VM/RegistryExt.lean`).
@@ -97,7 +97,7 @@ def evalFnData (σ fn : Expr) : MetaM (FuncCode × FnSig × String) := do
   let (nameE, codeE, sigE) ← fnFields σ fn
   return (← EvalExpr.evalExpr codeE, ← EvalExpr.evalExpr sigE, ← EvalExpr.evalExpr nameE)
 
-/-- Compatibility name for the original function-data reader. -/
+/-- Another name for `evalFnData`. -/
 abbrev evalFnDataUnsafe := evalFnData
 
 /-- An expression printed with full names, for the registry. -/
@@ -143,17 +143,35 @@ def contract? (e : Expr) : Option (String × String × Expr × Option Expr) :=
     (strLit? args[args.size - 2]!).map fun f => (f, "SatisfiesCalls", args[args.size - 1]!, none)
   | _ => none
 
-/-- The function an entry hypothesis `img.entry "f" = some ⟨fn, π⟩` is about, and its `LiftedFn`
-declaration. -/
-def entry? (ty : Expr) : Option (String × Option Name) := do
+private def entryRhs? (ty : Expr) : Option (String × Expr) := do
   let (_, lhs, rhs) ← ty.eq?
   guard (lhs.getAppFn.constName? == some ``Image.entry)
   let f ← strLit? lhs.getAppArgs.back!
-  let fn := match rhs.getAppArgs.back?.map (·.getAppFn) with
-    | some (.const ``Entry.mk _) =>
-      rhs.getAppArgs.back!.getAppArgs[1]?.bind (·.getAppFn.constName?)
-    | _ => none
-  return (f, fn)
+  return (f, rhs)
+
+/-- The function an entry hypothesis `img.entry "f" = some ⟨fn, π⟩` is about, and its
+syntactic `LiftedFn` declaration. -/
+def entry? (ty : Expr) : Option (String × Option Name) := do
+  let (f, rhs) ← entryRhs? ty
+  let fn := rhs.getAppArgs.back?.bind fun entry =>
+    if entry.isAppOf ``Entry.mk then entry.getAppArgs[1]? else none
+  return (f, fn.bind (·.getAppFn.constName?))
+
+/-- Read the lift and placement together, including entries packaged by a transparent helper.
+An entry premise whose fields cannot be read still constrains the contract's owner. -/
+private def entryFields? (ty : Expr) : MetaM (Option (String × Option (Expr × Expr))) := do
+  let some (g, rhs) := entryRhs? (← whnfR ty) | return none
+  let_expr Option.some _ entry := ← whnfD rhs | return some (g, none)
+  let_expr Entry.mk _ fn placement := ← whnfD entry | return some (g, none)
+  return some (g, some (fn, placement))
+
+/-- Record the heads reached by reducing an entry's transparent aliases. Export picks
+the first head tagged `@[vm_fn]`, including attributes applied after the theorem. -/
+private partial def entryHeads (e : Expr) : MetaM (List Name) := do
+  let e ← whnfCore e
+  let some head := e.getAppFn.constName? | return []
+  let some rhs ← unfoldDefinition? e | return [head]
+  return head :: (← entryHeads rhs)
 
 /-- A fragment binder's kind and fragment, if `ty` is `Γ.Linked π code` (`linked`),
 `Γ.Holds img π`, `Γ.HoldsCalls img π` (callees through the kernel included) or a ranked step's
@@ -200,11 +218,12 @@ def hypRecord (decl : Name) (f : String) (bi : BinderInfo) (ty : Expr)
   if below && ty.isConstOf ``Nat then return { kind := "rank", explicit := ex, type := some tys }
   if ty.getAppFn.constName? == some ``Image then return { kind := "image", explicit := ex }
   if ty.constName? == some ``Placement then return { kind := "placement", explicit := ex }
-  if let some (g, fn) := entry? ty then
-    return { kind := "entry", explicit := ex, fn := some g, entryDecl := if g == f then none else fn }
+  if let some (g, fields) ← entryFields? ty then
+    let heads ← if g == f then pure [] else fields.elim (pure []) (fun (fn, _) => entryHeads fn)
+    return { kind := "entry", explicit := ex, fn := some g, entryDecls := heads }
   if ty.getAppFn.constName? == some ``FuncCode.Placed then
     let code := ty.getAppArgs[0]?.bind (·.constName?)
-    let g := code.bind fun c => (entries.find? fun (_, ns) => c == ns ++ `code).map (·.1)
+    let g := code.bind fun c => (entries.find? fun (_, fn) => c == fn.getPrefix ++ `code).map (·.1)
     return { kind := "placed", explicit := ex, fn := g, type := some tys }
   if let some (kind, Γ) := fragment? ty then
     return { kind, explicit := ex, env := some (← fragmentRecord decl f Γ) }
@@ -226,23 +245,26 @@ def specRecord (decl : Name) (f : String) : MetaM SpecRecord := do
       throwError "@[vm_spec \"{f}\"]: `{decl}` is a contract of `{g}`"
     let mut hyps := #[]
     let mut entries : List (String × Name) := []
+    let mut ownEntries := []
+    let functions := fnExt.getState (← getEnv)
     -- a ranked step's rank: the binder its fragment binder `Γ.HoldsBelow img π n` is below
     let mut bounds : Array FVarId := #[]
     let mut placements : List (FVarId × String) := []
     for x in xs do
       let ty ← instantiateMVars (← inferType x)
-      if let some (g, _) := entry? ty then
-        if let some (_, _, rhs) := ty.eq? then
-          if let some e := rhs.getAppArgs.back? then
-            if e.isAppOf ``Entry.mk then
-              if let some (.fvar p) := e.getAppArgs.back? then
-                placements := (p, g) :: placements
+      if let some (g, some (_, .fvar p)) ← entryFields? ty then
+        placements := (p, g) :: placements
       if let some (.fvar b) := rankBound? ty then
         bounds := bounds.push b
     for x in xs do
       let ldecl ← x.fvarId!.getDecl
-      if let some (g, some fn) := entry? ldecl.type then
-        entries := (g, fn.getPrefix) :: entries
+      if let some (g, fields) ← entryFields? ldecl.type then
+        let heads ← fields.elim (pure []) (fun (fn, _) => entryHeads fn)
+        if g == f then ownEntries := heads :: ownEntries
+        let candidates := match heads.find? (fun n => functions.any (·.decl == n)) with
+          | some decl => [decl]
+          | none => heads
+        entries := candidates.map (g, ·) ++ entries
       if let some (g, kd, _, _) := contract? (← instantiateMVars ldecl.type) then
         unless g == f do
           throwError "@[vm_spec \"{f}\"]: `{decl}`'s binder `{ldecl.userName}` assumes \
@@ -258,7 +280,7 @@ def specRecord (decl : Name) (f : String) : MetaM SpecRecord := do
         hyps := hyps.push h
     let ks ← kernel.mapM ppFull
     let ss ← ppFull spec
-    return ⟨decl, f, kind, ss, ks, hyps⟩
+    return ⟨decl, f, kind, ss, ks, hyps, ownEntries⟩
 
 initialize registerBuiltinAttribute {
   name := `vm_fn

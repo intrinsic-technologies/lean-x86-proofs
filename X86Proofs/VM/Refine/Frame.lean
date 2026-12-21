@@ -4,7 +4,7 @@ import X86Proofs.VM.Refine.Exec
 # Layouts of a function with its frame, and its contract on the bare machine
 
 Every layout of a System V function restates its frame,
-which the generator emits per function (in `M.Frames`: `frameAt b fr` per block,
+which a lifted program gives per function (in `M.Frames`: `frameAt b fr` per block,
 `doneAt fr` at a return, `VM/Frame.lean`). So a user layout states only what the code computes: a
 `LayoutCore`, whose atoms see the activation `fr`, and `Layout.withFrame frameAt doneAt core` is the
 combined layout, an ordinary `Layout` (`VM/Refine/Layout.lean`): at each UIR label the frame atoms

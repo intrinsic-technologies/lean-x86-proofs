@@ -6,13 +6,14 @@ import X86Proofs.Instructions.Nop.Step
 import X86Proofs.Instructions.Fence.Decode
 
 /-!
-# Layer 3: LFENCE, MFENCE, SFENCE
+# LFENCE, MFENCE, SFENCE: step theorems
 
 What a step whose form ends in `fenceState` (a NOP plus a trace event) leaves:
 `afterStep_fence_rip`, `ReadyToStep.afterStep_fence`, `AgreesExcept.afterStep_fence` (only RIP
 changes; the trace is bookkeeping). The step theorems `lfence_step`, `mfence_step`, `sfence_step`
-take any prefix list the scan covers without `66` and REP, a register ModRM byte with the fence's
-`reg` digit, and the CPUID feature (SSE2, SSE) reported. All of them hold for any memory model.
+take a prefix list of at most 8 bytes that the scan covers and that scans to no `66`, no REP, no
+LOCK and no REX2, a register ModRM byte with the fence's `reg` digit, and the CPUID feature (SSE2,
+SSE) reported. All of them hold for any memory model.
 -/
 
 namespace X86Proofs
@@ -62,8 +63,9 @@ theorem ReadyToStep.afterStep_fence [Bindings] [MemoryModel σ] {s : X86.State �
     ReadyToStep (afterStep s length fun t => fenceState t nextIP msg) :=
   h.of_fixedPart (AgreesExcept.afterStep_fence s length nextIP msg).rest rfl
 
-/-- Layer 3 for `LFENCE` (`0F AE /5`, `mod = 3`, any prefix list without `66` and REP): one
-`step` only moves RIP (and records the fence). -/
+/-- The step of `LFENCE` (`pre 0F AE /5`, `mod = 3`, for a prefix list `pre` of at most 8 bytes
+that the scan covers and that scans to no `66`, no REP, no LOCK and no REX2): one `step` only moves
+RIP (and records the fence). -/
 theorem lfence_step [Bindings] [MemoryModel σ] (s : X86.State σ)
     (h : ReadyToStep s)
     (hfeat : Prelude.ReportsCPUFeature Bindings.processor s CPUID_SSE2_Encoding true)
@@ -92,8 +94,9 @@ theorem lfence_step [Bindings] [MemoryModel σ] (s : X86.State σ)
   exact step_scan_legacy1 s _ h pre 0xAE [modrm] hpre ⟨by decide, by decide⟩ (by omega) hcode
     hlow' hdecode ((hmode (pre.length + 1 + 3)).of_cs_lma_eq rfl rfl)
 
-/-- Layer 3 for `MFENCE` (`0F AE /6`, `mod = 3`, any prefix list without `66` and REP): one
-`step` only moves RIP (and records the fence). -/
+/-- The step of `MFENCE` (`pre 0F AE /6`, `mod = 3`, for a prefix list `pre` of at most 8 bytes
+that the scan covers and that scans to no `66`, no REP, no LOCK and no REX2): one `step` only moves
+RIP (and records the fence). -/
 theorem mfence_step [Bindings] [MemoryModel σ] (s : X86.State σ)
     (h : ReadyToStep s)
     (hfeat : Prelude.ReportsCPUFeature Bindings.processor s CPUID_SSE2_Encoding true)
@@ -122,8 +125,9 @@ theorem mfence_step [Bindings] [MemoryModel σ] (s : X86.State σ)
   exact step_scan_legacy1 s _ h pre 0xAE [modrm] hpre ⟨by decide, by decide⟩ (by omega) hcode
     hlow' hdecode ((hmode (pre.length + 1 + 3)).of_cs_lma_eq rfl rfl)
 
-/-- Layer 3 for `SFENCE` (`0F AE /7`, `mod = 3`, any prefix list without `66` and REP): one
-`step` only moves RIP (and records the fence). -/
+/-- The step of `SFENCE` (`pre 0F AE /7`, `mod = 3`, for a prefix list `pre` of at most 8 bytes
+that the scan covers and that scans to no `66`, no REP, no LOCK and no REX2): one `step` only moves
+RIP (and records the fence). -/
 theorem sfence_step [Bindings] [MemoryModel σ] (s : X86.State σ)
     (h : ReadyToStep s)
     (hfeat : Prelude.ReportsCPUFeature Bindings.processor s CPUID_SSE_Encoding true)

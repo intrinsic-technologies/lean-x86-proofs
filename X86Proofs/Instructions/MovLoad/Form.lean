@@ -3,7 +3,7 @@ import X86Proofs.Program.ReadWrite.WriteResult
 import X86Proofs.Instructions.Mov.Operation
 
 /-!
-# Layer 2: `MOV_GPRv_MEMv_1` (`8B /r`, memory operand)
+# `MOV_GPRv_MEMv_1` (`8B /r`, memory operand): form theorems
 
 `mov r, [mem]` at operand size 64 or 32 (`mov_r_m_form`) and 16 (`mov_r16_m16_form`): compute
 the address (`Effective_Address`, then `Handle_RIP_Relative_Address`), read `n / 8` bytes there
@@ -24,7 +24,7 @@ variable {σ : Type} [PhysicalMemory σ]
   [events : Handle_Vectored_Event.Semantics σ]
 
 /--
-Layer 2 for `MOV_GPRv_MEMv_1` (`8B /r`, `mod ≠ 3`) at operand size `n` (64 or 32). In 64-bit mode,
+The form of `MOV_GPRv_MEMv_1` (`8B /r`, `mod ≠ 3`) at operand size `n` (64 or 32). In 64-bit mode,
 at address size `asz` (64, or 32 after `67`) and with no LOCK prefix: if the address computation
 returns offset `off` through segment `seg` and leaves state `t`, RIP-relative handling gives `addr`,
 whose linear address in `seg` is `lin` (`SegAccess`: `addr` itself for a flat segment, `base + addr`
@@ -80,9 +80,9 @@ theorem mov_r_m_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t
       Write_GPR => writeGPR32_run _ _ _ (hmode.of_cs_lma_eq rfl rfl)]
 
 /--
-Layer 2 for `MOV_GPRv_MEMv_1` at operand size 16 (`66 8B /r`, `mod ≠ 3`): as `mov_r_m_form`, the 2
-bytes at `addr` written to the low 16 bits of the `reg` register, its bits above kept. The
-generated `Instructions/Mov/Generated/RM` uses it.
+The form of `MOV_GPRv_MEMv_1` at operand size 16 (`66 8B /r`, `mod ≠ 3`): as `mov_r_m_form`, the 2
+bytes at `addr` written to the low 16 bits of the `reg` register, its bits above kept.
+`Instructions/Mov/Generated/RM` uses it.
 -/
 theorem mov_r16_m16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ)
     (ip : BitVec 64)

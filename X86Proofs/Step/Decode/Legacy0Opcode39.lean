@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `39`: `CMP r/m, r`
 
 The one place that looks inside lean-x86's opcode-`39` decoder (`Decode_Legacy_0_Opcode_39`) and its
-form selection (`Select_Legacy_0_Opcode_39`), architecture rule 5. Several instruction folders use
+form selection (`Select_Legacy_0_Opcode_39`). Several instruction folders use
 the opcode, each through the lemmas here. For each ModRM case the library uses — `mod = 3`
 (`Instructions/Cmp/Generated/RR`) and a memory operand (`Instructions/Cmp/Generated/MR`) — a
 `selectLegacy0Opcode39_run_of_…` lemma gives the form the selection picks, and a

@@ -13,7 +13,7 @@ This file turns the second into the first:
 - `readRegion`, the statements' reader with the same body, so that `readRegion_of_hasBytes`, a
   region holding bytes read as them, closes a goal about a statement's own `readRegion` (and its
   `readOutput`, which unfolds to it);
-- `readBytes`, another reader of statements, which returns a `Vector` of the
+- `readBytes`, another source-level reader, which returns a `Vector` of the
   region's size, and `readBytes_of_hasBytes`, its counterpart;
 - `Refine.word64At_of_memLoad`: a 64-bit load of 8 present bytes below 4 GiB as their `Word64At`;
 - `Refine.RamWriteFrame.allocated`: a region present at a call is present at its return.
@@ -66,8 +66,9 @@ theorem readRegion_of_hasBytes {final : RamState} {region : MemoryRegion} {bytes
     rw [hbi]
 
 /-- Reads the bytes of `region` from final memory in address order, as a vector of the region's
-size; fails at the first missing byte. A statement's `readBytes` (and its
-`readOutput`, which unfolds to it) has the same body, so it unfolds to this one. -/
+size; fails at the first missing byte. The source-level `readBytes`
+(its specification's), with the same body, so that a statement's `readBytes` (and
+its `readOutput`, which unfolds to it) unfolds to it. -/
 def readBytes (region : MemoryRegion) (final : RamState) :
     Except Fault (Vector UInt8 region.size) :=
   Vector.ofFnM fun j : Fin region.size =>

@@ -216,6 +216,7 @@ theorem EffectPart.value_congr {e : X86.State σ → Effect} {F : List StatusFla
   cases o with
   | reg r => simp only [EffectPart.value, hl.writes _ _ hobs hparams]
   | target => simp only [EffectPart.value, hl.rip _ _ hobs hparams]
+  | regLow8 r => simp only [EffectPart.value, hl.writes _ _ hobs hparams]
   | flag f =>
     simp only [EffectPart.value]
     have hmem : ∀ i : StatusFlag, R.any Reg.isFlag = true → Reg.flag i ∈ R := fun i hR =>

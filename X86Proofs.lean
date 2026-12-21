@@ -981,7 +981,7 @@ import X86Proofs.Instructions.Shrd.Generated.MRCl.Form
 import X86Proofs.Instructions.Shrd.Generated.MRCl.Step
 import X86Proofs.Instructions.Shrd.Generated.MRCl.Encode
 import X86Proofs.Instructions.Shrd.Generated.MRCl.Triple
--- Register-register ALU forms (alu_rr): ADC, SBB, OR; the reversed direction (`op r, r/m`); 8 bits
+-- Register-register ALU forms: ADC, SBB, OR; the reversed direction (`op r, r/m`); 8 bits
 import X86Proofs.Instructions.Adc.Operation
 import X86Proofs.Instructions.Adc.Generated.RR.Form
 import X86Proofs.Instructions.Adc.Generated.RR.Decode
@@ -1125,7 +1125,7 @@ import X86Proofs.Instructions.Cmp.Generated.R8Rev.Decode
 import X86Proofs.Instructions.Cmp.Generated.R8Rev.Step
 import X86Proofs.Instructions.Cmp.Generated.R8Rev.Encode
 import X86Proofs.Instructions.Cmp.Generated.R8Rev.Triple
--- Register-immediate ALU forms (alu_ri)
+-- Register-immediate ALU forms
 import X86Proofs.Instructions.Add.Generated.Imm8.Decode
 import X86Proofs.Instructions.Add.Generated.Imm8.Form
 import X86Proofs.Instructions.Add.Generated.Imm8.Step
@@ -1358,7 +1358,7 @@ import X86Proofs.Instructions.Nop.Form
 import X86Proofs.Instructions.Nop.Decode
 import X86Proofs.Instructions.Nop.Step
 import X86Proofs.Instructions.Nop.Triple
--- Memory-operand ALU forms: `op r, [m]` (alu_rm)
+-- Memory-operand ALU forms: `op r, [m]`
 import X86Proofs.Instructions.Add.Generated.RM.Decode
 import X86Proofs.Instructions.Add.Generated.RM.Form
 import X86Proofs.Instructions.Add.Generated.RM.Step
@@ -1439,7 +1439,7 @@ import X86Proofs.Instructions.Cmp.Generated.R8M8.Form
 import X86Proofs.Instructions.Cmp.Generated.R8M8.Step
 import X86Proofs.Instructions.Cmp.Generated.R8M8.Encode
 import X86Proofs.Instructions.Cmp.Generated.R8M8.Triple
--- `op [m], r` (alu_mr)
+-- `op [m], r`
 import X86Proofs.Instructions.Add.Generated.MR.Decode
 import X86Proofs.Instructions.Add.Generated.MR.Form
 import X86Proofs.Instructions.Add.Generated.MR.Step
@@ -1530,7 +1530,7 @@ import X86Proofs.Instructions.Test.Generated.M8R8.Form
 import X86Proofs.Instructions.Test.Generated.M8R8.Step
 import X86Proofs.Instructions.Test.Generated.M8R8.Encode
 import X86Proofs.Instructions.Test.Generated.M8R8.Triple
--- `op [m], imm` (alu_mi)
+-- `op [m], imm`
 import X86Proofs.Instructions.Add.Generated.M8Imm8.Decode
 import X86Proofs.Instructions.Add.Generated.M8Imm8.Form
 import X86Proofs.Instructions.Add.Generated.M8Imm8.Step
@@ -1669,7 +1669,7 @@ import X86Proofs.Instructions.Test.Generated.MImm32R1.Decode
 import X86Proofs.Instructions.Test.Generated.MImm32R1.Step
 import X86Proofs.Instructions.Test.Generated.MImm32R1.Encode
 import X86Proofs.Instructions.Test.Generated.MImm32R1.Triple
--- Address-only memory forms (stage 2d): lea, multi-byte NOP
+-- Address-only memory forms: lea, multi-byte NOP
 import X86Proofs.Instructions.Lea.Form
 import X86Proofs.Instructions.Lea.Decode
 import X86Proofs.Instructions.Lea.Step
@@ -1680,6 +1680,11 @@ import X86Proofs.Instructions.NopMem.Decode
 import X86Proofs.Instructions.NopMem.Step
 import X86Proofs.Instructions.NopMem.Encode
 import X86Proofs.Instructions.NopMem.Triple
+import X86Proofs.Instructions.Prefetch.Step
+import X86Proofs.Instructions.Prefetchnta.Generated.M.Triple
+import X86Proofs.Instructions.Prefetcht0.Generated.M.Triple
+import X86Proofs.Instructions.Prefetcht1.Generated.M.Triple
+import X86Proofs.Instructions.Prefetcht2.Generated.M.Triple
 import X86Proofs.Instructions.MovSreg.Operation
 import X86Proofs.Instructions.PushSreg.Operation
 import X86Proofs.Instructions.Sldt.Operation
@@ -1835,25 +1840,25 @@ import X86Proofs.Instructions.Nop.Generated.M1E.Form
 import X86Proofs.Instructions.Nop.Generated.M1E.Step
 import X86Proofs.Instructions.Nop.Generated.M1E.Encode
 import X86Proofs.Instructions.Nop.Generated.M1E.Triple
--- Relative branches (stage 3a): jcc rel8/rel32, jmp rel8/rel32
+-- Relative branches: jcc rel8/rel32, jmp rel8/rel32
 import X86Proofs.Instructions.Branch.Cond
 import X86Proofs.Instructions.Branch.Form
 import X86Proofs.Instructions.Branch.Decode
 import X86Proofs.Instructions.Branch.Step
 import X86Proofs.Instructions.Branch.Triple
--- Stack (stage 3.0): shared push/pop layer, push r64
+-- Stack: shared push/pop layer, push r64
 import X86Proofs.Instructions.Push.Decode
 import X86Proofs.Instructions.Push.Form
 import X86Proofs.Instructions.Push.Step
 import X86Proofs.Instructions.Push.Encode
 import X86Proofs.Instructions.Push.Triple
--- POP r64 (stage 3c)
+-- POP r64
 import X86Proofs.Instructions.Pop.Decode
 import X86Proofs.Instructions.Pop.Form
 import X86Proofs.Instructions.Pop.Step
 import X86Proofs.Instructions.Pop.Encode
 import X86Proofs.Instructions.Pop.Triple
--- Calls and returns (stage 3b): call rel32, call r64, call [mem], ret
+-- Calls and returns: call rel32, call r64, call [mem], ret
 import X86Proofs.Instructions.Call.Form
 import X86Proofs.Instructions.Call.Decode
 import X86Proofs.Instructions.Call.Step
@@ -1864,13 +1869,13 @@ import X86Proofs.Instructions.Xorps.Form
 import X86Proofs.Instructions.Xorps.Step
 import X86Proofs.Instructions.Xorps.Encode
 import X86Proofs.Instructions.Xorps.Triple
--- SSE store (stage 4c): movaps m128, xmm (0F 29)
+-- SSE store: movaps m128, xmm (0F 29)
 import X86Proofs.Instructions.MovapsStore.Decode
 import X86Proofs.Instructions.MovapsStore.Form
 import X86Proofs.Instructions.MovapsStore.Step
 import X86Proofs.Instructions.MovapsStore.Encode
 import X86Proofs.Instructions.MovapsStore.Triple
--- SSE loads (stage 4a): movups xmm, m128 (0F 10), xorps xmm, m128 (0F 57)
+-- SSE loads: movups xmm, m128 (0F 10), xorps xmm, m128 (0F 57)
 import X86Proofs.Instructions.Movups.Decode
 import X86Proofs.Instructions.Movups.Form
 import X86Proofs.Instructions.Movups.Step
@@ -1881,7 +1886,7 @@ import X86Proofs.Instructions.XorpsLoad.Form
 import X86Proofs.Instructions.XorpsLoad.Step
 import X86Proofs.Instructions.XorpsLoad.Encode
 import X86Proofs.Instructions.XorpsLoad.Triple
--- One-operand multiply and divide (muldiv, muldiv_m), two- and three-operand IMUL (imul)
+-- One-operand multiply and divide, two- and three-operand IMUL
 import X86Proofs.Instructions.Mul.Operation
 import X86Proofs.Instructions.Mul.Generated.R.Decode
 import X86Proofs.Instructions.Mul.Generated.R.Form
@@ -2105,7 +2110,7 @@ import X86Proofs.Instructions.Setcc.Generated.M8.Step
 import X86Proofs.Instructions.Setcc.Generated.M8.Encode
 import X86Proofs.Instructions.Setcc.Generated.M8.Triple
 
--- Move with zero or sign extension (movx): movzx, movsx, movsxd
+-- Move with zero or sign extension: movzx, movsx, movsxd
 import X86Proofs.Instructions.Movzx.Operation
 import X86Proofs.Instructions.Movzx.Generated.RR8.Decode
 import X86Proofs.Instructions.Movzx.Generated.RR8.Form
@@ -2160,7 +2165,7 @@ import X86Proofs.Instructions.Movsxd.Generated.RM32.Step
 import X86Proofs.Instructions.Movsxd.Generated.RM32.Encode
 import X86Proofs.Instructions.Movsxd.Generated.RM32.Triple
 
--- Exchange, exchange-and-add, compare-and-exchange (xchg): xchg, xadd, cmpxchg
+-- Exchange, exchange-and-add, compare-and-exchange: xchg, xadd, cmpxchg
 import X86Proofs.Instructions.Xchg.Operation
 import X86Proofs.Instructions.Xchg.Generated.RR.Decode
 import X86Proofs.Instructions.Xchg.Generated.RR.Form
@@ -2231,7 +2236,7 @@ import X86Proofs.Instructions.Xchg.Generated.Acc.Form
 import X86Proofs.Instructions.Xchg.Generated.Acc.Step
 import X86Proofs.Instructions.Xchg.Generated.Acc.Encode
 import X86Proofs.Instructions.Xchg.Generated.Acc.Triple
--- Byte swap (bswap)
+-- Byte swap: BSWAP
 import X86Proofs.Instructions.Bswap.Operation
 import X86Proofs.Instructions.Bswap.Generated.R.Decode
 import X86Proofs.Instructions.Bswap.Generated.R.Form
@@ -2284,7 +2289,8 @@ import X86Proofs.Instructions.Cwd.Generated.Acc.Decode
 import X86Proofs.Instructions.Cwd.Generated.Acc.Form
 import X86Proofs.Instructions.Cwd.Generated.Acc.Step
 import X86Proofs.Instructions.Cwd.Generated.Acc.Triple
--- Stack, control flow and LEA gaps (lea, jmp_ind, push_rm, push_imm, ret_imm, leave, loop, stack16)
+-- More stack, control-flow and LEA forms: LEA, indirect JMP, PUSH and POP r/m, PUSH imm, RET imm16,
+-- ENTER, LEAVE, LOOP, JRCXZ, 16-bit PUSH and POP
 import X86Proofs.Instructions.Lea.Operation
 import X86Proofs.Instructions.Loop.Operation
 import X86Proofs.Instructions.Lea.Generated.RM.Decode
@@ -2365,7 +2371,7 @@ import X86Proofs.Instructions.Pop.Generated.R16.Decode
 import X86Proofs.Instructions.Pop.Generated.R16.Step
 import X86Proofs.Instructions.Pop.Generated.R16.Encode
 import X86Proofs.Instructions.Pop.Generated.R16.Triple
--- Packed-integer and logical SSE/SSE2 forms `op xmm, xmm/m128` (sse_bin)
+-- Packed-integer and logical SSE/SSE2 forms `op xmm, xmm/m128`
 import X86Proofs.Instructions.Pand.Operation
 import X86Proofs.Instructions.Pandn.Operation
 import X86Proofs.Instructions.Por.Operation
@@ -2954,7 +2960,7 @@ import X86Proofs.Instructions.Xorpd.Generated.XM.Step
 import X86Proofs.Instructions.Xorpd.Generated.XM.Encode
 import X86Proofs.Instructions.Xorpd.Generated.XM.Triple
 
--- SSE batch 2: UNPCKL/HPS/PD and PSLL/PSRL/PSRA by an xmm/m128 count (sse_bin)
+-- SSE: UNPCKL/HPS/PD and PSLL/PSRL/PSRA by an xmm/m128 count
 import X86Proofs.Instructions.Psll.Operation
 import X86Proofs.Instructions.Psra.Operation
 import X86Proofs.Instructions.Psrl.Operation
@@ -3079,7 +3085,7 @@ import X86Proofs.Instructions.Unpcklps.Generated.XX.Step
 import X86Proofs.Instructions.Unpcklps.Generated.XX.Encode
 import X86Proofs.Instructions.Unpcklps.Generated.XX.Triple
 
--- SSE batch 2: packed shifts by an immediate (sse_shift_imm)
+-- SSE: packed shifts by an immediate
 import X86Proofs.Instructions.Pslldq.Operation
 import X86Proofs.Instructions.Psrldq.Operation
 import X86Proofs.Instructions.Pslld.Generated.Imm8.Decode
@@ -3133,7 +3139,7 @@ import X86Proofs.Instructions.Psrlw.Generated.Imm8.Step
 import X86Proofs.Instructions.Psrlw.Generated.Imm8.Encode
 import X86Proofs.Instructions.Psrlw.Generated.Imm8.Triple
 
--- SSE batch 2: moves and masks between XMM and general-purpose registers (sse_gpr)
+-- SSE: moves and masks between XMM and general-purpose registers
 import X86Proofs.Instructions.Movd.Operation
 import X86Proofs.Instructions.Movmsk.Operation
 import X86Proofs.Instructions.Movd.Generated.RX.Decode
@@ -3172,7 +3178,7 @@ import X86Proofs.Instructions.Pmovmskb.Generated.RX.Step
 import X86Proofs.Instructions.Pmovmskb.Generated.RX.Encode
 import X86Proofs.Instructions.Pmovmskb.Generated.RX.Triple
 
--- SSE batch 2: shuffles with an immediate (sse_shuf)
+-- SSE: shuffles with an immediate
 import X86Proofs.Instructions.Pshufd.Operation
 import X86Proofs.Instructions.Pshufhw.Operation
 import X86Proofs.Instructions.Shufp.Operation
@@ -3228,7 +3234,7 @@ import X86Proofs.Instructions.Shufps.Generated.XXI.Step
 import X86Proofs.Instructions.Shufps.Generated.XXI.Encode
 import X86Proofs.Instructions.Shufps.Generated.XXI.Triple
 
--- SSE batch 2: PINSRW, PEXTRW on registers, PINSRW from memory (sse_gpr_imm)
+-- SSE: PINSRW, PEXTRW on registers, PINSRW from memory
 import X86Proofs.Instructions.Pextrw.Operation
 import X86Proofs.Instructions.Pinsrw.Operation
 import X86Proofs.Instructions.Pextrw.Generated.RXI.Decode
@@ -3247,7 +3253,7 @@ import X86Proofs.Instructions.Pinsrw.Generated.XMI.Step
 import X86Proofs.Instructions.Pinsrw.Generated.XMI.Encode
 import X86Proofs.Instructions.Pinsrw.Generated.XMI.Triple
 
--- SSE batch 3: moves between XMM registers and memory (sse_mov)
+-- SSE: moves between XMM registers and memory
 import X86Proofs.Instructions.Movaps.Operation
 import X86Proofs.Instructions.Movups.Operation
 import X86Proofs.Instructions.Movdqu.Operation
@@ -3539,7 +3545,7 @@ import X86Proofs.Instructions.Xlat.Generated.Table.Form
 import X86Proofs.Instructions.Xlat.Generated.Table.Step
 import X86Proofs.Instructions.Xlat.Generated.Table.Triple
 
--- Locked read-modify-write: the LOCK forms (`locked` rows) and XCHG with memory (xchg_mem)
+-- Locked read-modify-write: the LOCK forms and XCHG with memory
 import X86Proofs.Instructions.Adc.Generated.M8Imm8Lock.Decode
 import X86Proofs.Instructions.Adc.Generated.M8Imm8Lock.Form
 import X86Proofs.Instructions.Adc.Generated.M8Imm8Lock.Step
@@ -3821,7 +3827,7 @@ import X86Proofs.Instructions.Xor.Generated.MRLock.Step
 import X86Proofs.Instructions.Xor.Generated.MRLock.Encode
 import X86Proofs.Instructions.Xor.Generated.MRLock.Triple
 
--- Floating-point SSE/SSE2 arithmetic (sse_fp): ADD/SUB/MUL/DIV/MIN/MAX/SQRT SS/SD and PS/PD
+-- Floating-point SSE/SSE2 arithmetic: ADD/SUB/MUL/DIV/MIN/MAX/SQRT SS/SD and PS/PD
 import X86Proofs.Instructions.Adds.Operation
 import X86Proofs.Instructions.Divs.Operation
 import X86Proofs.Instructions.Maxs.Operation
@@ -4117,7 +4123,7 @@ import X86Proofs.Instructions.Subps.Generated.XX.Step
 import X86Proofs.Instructions.Subps.Generated.XX.Encode
 import X86Proofs.Instructions.Subps.Generated.XX.Triple
 
--- LDMXCSR, STMXCSR (sse_mxcsr)
+-- LDMXCSR, STMXCSR
 import X86Proofs.Instructions.Ldmxcsr.Operation
 import X86Proofs.Instructions.Stmxcsr.Operation
 import X86Proofs.Instructions.Ldmxcsr.Generated.M.Decode
@@ -4131,7 +4137,7 @@ import X86Proofs.Instructions.Stmxcsr.Generated.M.Step
 import X86Proofs.Instructions.Stmxcsr.Generated.M.Encode
 import X86Proofs.Instructions.Stmxcsr.Generated.M.Triple
 
--- COMISS, COMISD, UCOMISS, UCOMISD (sse_fp, writes = "flags")
+-- COMISS, COMISD, UCOMISS, UCOMISD, which write the flags
 import X86Proofs.Instructions.Comis.Operation
 import X86Proofs.Instructions.Ucomis.Operation
 import X86Proofs.Instructions.Comisd.Generated.XM.Decode
@@ -4175,7 +4181,7 @@ import X86Proofs.Instructions.Ucomiss.Generated.XX.Step
 import X86Proofs.Instructions.Ucomiss.Generated.XX.Encode
 import X86Proofs.Instructions.Ucomiss.Generated.XX.Triple
 
--- CMPSS, CMPSD, CMPPS, CMPPD (sse_fp_imm)
+-- CMPSS, CMPSD, CMPPS, CMPPD
 import X86Proofs.Instructions.Cmpfp.Operation
 import X86Proofs.Instructions.Cmpfs.Operation
 import X86Proofs.Instructions.Cmppd.Generated.XMI.Decode
@@ -4219,7 +4225,7 @@ import X86Proofs.Instructions.Cmpss.Generated.XXI.Step
 import X86Proofs.Instructions.Cmpss.Generated.XXI.Encode
 import X86Proofs.Instructions.Cmpss.Generated.XXI.Triple
 
--- Float conversions CVTSS2SD, CVTSD2SS, CVTPS2PD, CVTPD2PS, CVTDQ2PS, CVTDQ2PD (sse_fp)
+-- Float conversions CVTSS2SD, CVTSD2SS, CVTPS2PD, CVTPD2PS, CVTDQ2PS, CVTDQ2PD
 import X86Proofs.Instructions.Cvtss2sd.Operation
 import X86Proofs.Instructions.Cvtsd2ss.Operation
 import X86Proofs.Instructions.Cvtps2pd.Operation
@@ -5260,7 +5266,7 @@ import X86Proofs.Instructions.Cvttps2pi.Generated.MmX.Form
 import X86Proofs.Instructions.Cvttps2pi.Generated.MmX.Step
 import X86Proofs.Instructions.Cvttps2pi.Generated.MmX.Encode
 import X86Proofs.Instructions.Cvttps2pi.Generated.MmX.Triple
--- x87 register-stack forms (x87): loads, stores, exchange, sign, tags, stack pointer, FNOP,
+-- x87 register-stack forms: loads, stores, exchange, sign, tags, stack pointer, FNOP,
 -- FCMOVcc, FXAM, FWAIT, FNINIT, FNCLEX, FNSTSW AX; arithmetic; comparisons; transcendentals
 import X86Proofs.Instructions.Fld.Operation
 import X86Proofs.Instructions.Fld1.Operation
@@ -5964,6 +5970,26 @@ import X86Proofs.Core.TheoremWithHoles
 -- Control-flow graphs: the CFG IR, its simulations, the machine as a level, and block evaluation
 import X86Proofs.CFG.IR
 import X86Proofs.CFG.Lemma.IR
+-- UIR: the upper level's language (values, expressions, memory, interpreter, types, reasoning)
+import X86Proofs.Uir.Value
+import X86Proofs.Uir.Expr
+import X86Proofs.Uir.Mem
+import X86Proofs.Uir.Lang
+import X86Proofs.Uir.Build
+import X86Proofs.Uir.Check
+import X86Proofs.Uir.Reason
+import X86Proofs.Uir.Lemma.Mem
+import X86Proofs.Uir.Lemma.Eval
+import X86Proofs.Uir.Lemma.Spec
+import X86Proofs.Uir.Libc
+-- UIR against lifted code: byte order and arrays in memory, layouts, the evaluator, the alignment
+-- of a source-level value with a compiled one, `uir_refine`
+import X86Proofs.Uir.Refine.Lemma
+import X86Proofs.Uir.Refine.Layout
+import X86Proofs.Uir.Refine.Eval
+import X86Proofs.Uir.Refine.AlignLemma
+import X86Proofs.Uir.Refine.Align
+import X86Proofs.Uir.Refine.Tactic
 import X86Proofs.CFG.Simulation
 import X86Proofs.CFG.Instruction
 import X86Proofs.CFG.Machine
@@ -5988,6 +6014,7 @@ import X86Proofs.Lift.Sections
 import X86Proofs.Lift.BareMachine
 import X86Proofs.Lift.Literal
 import X86Proofs.Lift.InstrOn
+import X86Proofs.Lift.InstrShapes
 import X86Proofs.Lift.Generated.Footprints
 import X86Proofs.Lift.Lemma.Eval
 import X86Proofs.Lift.Eval
@@ -5995,6 +6022,13 @@ import X86Proofs.Lift.Lemma.Rep
 import X86Proofs.Lift.Rep
 import X86Proofs.Lift.Div
 import X86Proofs.Lift.Generated.Values
+-- Machine-word arithmetic as natural numbers: carries, borrows, double-width products, limbs;
+-- division by a constant as compilers emit it; `bv_nat`, where it does not wrap; `bv_wide`, pairs
+-- of words as one double-width value
+import X86Proofs.Arith.Carry
+import X86Proofs.Arith.DivConst
+import X86Proofs.Arith.BvNat
+import X86Proofs.Arith.WideWords
 -- The VM: lifted functions by name, images, threads and their steps, executions, the bare-machine
 -- VM, function contracts and their composition (through the kernel, functions that never return);
 -- its instructions in lockstep with a machine, and the bare machine's simulation of it; function
@@ -6011,9 +6045,12 @@ import X86Proofs.VM.Compose
 import X86Proofs.VM.Reach
 import X86Proofs.VM.Instrs
 import X86Proofs.VM.Preserve
+import X86Proofs.VM.Summary
+import X86Proofs.VM.RunsAs
 import X86Proofs.VM.SysCall
 import X86Proofs.VM.Blocks
 import X86Proofs.VM.Placed
+import X86Proofs.VM.PlacedSlice
 import X86Proofs.VM.Pcrel
 import X86Proofs.VM.Simulation
 import X86Proofs.VM.RegistryExt
@@ -6037,6 +6074,7 @@ import X86Proofs.VM.Refine.Layout
 import X86Proofs.VM.Refine.Exec
 import X86Proofs.VM.Refine.Until
 import X86Proofs.VM.Refine.Frame
+import X86Proofs.VM.Refine.AtomCore
 import X86Proofs.VM.Refine.Inv
 import X86Proofs.VM.Refine.Ranked
 import X86Proofs.VM.Refine.Block
@@ -6064,10 +6102,25 @@ import X86Proofs.Refine.Lemma.Output
 import X86Proofs.Refine.Lemma.Norm
 import X86Proofs.Refine.Lemma.Words
 import X86Proofs.Refine.Lemma.Placed
+import X86Proofs.Refine.Lemma.Rotate
+import X86Proofs.Refine.Lemma.InRegion
+import X86Proofs.Refine.Rust
+import X86Proofs.Native
+import X86Proofs.Refine.Lemma.Native
+import X86Proofs.Refine.Lemma.NativeMem
+import X86Proofs.Refine.Lemma.NativeUir
+import X86Proofs.Native.Mem
+import X86Proofs.Native.Uir
+import X86Proofs.Native.UirRun
 import X86Proofs.Refine.Tactic
 import X86Proofs.Refine.Words
 import X86Proofs.Refine.Regions
 import X86Proofs.Refine.FieldCarry
+-- Separation side goals by reflection: the checker, the bare machine's model, `sep`
+import X86Proofs.Refine.Sep.Core
+import X86Proofs.Refine.Sep.Reflect
+import X86Proofs.Refine.Sep.Ram
+import X86Proofs.Refine.Sep.Tactic
 import X86Proofs.Step.DataAccess
 import X86Proofs.Step.Canonical
 import X86Proofs.Step.StackModel

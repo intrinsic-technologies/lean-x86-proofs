@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F 69`: `PUNPCKHWD`
 
 The one place that looks inside lean-x86's opcode-`69` decoder (`Decode_Legacy_1_Opcode_69`) and its
-form selection (`Select_Legacy_1_Opcode_69`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_69`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PUNPCKHWD_XMMdq_XMMq` for `mod = 3` and `PUNPCKHWD_XMMdq_MEMdq`
 otherwise (`Instructions/Punpckhwd/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX
 forms (`Instructions/Punpckhwd/Generated/{MM,MMem}`). For each, a `selectLegacy1Opcode69_run_of_…`

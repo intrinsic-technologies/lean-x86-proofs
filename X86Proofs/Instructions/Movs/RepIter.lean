@@ -80,4 +80,37 @@ theorem rep_movsq_zero_effect_exact_data (p : BitVec 64) (rex : UInt8)
     exact rep_movsq_step_zero_data s h rex hrex hcode.bytesAt
       (by simpa using hcode.below (by simp) (by simp)) hpre.rcxZero
 
+structure RepMovsStridePre [DataModel σ] (width : Nat) (p : BitVec 64) (s : X86.State σ) : Prop where
+  rip : s.RIP = p
+  count : rcx.read s ≠ 0
+  source : DataReadable s (rsi.read s) width
+  target : DataWritable s (rdi.read s) width
+
+abbrev RepMovsqStridePre [DataModel σ] (p : BitVec 64) (s : X86.State σ) :=
+  RepMovsStridePre 8 p s
+
+private theorem rep_movsq_stride_iter_step [DataModel σ] (stride : Prelude.UnitStringStride inst)
+    (p : BitVec 64) (rex : UInt8) (wide : RexWPrefix rex.toBitVec)
+    (s : X86.State σ) (ready : ReadyMidRep s) (code : CodeIn (codeRange p [0xF3,rex,0xA5]) s)
+    (pre : RepMovsqStridePre p s) :
+    X86.Machine.step s translation events = some (.next (afterStep s 3 fun t =>
+      repCount (movsStrideSpec 64 (movsDelta 64 (dfBit s.RFLAGS)) { t with Next_IP := BitVec.add p 3 }))) := by
+  have ip := pre.rip
+  subst p
+  exact rep_movsq_stride_step_data stride s ready rex wide code.bytesAt
+    (by simpa using code.below (by simp) (by simp)) pre.count pre.source pre.target
+
+theorem rep_movsq_stride_iter_effect_step_data [DataModel σ] (stride : Prelude.UnitStringStride inst)
+    (p : BitVec 64) (rex : UInt8) (wide : RexWPrefix rex.toBitVec) :
+    StepEffectRep (σ:=σ) (RepMovsqStridePre p) (codeRange p [0xF3,rex,0xA5])
+      (fun s=>repMovsStrideEffect 64 p 3 (movsDelta 64 (dfBit s.RFLAGS)) s) repIterFlag :=
+  StepEffectRep.of_repMovsStride _ (by decide) (by decide) (fun _ pre=>⟨pre.rip,pre.target⟩)
+    (rep_movsq_stride_iter_step stride p rex wide)
+
+theorem rep_movsq_stride_iter_effect_exact_data [DataModel σ] (stride : Prelude.UnitStringStride inst)
+    (p : BitVec 64) (rex : UInt8) (wide : RexWPrefix rex.toBitVec) :
+    StepExactRep (σ:=σ) (RepMovsqStridePre p) (codeRange p [0xF3,rex,0xA5])
+      (fun s=>repMovsStrideEffect 64 p 3 (movsDelta 64 (dfBit s.RFLAGS)) s) :=
+  StepExactRep.of_repMovsStride _ (rep_movsq_stride_iter_step stride p rex wide)
+
 end X86Proofs

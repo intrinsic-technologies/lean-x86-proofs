@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 17`: `MOVHPS`, `MOVHPD m64, xmm`
 
 The one place that looks inside lean-x86's opcode-`17` decoder (`Decode_Legacy_1_Opcode_17`) and its
-form selection (`Select_Legacy_1_Opcode_17`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_17`). In 64-bit mode the selection
 picks, for `mod ≠ 3`, `MOVHPS_MEMq_XMMps` (no `66`, SSE) and `MOVHPD_MEMq_XMMsd` (`66`, SSE2)
 (`Instructions/{Movhps,Movhpd}/Generated`). For each, a `selectLegacy1Opcode17_run_of_…` lemma gives
 the form the selection picks, and a `decodeLegacy1Opcode17_run_of_…` lemma runs the decoder (from

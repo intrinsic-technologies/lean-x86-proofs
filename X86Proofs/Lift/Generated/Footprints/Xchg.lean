@@ -35,6 +35,12 @@ theorem xchgR8R8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64)
   ⟨.ofLocal xchgR8R8Effect_local, by lift_reads [xchgR8R8Effect], by lift_closed, by lift_params,
     by lift_components [xchgR8R8Effect_components]⟩
 
+theorem xchgR8R8NoRexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 3) (src : BitVec 3) :
+    EffectFootprint (σ := σ) p (xchgR8R8NoRexEffect p len dst src) ([.gpr (byteRegGpr dst), .gpr (byteRegGpr src)]) []
+      [.reg (byteRegGpr src), .reg (byteRegGpr dst), .rip] :=
+  ⟨.ofLocal xchgR8R8NoRexEffect_local, by lift_reads [xchgR8R8NoRexEffect], by lift_closed, by lift_params,
+    by lift_components [xchgR8R8NoRexEffect_components]⟩
+
 theorem xchgR16AxEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (r : BitVec 5) :
     EffectFootprint (σ := σ) p (xchgR16AxEffect p len r) ([.gpr r, .gpr 0]) []
       [.reg 0, .reg r, .rip] :=
@@ -52,6 +58,12 @@ theorem xchgR64RaxEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 6
       [.reg 0, .reg r, .rip] :=
   ⟨.ofLocal xchgR64RaxEffect_local, by lift_reads [xchgR64RaxEffect], by lift_closed, by lift_params,
     by lift_components [xchgR64RaxEffect_components]⟩
+
+theorem xchgMREffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (xchgMREffect p len 16 src am) (([.gpr src] : List Reg) ++ addrRegs am) []
+      [.reg src, .rip] :=
+  ⟨.ofLocal xchgMREffect_local16, by lift_reads [xchgMREffect], by lift_closed, by lift_params,
+    by lift_components [xchgMREffect_components]⟩
 
 theorem xchgMREffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (xchgMREffect p len 32 src am) (([.gpr src] : List Reg) ++ addrRegs am) []

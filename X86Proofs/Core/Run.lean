@@ -37,7 +37,7 @@ theorem specM_bind_run_error {exception σ α β : Type} (a : X86.Runtime.SpecM 
     (pure value : X86.Runtime.SpecM exception σ α).run s = (.ok value, s) := rfl
 
 /-- A state update computed from the state just read (`let v := (← get).F; modify ({· with F :=
-… v …})`, as lean-x86 writes a field slice) is one `modify`. -/
+… v …})`, as lean-x86 writes a field slice ) is one `modify`. -/
 theorem specM_get_bind_modify {exception σ β : Type} (f : σ → σ → σ)
     (k : Unit → X86.Runtime.SpecM exception σ β) :
     ((get >>= fun t => modify (f t) >>= k) : X86.Runtime.SpecM exception σ β) =

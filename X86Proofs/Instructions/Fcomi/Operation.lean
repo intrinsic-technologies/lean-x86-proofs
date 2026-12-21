@@ -13,11 +13,11 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.Helpers X86.Runtime
 
-theorem fcomi_operation (s : RamState) (x y : BitVec 80) (j : BitVec 3) (ordered : Bool)
+theorem fcomi_operation {σ : Type} (s : X86.State σ) (x y : BitVec 80) (j : BitVec 3) (ordered : Bool)
     (h0 : ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status) ≠ 3)
     (hj : ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status + j) ≠ 3)
     (hm : FcwMasked s.FP87_Control) (hok : X87CompareOk ordered x y) :
-    (X86.Instructions.Operations.FCOMI x y j ordered : SpecM X86.Exception RamState _).run s =
+    (X86.Instructions.Operations.FCOMI x y j ordered : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok true, { s with
         FP87_Status := x87ComiFsw s.FP87_Status (x87Compare ordered x y).2
         RFLAGS := (fpCompareFlags (x87Compare ordered x y).1).store s.RFLAGS }) := by

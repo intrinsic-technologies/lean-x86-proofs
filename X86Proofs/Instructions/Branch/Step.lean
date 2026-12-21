@@ -6,7 +6,7 @@ import X86Proofs.Instructions.Loop.Operation
 import X86Proofs.Program.ReadWrite.WriteResult
 
 /-!
-# Layer 3: relative branch step theorems
+# Relative branch step theorems
 
 One step theorem per encoding, each with result
 `afterStep s len fun t => branchState t taken (RIP + len) (RIP + len + sext disp)`:
@@ -24,7 +24,7 @@ the condition holds).
 What a step whose form ends in `branchState` preserves (for any length, on any machine):
 `afterStep_branchState_rip`, `afterStep_branchState_external`, `ReadyToStep.afterStep_branchState`,
 `AgreesExcept.afterStep_branchState` (only RIP changes). On the bare machine, the same for a
-`LOOP` step (`loopState`, for the generated `Instructions/{Loop,Loope,Loopne}`):
+`LOOP` step (`loopState`, for `Instructions/{Loop,Loope,Loopne}`):
 `afterStep_loop_rip`, `Operand.read_afterStep_loop_rcx`, `AgreesExcept.afterStep_loop` (RCX and
 RIP), `ReadyToStep.afterStep_loop`; at address size 32 (`loop32State`) the same with `loop32`.
 -/
@@ -247,7 +247,7 @@ theorem ReadyToStep.afterStep_loop32 [Bindings] {s : RamState} (h : ReadyToStep 
     (by cases taken <;> exact h.ram.memory.tables)
 
 /--
-Layer 3 for `jcc rel8` (`70+cc`, displacement `disp`), on any machine with a data model: one `step`
+The step of `jcc rel8` (`70+cc`, displacement `disp`), on any machine with a data model: one `step`
 sets RIP to RIP + 2 + sext disp if `condHolds cc` of the flags, else to RIP + 2.
 -/
 theorem jcc_rel8_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State σ)
@@ -290,7 +290,7 @@ theorem jcc_rel8_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State 
     ((hmode 3).of_cs_lma_eq (branchState_CS _ _ _ _) (by rw [branchState_IA32_EFER]))
 
 /--
-Layer 3 for `jcc rel32` (`0F 80+cc`, displacement `disp`), on any machine with a data model: one
+The step of `jcc rel32` (`0F 80+cc`, displacement `disp`), on any machine with a data model: one
 `step` sets RIP to RIP + 6 + sext disp if `condHolds cc` of the flags, else to RIP + 6.
 -/
 theorem jcc_rel32_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State σ)
@@ -334,7 +334,7 @@ theorem jcc_rel32_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State
   exact step_none_legacy1 s _ h _ (immBytes 32 disp) (jccOpcode32_ne cc) hcode hlow' hdecode
     ((hmode 7).of_cs_lma_eq (branchState_CS _ _ _ _) (by rw [branchState_IA32_EFER]))
 
-/-- Layer 3 for `jmp rel8` (`EB`, displacement `disp`), on any machine with a data and a stack
+/-- The step of `jmp rel8` (`EB`, displacement `disp`), on any machine with a data and a stack
 model: one `step` sets RIP to RIP + 2 + sext disp. -/
 theorem jmp_rel8_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (s : X86.State σ)
     (h : ReadyToStep s) (disp : BitVec 8)
@@ -370,7 +370,7 @@ theorem jmp_rel8_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
   exact step_none_legacy0 s _ h _ (immBytes 8 disp) (legacyOpcode_of_check _ ⟨by decide, by decide⟩)
     hcode hlow' hdecode ((hmode 3).of_cs_lma_eq rfl rfl)
 
-/-- Layer 3 for `jmp rel32` (`E9`, displacement `disp`), on any machine with a data and a stack
+/-- The step of `jmp rel32` (`E9`, displacement `disp`), on any machine with a data and a stack
 model: one `step` sets RIP to RIP + 5 + sext disp. -/
 theorem jmp_rel32_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (s : X86.State σ)
     (h : ReadyToStep s) (disp : BitVec 32)

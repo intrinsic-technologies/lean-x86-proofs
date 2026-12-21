@@ -1,5 +1,6 @@
 import X86Proofs.Refine.Tactic
 import X86Proofs.VM.Refine.Frame
+import X86Proofs.VM.Refine.AtomCore
 import X86Proofs.VM.Refine.Block
 import X86Proofs.VM.Table
 
@@ -27,7 +28,8 @@ frames' closers and the record of the side goals proved across the steps (`Share
    atom becomes a hypothesis `atomN` (a region also gives its bound below 4 GiB; a `words` atom one
    `wordN` per index); a register atom `aK = v` is substituted, so the location holds the layout's
    values by name (`⟨64, c.sp⟩`); a `low` atom (`aK.get 32 = v`) stays an equation the normal form
-   rewrites with. A layout with frames (`Layout.withFrame`, `VM/Refine/Frame.lean`) has the context
+   rewrites with; a `.fact` that is an equation of a parameter (`p.rest = [some …]`) is substituted
+   (`substFacts`). A layout with frames (`Layout.withFrame`, `VM/Refine/Frame.lean`) has the context
    split into the frame `fr` and the core's `c`, and a second atom of a register (the frame's
    `.gpr 7 fr.rdi`, the core's `.gpr 7 n`) is the equation of the two values, a parameter among
    them substituted.
@@ -38,7 +40,7 @@ frames' closers and the record of the side goals proved across the steps (`Share
    branches split (`hu`), leaving per UIR transfer what the function must do (`Layout.MatchedBy`).
 3. **The function**, a block at a time (`Ahead.of_step_jump`, `_call`, `_ret`): the block's body
    read off the function (`Func.run`, its block definition, `@[cfg_block]`) and evaluated: by its
-   step equation `b<k>_eval` where the environment has it (the lifter's `Eval` module), its right
+   step equation `b<k>_eval` where the environment has it (the lift's `Eval` module), its right
    side normalized at the location's values, else by `cfg_eval`; a block reached again at the same
    location (on each side of a UIR branch) is evaluated once (`evalBlock`). Then each guard closed,
    each branch split (`hc`, in the normal form, closed when it contradicts what is known), on along
@@ -76,15 +78,15 @@ frames' closers and the record of the side goals proved across the steps (`Share
 `π.blockAddr code b`); the normal form reads them as the base plus the offset the code's tables
 give (`reducePc`, `reduceBlockAddr`: `offsets`, `firsts`, as the semantics reads them, in `log n`
 steps), and a placement given as a literal structure (`place_fib := ⟨0x1000, link⟩`) its base
-(`reduceBase`), so that a layout at the image's placement compares addresses as numbers. A generated frame's atoms at a block (`frameAt b fr`, a balanced
-table's entry) are read off the table at the literal block (`Table.reduceGetD`).
+(`reduceBase`), so that a layout at the image's placement compares addresses as numbers. A
+lifted program's frame atoms at a block (`frameAt b fr`, a balanced table's entry) are read off the
+table at the literal block (`Table.reduceGetD`).
 
 Not handled: a call through a pointer (`.dyn`, left as its `Layout.CallMatched` goal), a tail call
-(a jump to another function, left), and a block over `--step-limit` instructions (no
+(a jump to another function, left), and a block longer than the lift's step limit (no
 `@[cfg_block]`: its run goal is left, tagged `unevaluated_b<k>`, and named in a message,
-`unevaluated`), which the lifter does not write unless asked: it cuts a block of more than
-`--block-limit` instructions, by default `--step-limit`, into blocks that run into the next
-(`tools/lift/cfg.py`, `split_blocks`), which a layout may label.
+`unevaluated`), which a lifted program has only if asked: a block longer than the block limit, by
+default the step limit, is cut into blocks that run into the next, which a layout may label.
 
 **Failing early.** Rather than run on to a timeout, the tactic fails with a message that names the
 label and the function's blocks: where a run comes to a block it has run already before its target
@@ -96,8 +98,6 @@ function it could not decide (`Progress`), and where a run splits into more than
 `x86_refine.maxPaths` paths (64 by default) at branches it cannot decide, listing them. One
 `refine_arith` attempt has heartbeats of its own, `x86_refine.arithHeartbeats`, and one attempt of
 the last closers `x86_refine.closeHeartbeats` (`Refine/Tactic.lean`). A failure restores the state.
-The messages are checked in `BareMetalLiftExamples/Fib/Mistakes.lean` and
-`X86ProofsTest/VM/RefineTactic.lean`.
 
 **Diagnostics and partial runs.** `set_option trace.x86_refine true` traces each step (the relation
 unpacked, the UIR block, each block of the function evaluated, each guard, each branch kept or
@@ -108,10 +108,24 @@ guards of a step run by hand).
 **Callees proved on their own.** A callee's frame contract (`Satisfies img g (FrameInfo.withFrame
 mg img.code core)`, proved over the callee's own UIR or directly) is used as it is, with the UIR's
 label of the callee a summary block (`closeFramedCall`, `Layout.calls_framed`): the summary run
-(one block), the callee's activation and core context solved from its entry atoms and its `pre`
-(`solveAtoms`; a field they do not name the caller's), its entry atoms and `pre` closed, and after
+(one block: by the dialect's evaluator where one is registered, `summaryRunners`, the UIR's for a
+call by specification; else by `rfl`), the callee's activation and core context solved from its
+entry atoms and its `pre` (`solveAtoms`; a buffer's words or list from the caller's hypothesis of
+that kind, `solveFromHyps`; a field they do not name the caller's), its entry atoms and `pre`
+closed (a shaped core's entry `AbiShape` from the call's registers, `Widths.shapeProof?`), and after
 its return (`introFramedReturn`: the return atoms and the core's `post` as hypotheses, the write
-frame a call's) the caller resumed related at the continuation. Any other contract is put in a
+frame a call's; a shaped core's returned registers split by their widths, `shapeRegs`) the caller
+resumed related at the continuation (a parameter no UIR value determines solved from the target's
+register atoms, `closeRel`). A core in atoms (`AtomCore.toCore`, `VM/Refine/AtomCore.lean`) is read
+through its definition. The call's register values, and so the activation and the context solved
+from them, are put in the normal form of the caller's atoms first (`normTerm`, `normFields`: a
+destination `rsp + 0x10` on the stack is `fr.rsp - 24`, as a layout writes it), and the return's
+atoms too, so that the closers compare them with the caller's at reducible transparency. These, the
+buffers solved from hypotheses, the entry shape, the returned registers' widths and the frame's
+closed `Fin` values (`reduceFinVal`) are a layout's call's only, not `x86_ranked`'s calls
+(`RankedInv.calls_framed`). `x86_call` (`VM/Refine/XCall.lean`) closes the entry shape too, and
+gives the returned shape as the hypothesis `hshape` without splitting the registers. Any other
+contract is put in a
 layout's form first, once per callee and caller UIR: a summary layout of the callee over the
 caller's UIR, its contract from the callee's by `Layout.spec_of_satisfies` or
 `Layout.withFrame_spec_of_frame` (`VM/Refine/Frame.lean`).
@@ -124,6 +138,18 @@ any other predicate of a location (`stop`, `Ahead.of_step_stop`), which stops at
 a transfer; and at the blocks it is told to stop at (`Run.stops`). It records where each target
 stops (`Run.stopAt`).
 -/
+
+/-- An execution from a block that returns with no frame returns that block's output: what a
+callee's summary block returns, its output computed by the dialect's evaluator. -/
+theorem X86Proofs.CFG.Program.Exec.eq_of_runBlock_returned {Op : Nat → Type}
+    {Label Value Store : Type} {signature : Label → Nat} {results : Nat}
+    {program : X86Proofs.CFG.Program Op Label signature results}
+    {dialect : X86Proofs.CFG.Dialect Op Value Store}
+    {location : X86Proofs.CFG.Location Value Store Label signature}
+    {uo out : X86Proofs.CFG.Output Value Store results}
+    (h : program.Exec dialect ⟨location, []⟩ uo)
+    (hr : program.runBlock dialect location = .returned out) : uo = out :=
+  X86Proofs.CFG.Program.Exec.deterministic h (.done (by rw [X86Proofs.CFG.Program.step, hr]; rfl))
 
 namespace X86Proofs.VM
 
@@ -161,7 +187,8 @@ open Lean Meta Elab Tactic
 open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG X86Proofs.Lift
 open X86Proofs.Refine.Tactic (Shared SimpArgs simpArg runOn tryClose applyLemma
   assignProof dataFields? freshName constDefs regVars registerNames splitValue introAtoms
-  substRegs closeGuards closeAtomsFrame closeAtom normGoal simpShallow matchLiterals projReduce
+  substRegs substFacts closeGuards closeAtomsFrame closeAtom normGoal simpShallow matchLiterals
+  projReduce
   inherit introReturn Leaves branchContradicts readVectors runDepth layoutDialect traced)
 
 /-! ### Reading a layout of a function -/
@@ -379,17 +406,61 @@ def sharedNew (lemmas : SimpArgs) : TacticM Shared := do
 
 /-! ### Closing the targets -/
 
+/-- Assign the metavariables of `x` that the atoms `atoms` (a list term, read cell by cell) name, at
+the registers `elems` and the store `st`: a register atom's value from the register, a `low` atom's
+from its low bits, a `mem` atom's from the stored word; read again until none is assigned (an atom's
+value can name a field that another atom's address uses). -/
+def assignFromAtoms (x atoms st : Expr) (elems : Array Expr) : MetaM Unit := do
+  let unassigned : MetaM Nat := return (← getMVars (← instantiateMVars x)).size
+  let mut before := (← unassigned) + 1
+  while (← unassigned) < before do
+    before ← unassigned
+    let mut a ← whnfD (← instantiateMVars atoms)
+    repeat
+      let .app (.app (.app (.const ``List.cons _) _) hd) tl := a | break
+      let hd ← projReduce (← whnfR (← instantiateMVars hd))
+      match_expr hd with
+      | Refine.Atom.reg r v =>
+        if v.hasExprMVar then
+          if let some k ← Eval.indexValue? r then
+            if let some e := elems[k]? then
+              let _ ← isDefEq v (← whnfR e)
+      | Refine.Atom.low r w v =>
+        if v.hasExprMVar then
+          if let some k ← Eval.indexValue? r then
+            if let some e := elems[k]? then
+              let e ← whnfR e
+              if e.isAppOfArity ``Value.mk 2 then
+                let _ ← isDefEq v (← mkAppM ``BitVec.setWidth #[w, e.appArg!])
+      | Refine.Atom.mem addr w v =>
+        if (← instantiateMVars v).getAppFn.isMVar then
+          let _ ← isDefEq v (← mkAppM ``memLoad #[st, ← projReduce (← instantiateMVars addr), w])
+      | _ => pure ()
+      a ← whnfD tl
+
 /-- Close a jump's target `L.Rel code c u l`: the parameters by matching, the label and the block
-by `rfl`, the atoms and the frame. -/
+by `rfl`, the atoms and the frame. A parameter the UIR's values do not determine (a register's value
+the UIR does not see, kept for a later call's entry: `.gpr 1 p.rcx`) is solved from the target's
+register, `low` and `mem` atoms at the location (`assignFromAtoms`). -/
 def closeRel (S : Shared) (g : MVarId) : TacticM (List MVarId) := g.withContext do
   let ty := (← instantiateMVars (← g.getType)).consumeMData
   unless ty.isAppOf ``X86Proofs.VM.Layout.Rel do return [g]
   let L := argFromEnd ty 4
   let u ← whnfR (argFromEnd ty 1)
   unless u.isAppOfArity ``Location.mk 7 do return [g]
-  let p ← solveFor L ``X86Proofs.VM.Layout.args (some (u.getArg! 4)) (u.getArg! 5) (u.getArg! 6)
+  let p ← X86Proofs.Refine.Rust.timed "closeRel: parameters solved" (solveFor L ``X86Proofs.VM.Layout.args (some (u.getArg! 4)) (u.getArg! 5) (u.getArg! 6))
+  let p ← do
+    if !(← instantiateMVars p).hasExprMVar then pure p else
+    let l ← whnfR (argFromEnd ty 0)
+    if l.isAppOfArity ``Location.mk 7 then
+      if let some elems ← Eval.vectorElements? (l.getArg! 5) then
+        if let some atoms ← reduceField
+            (← mkAppM ``X86Proofs.VM.Layout.atoms #[L, u.getArg! 4, argFromEnd ty 2, p])
+            (some labelIdx) then
+          assignFromAtoms p atoms (l.getArg! 6) elems
+    instantiateMVars p
   let ps ← Term.exprToSyntax p
-  let gs ← runOn g (evalTactic (← `(tactic| refine ⟨rfl, rfl, ⟨$ps, rfl, rfl, ?_⟩, ?_⟩)))
+  let gs ← X86Proofs.Refine.Rust.timed "closeRel: refine" (runOn g (evalTactic (← `(tactic| refine ⟨rfl, rfl, ⟨$ps, rfl, rfl, ?_⟩, ?_⟩))))
   match gs with
   | [ga, gf] => closeAtomsFrame S ga gf
   | gs => return gs
@@ -429,30 +500,7 @@ def solveContext (Lc c u l : Expr) : MetaM Expr := do
     let _ ← isDefEq (← whnfR orig) st
   let some atoms ← reduceField (← mkAppM ``X86Proofs.VM.Layout.atoms #[Lc, u.getArg! 4, c', p])
     (some labelIdx) | throwError "x86_refine: the callee's atoms"
-  let unassigned : MetaM Nat := return (← getMVars (← instantiateMVars c')).size
-  let mut before := (← unassigned) + 1
-  while (← unassigned) < before do
-    before ← unassigned
-    let mut a ← whnfD atoms
-    repeat
-      let .app (.app (.app (.const ``List.cons _) _) hd) tl := a | break
-      let hd ← projReduce (← whnfR (← instantiateMVars hd))
-      match_expr hd with
-      | Refine.Atom.reg r v =>
-        if let some k ← Eval.indexValue? r then
-          if let some x := elems[k]? then
-            let _ ← isDefEq v (← whnfR x)
-      | Refine.Atom.low r w v =>
-        if let some k ← Eval.indexValue? r then
-          if let some x := elems[k]? then
-            let x ← whnfR x
-            if x.isAppOfArity ``Value.mk 2 then
-              let _ ← isDefEq v (← mkAppM ``BitVec.setWidth #[w, x.appArg!])
-      | Refine.Atom.mem addr w v =>
-        if (← instantiateMVars v).getAppFn.isMVar then
-          let _ ← isDefEq v (← mkAppM ``memLoad #[st, ← projReduce (← instantiateMVars addr), w])
-      | _ => pure ()
-      a ← whnfD tl
+  assignFromAtoms c' atoms st elems
   -- the fields left: the caller's (a frame's `low`, say), where the types agree
   try inherit c' c catch _ => pure ()
   instantiateMVars c'
@@ -514,11 +562,25 @@ def framedSpec? (S : Expr) : MetaM (Option (Expr × Expr)) := do
     S := S'
   return none
 
+/-- The value of a closed `Fin` term (`↑(3 : Fin Reg.count)`, a preserved register's number in a
+frame's return atoms), as a numeral: `Fin`'s own simprocs ask for a numeral modulus, and
+`Activation.entryReg` then reduces to the field (`fr.rbx`), not left a `match ↑3 with …`. -/
+dsimproc reduceFinVal (Fin.val _) := fun e => do
+  let e ← instantiateMVars e
+  if e.hasFVar || e.hasMVar then return .continue
+  let v ← withDefault (whnf e)
+  match v.rawNatLit? <|> v.nat? with
+  | some n => return .done (mkNatLit n)
+  | none => return .continue
+
 /-- The simp set that writes a frame's atoms as a literal list: the frame definitions
 (`FrameInfo.frameAtoms`, `stackAtoms`, `entryAtoms`, `doneAtoms`, …) and `extra` (a frame's, a
 block frame's or a core's constants) unfolded, an activation's entry values and fields read, a
 literal register vector read. -/
-def frameSimp (extra : Array Name) : TacticM (Simp.Context × Simp.SimprocsArray) := do
+def frameSimp (extra : Array Name) (finVal := false) :
+    TacticM (Simp.Context × Simp.SimprocsArray) := do
+  -- a layout's call (`closeFramedCall` for `x86_refine`): a closed `Fin` value read too
+  let extra := if finVal then extra.push ``X86Proofs.VM.Tactic.reduceFinVal else extra
   let args ← extra.mapM fun c => `(Lean.Parser.Tactic.simpLemma| $(mkCIdent c):ident)
   -- `mkSimpContext` elaborates in the main goal: one of its own, whatever the goals are
   let saved ← getGoals
@@ -538,7 +600,7 @@ def frameSimp (extra : Array Name) : TacticM (Simp.Context × Simp.SimprocsArray
 /-- The simp set of `frameSimp` with the head constants of `es` (a frame, a core) unfolded too; a
 core with the ABI's shape (`FnCore.withAbiShape c`, `VM/GprWidths.lean`, named here: it is not
 imported) read through it, `c`'s head too, as `x86_call` reads it, its shape a conjunct. -/
-def frameSimpOf (es : Array Expr) (extra : Array Name := #[]) :
+def frameSimpOf (es : Array Expr) (extra : Array Name := #[]) (finVal := false) :
     TacticM (Simp.Context × Simp.SimprocsArray) := do
   let mut names := extra
   for e in es do
@@ -548,7 +610,11 @@ def frameSimpOf (es : Array Expr) (extra : Array Name := #[]) :
       e := e.appArg!
     let f := e.getAppFn
     if f.isConst then names := names.push f.constName!
-  frameSimp names
+    -- an atom core's core (`AtomCore.toCore A code`): `A`'s head too
+    if e.isAppOfArity ``X86Proofs.VM.AtomCore.toCore 2 then
+      let a := e.appFn!.appArg!.getAppFn
+      if a.isConst then names := names.push a.constName!
+  frameSimp names finVal
 
 /-- The atom list `atoms` as a literal list (`fs`, `frameSimp`), its elements. -/
 def literalAtoms (fs : Simp.Context × Simp.SimprocsArray) (atoms : Expr) : MetaM (Array Expr) := do
@@ -590,12 +656,142 @@ def solveAtoms (fs : Simp.Context × Simp.SimprocsArray) (x atoms st : Expr) (el
           let _ ← isDefEq v (← mkAppM ``memLoad #[st, ← projReduce (← instantiateMVars addr), w])
       | _ => pure ()
 
+/-- Assign the fields of a callee's context (metavariables) that its atoms name only inside a
+field or a word list (`.field F`, `.words a w vs`: a buffer's contents, `Atom.list a w ?xs`), once
+their addresses are solved (`solveAtoms`, from the registers): from the caller's hypothesis of that
+kind (`Field.holds F' m'`, `WordsAt m' a' w' vals`) whose atom unifies with it at reducible
+transparency, the latest first (a field's, else with instances: an address from the registers has
+its offsets as `BitVec.ofNat`). A hypothesis on an earlier memory than the call's is taken as it is:
+the atom is then proved at the call's memory as any (`closeAtom`: carried through the stores that
+miss it), and left if it is not. -/
+def solveFromHyps (fs : Simp.Context × Simp.SimprocsArray) (atoms : Expr) : MetaM Unit := do
+  for hd in ← literalAtoms fs (← instantiateMVars atoms) do
+    let hd ← projReduce (← instantiateMVars hd)
+    unless hd.hasExprMVar do continue
+    match_expr hd with
+    | Refine.Atom.field F =>
+      -- at reducible transparency, else with instances (an address solved from the registers,
+      -- `fr.rsp - 40#64`, of the layout's `fr.rsp - 40`)
+      let hyps := (← Refine.Tactic.hypsWithHead ``Refine.Field.holds).reverse.filter fun d =>
+        d.type.isAppOfArity ``Refine.Field.holds 2
+      let found (unify : Expr → MetaM Bool) : MetaM Bool := do
+        for d in hyps do
+          let t ← instantiateMVars d.type
+          let s ← saveState
+          if ← unify (t.getArg! 0) then return true
+          s.restore
+        return false
+      unless ← found fun F' => withReducible (isDefEq F F') do
+        let _ ← found fun F' => withReducibleAndInstances (isDefEq F F')
+    | Refine.Atom.words a w n vs =>
+      for d in (← Refine.Tactic.hypsWithHead ``Refine.WordsAt).reverse do
+        let t ← instantiateMVars d.type
+        unless t.getAppNumArgs == 5 do continue
+        let s ← saveState
+        if ← withReducible (isDefEq a (t.getArg! 1) <&&> isDefEq w (t.getArg! 2) <&&>
+            isDefEq n (t.getArg! 3) <&&> isDefEq vs (t.getArg! 4)) then break
+        s.restore
+    | _ => pure ()
+
+/-- Readers of a callee's summary block, by the dialect's constant: `run lhs`, for
+`lhs = P.runBlock D location`, its transfer and a proof of `lhs = transfer`, so that a call through a
+frame contract (`closeFramedCall`) has the UIR callee's output by the dialect's evaluator rather
+than by `rfl`. Another module registers one in an `initialize` block (`Uir/Refine/Tactic.lean`, for
+`Uir.dialect`: `UirEval.runBlock`, which also runs a function given by its specification). -/
+initialize summaryRunners : IO.Ref (Std.HashMap Name (Expr → MetaM (Expr × Expr))) ←
+  IO.mkRef {}
+
+/-- In the goal `h` of a call through a frame contract, after `intro uo hexec hacc`: the UIR callee's
+output by its dialect's summary runner (`summaryRunners`), `uo` substituted by the output its block
+returns (`Program.Exec.eq_of_runBlock_returned`); `none` where the dialect has none or the block
+does not return. An error of the runner (the UIR's own fault: a trap, a check of a specification not
+proved) is the tactic's. -/
+def runSummary? (h : MVarId) : TacticM (Option MVarId) := h.withContext do
+  let some d := (← getLCtx).findFromUserName? `hexec | return none
+  let t ← instantiateMVars d.type
+  unless t.isAppOfArity ``X86Proofs.CFG.Program.Exec 10 do return none
+  let (program, dialect, state) := (t.getArg! 6, t.getArg! 7, t.getArg! 8)
+  let some dn := (← whnfR dialect).getAppFn.constName? | return none
+  let some run := (← summaryRunners.get)[dn]? | return none
+  let state ← whnfR state
+  unless state.isAppOfArity ``X86Proofs.CFG.State.mk 7 do return none
+  let lhs ← mkAppM ``X86Proofs.CFG.Program.runBlock #[program, dialect, state.getArg! 5]
+  let (tr, p) ← run lhs
+  let tr ← whnfR tr
+  unless tr.isAppOfArity ``X86Proofs.CFG.Transfer.returned 6 do return none
+  let huo ← mkAppM ``X86Proofs.CFG.Program.Exec.eq_of_runBlock_returned #[d.toExpr, p]
+  let s ← saveState
+  let (_, h') ← h.note `huo huo
+  let gs ← X86Proofs.Refine.Tactic.tryRun h' (evalTactic (← `(tactic| (
+    subst $(mkIdent `huo):ident
+    clear $(mkIdent `hexec) $(mkIdent `hacc)))))
+  match gs with
+  | some [g'] => return some g'
+  | _ =>
+    s.restore
+    return none
+
+/-- `e` in the base normal form of the atoms (`Shared.norm` and its simprocs, the stores not
+visited, no hypothesis's rewrite): a value of the call's registers (`fr.rsp - 600#64`, a literal as
+the lifted code writes it) as a layout's atoms are read (`fr.rsp - 600`). -/
+def normTerm (S : Shared) (e : Expr) : MetaM Expr := do
+  let e ← instantiateMVars e
+  if e.hasExprMVar then return e
+  let procs := S.normProcs.push (← X86Proofs.Refine.Tactic.skipStoresProcs)
+  let (r, _) ← Simp.main e S.norm (methods := Simp.mkDefaultMethodsCore procs)
+  return r.expr
+
+/-- A solved context (a callee's activation, an atom core's context) with its bit-vector fields in
+the normal form (`normTerm`), a nested structure field by field, any other field (the memory at
+entry) as it is: so that the atoms built from it (the post's addresses, the return atoms, the write
+frame's regions) are in the form of the caller's, which the closers compare them with. -/
+partial def normFields (S : Shared) (x : Expr) : MetaM Expr := do
+  let x ← instantiateMVars x
+  let ty ← whnfR (← inferType x)
+  if ty.isAppOfArity ``BitVec 1 then return ← normTerm S x
+  let .const cn _ := x.getAppFn | return x
+  let some (.ctorInfo ci) := (← getEnv).find? cn | return x
+  unless isStructure (← getEnv) ci.induct do return x
+  let args := x.getAppArgs
+  let mut out := args
+  for i in [ci.numParams:args.size] do
+    out := out.set! i (← normFields S args[i]!)
+  return mkAppN x.getAppFn out
+
+/-- With the return's shape `hshape : AbiShape #v[q0, …]` in context (a callee with the ABI's shape,
+`FnCore.withAbiShape`), each general-purpose register it gives and no atom named (a register the
+callee clobbers) split into its width and bits, the width 64 substituted: `qK : BitVec 64` and the
+register `⟨64, qK⟩`, so that a target's register atom with a parameter of its own (`.gpr 1 p.rcx`,
+for a later call's entry) is solved from it (`closeRel`) and a later call's entry shape holds. -/
+def shapeRegs : TacticM Unit := withMainContext do
+  let some d := (← getLCtx).findFromUserName? `hshape | return
+  let ty := (← instantiateMVars d.type).consumeMData
+  unless ty.isAppOfArity ``X86Proofs.VM.AbiShape 2 do return
+  let some elems ← Widths.vectorElems? (ty.getArg! 1) | return
+  for i in [0:16] do
+    let some e := elems[i]? | continue
+    let .fvar q := e | continue
+    let some qd := (← getLCtx).find? q | continue
+    unless (← instantiateMVars qd.type).isConstOf ``Value do continue
+    let qI := mkIdent qd.userName
+    let wI := mkIdent (← freshName "w")
+    let hwI := mkIdent (← freshName "hw")
+    let iS := Syntax.mkNumLit (toString i)
+    let hsI := mkIdent `hshape
+    try
+      evalTactic (← `(tactic| (
+        obtain ⟨$wI, $qI⟩ := $qI:ident
+        have $hwI : $wI = 64 := X86Proofs.VM.AbiShape.gpr $hsI $iS (by decide) (by decide)
+        subst $hwI)))
+    catch _ => pure ()
+
 /-- Unpack a callee's return `hret : mg.Returned code coreG fr' cg lo` in the goal
 `_ ∧ L.Rel code c (resume) (resume)` (`introReturn`'s, for a frame contract): the returned
 registers variables `q0`, `q1`, …, the return atoms (`fs`: the frame unfolded) and the core's
 `post` (read, an atom list as its atoms) hypotheses `doneN` and `postN` (register atoms
 substituted), the write frame `hframeN`, recorded as a call's frame. -/
-def introFramedReturn (S : Shared) (fs : Simp.Context × Simp.SimprocsArray) : TacticM Unit := do
+def introFramedReturn (S : Shared) (fs : Simp.Context × Simp.SimprocsArray) (shapes := false) :
+    TacticM Unit := do
   let qs := regVars "q"
   let hf ← withMainContext (freshName "hframe")
   let (hfI, hdoneI, hpostI, lvalsI, lmemI) := (mkIdent hf, mkIdent `hdone, mkIdent `hpost,
@@ -640,7 +836,17 @@ def introFramedReturn (S : Shared) (fs : Simp.Context × Simp.SimprocsArray) : T
       let some hd := (← getLCtx).findFromUserName? n | return
       let names ← introAtoms hd.fvarId pre
       substRegs "q" names
+      -- a layout's call: the return's atoms in the normal form of the caller's, which the closers
+      -- compare them with (a post's address `fr.rsp - 600`, not `fr.rsp - 600#64`)
+      if shapes then withMainContext do
+        let ids ← names.filterMapM fun n => return ((← getLCtx).findFromUserName? n).map (·.fvarId)
+        unless ids.isEmpty do
+          let s ← saveState
+          match ← simpShallow (S.norm, S.normProcs) (← getMainGoal) ids with
+          | some g => replaceMainGoal [g]
+          | none => s.restore
       withMainContext (registerNames .rewrite names)
+  if shapes then withMainContext shapeRegs
 
 /-- Close a call `L.Calls img c u uf g args m k guard` through a frame contract
 `hg : Satisfies img g (mg.withFrame img.code core)` (`Layout.calls_framed`): the UIR's callee run
@@ -659,7 +865,18 @@ def closeFramedCall (S : Shared) (g : MVarId) (hg mg core : Expr)
   let (c, A, M) := (argFromEnd ty (if ranked.isSome then 6 else 7), argFromEnd ty 3,
     argFromEnd ty 2)
   let some elems ← Eval.vectorElements? A | return [g]
-  let fs ← frameSimpOf #[mg, core]
+  -- a layout's call (`x86_refine`, `uir_refine`), not a ranked invariant's (`x86_ranked`):
+  -- a closed `Fin` value read in the frame's atoms, a buffer's contents solved from the caller's
+  -- hypotheses, a shaped core's entry shape closed and its returned registers split by their widths;
+  -- the call's register values in the normal form, so that what is solved from them (the
+  -- activation, an atom core's addresses) is in the form of the caller's atoms
+  let layoutCall := ranked.isNone
+  let elems ← if !layoutCall then pure elems else elems.mapM fun e => do
+    let e' ← whnfR e
+    if e'.isAppOfArity ``Value.mk 2 then
+      return mkApp2 (mkConst ``Value.mk) e'.appFn!.appArg! (← normTerm S e'.appArg!)
+    return e
+  let fs ← frameSimpOf #[mg, core] (finVal := layoutCall)
   let s ← saveState
   let lem := match ranked with
     | some (lem, _) => lem
@@ -671,7 +888,9 @@ def closeFramedCall (S : Shared) (g : MVarId) (hg mg core : Expr)
   let h ← if ranked.isSome then pure h else do
     let [h] ← runOn h (evalTactic (← `(tactic| intro $(mkIdent `uo):ident $(mkIdent `hexec):ident
         $(mkIdent `hacc):ident))) | s.restore; return [g]
-    -- the UIR callee's output, when one block returns it
+    -- the UIR callee's output, when one block returns it: by the dialect's evaluator where it has
+    -- one (a UIR's: a call by specification), else by `rfl`
+    if let some h' ← runSummary? h then pure h' else
     match ← observing? (runOn h (evalTactic (← `(tactic| (
         have huo := X86Proofs.CFG.Program.Exec.deterministic $(mkIdent `hexec) (.done rfl)
         subst huo
@@ -690,15 +909,33 @@ def closeFramedCall (S : Shared) (g : MVarId) (hg mg core : Expr)
   if let some r ← (do
       let r ← Simp.main pre fs.1 (methods := Simp.mkDefaultMethodsCore fs.2)
       return some r.1.expr) then
-    if r.isAppOfArity ``Refine.Atom.All 4 then solveAtoms fs cg (r.getArg! 3) M elems
-  -- the fields left, the caller's: from a context with frames, or from an activation
-  try inherit (← mkAppM ``Prod.mk #[fr', cg]) c catch _ =>
+    -- the atoms: the whole `pre`, or, in a layout's call, a conjunct of it (a core with the ABI's
+    -- shape, `AbiShape _ ∧ Atom.All …`)
+    let mut lists := #[]
+    let mut todo := [r]
+    while let e :: rest := todo do
+      todo := rest
+      if e.isAppOfArity ``Refine.Atom.All 4 then lists := lists.push (e.getArg! 3)
+      else if layoutCall && e.isAppOfArity ``And 2 then todo := e.getArg! 0 :: e.getArg! 1 :: todo
+    for atoms in lists do
+      solveAtoms fs cg atoms M elems
+      -- a buffer's contents (an atom core's `.field`, `.words`): from the caller's hypotheses
+      if layoutCall then solveFromHyps fs atoms
+  -- the fields left, the caller's: from a context with frames (an activation and the core's: the
+  -- activation's fields, and the core's where it is the callee's type), or from an activation
+  let cTy ← whnfR (← instantiateMVars (← inferType c))
+  if cTy.isAppOfArity ``Prod 2 then
+    try inherit (← mkAppM ``Prod.mk #[fr', cg]) c catch _ => pure ()
+  else
     try inherit fr' c catch _ => pure ()
   let cgTy ← whnfD (← inferType cg)
   if cgTy.isConstOf ``Unit || cgTy.isAppOf ``PUnit then
     let _ ← isDefEq cg (mkConst ``Unit.unit)
-  let frS ← Term.exprToSyntax (← instantiateMVars fr')
-  let cgS ← Term.exprToSyntax (← instantiateMVars cg)
+  -- a layout's call: the activation and the context in the normal form (`normFields`)
+  let fr'' ← if layoutCall then normFields S fr' else instantiateMVars fr'
+  let cg' ← if layoutCall then normFields S cg else instantiateMVars cg
+  let frS ← Term.exprToSyntax fr''
+  let cgS ← Term.exprToSyntax cg'
   let gs ← runOn h (evalTactic (← `(tactic| refine ⟨$frS, $cgS, rfl, ?_, ?_, ?_⟩)))
   let [ge, gp, gr] := gs | return gs
   let mut out := []
@@ -710,10 +947,19 @@ def closeFramedCall (S : Shared) (g : MVarId) (hg mg core : Expr)
   if let some gp ← simpShallow fs gp then
     if let some gp ← simpShallow S.layout gp then
       for g' in ← runOn gp (evalTactic (← `(tactic| repeat' refine And.intro ?_ ?_))) do
+        -- a core with the ABI's shape: the call's registers each of its width, from their values
+        -- (the layout's atoms) and the shapes known (`Widths.shapeProof?`)
+        let gty := (← instantiateMVars (← g'.getType)).consumeMData
+        if layoutCall && gty.isAppOfArity ``X86Proofs.VM.AbiShape 2 then
+          match ← g'.withContext (Widths.shapeProof? (gty.getArg! 1)) with
+          | .ok pf =>
+            g'.assign pf
+            continue
+          | .error _ => pure ()
         out := out ++ (← closeAtom S g')
   -- the return: the caller resumed related at its block
   for gr' in ← runOn gr (do
-      introFramedReturn S fs
+      introFramedReturn S fs (shapes := layoutCall)
       evalTactic (← `(tactic| refine ⟨?_, ?_⟩))) do
     if let some gr'' ← simpShallow S.resume gr' then
       let ty := (← instantiateMVars (← gr''.getType)).consumeMData
@@ -1026,7 +1272,8 @@ def postContext : TacticM (Simp.Context × Simp.SimprocsArray) := do
   -- its own, and abstract the condition out of the branch's proof, at each of a block's guards
   let ctx ← Simp.mkContext { ctx.config with maxSteps := 10000000, bitVecOfNat := false }
     ctx.simpTheorems {}
-  return (ctx, simprocs)
+  -- a guard as large as the rest of the block is not unified with `.stuck` (`ite_self`)
+  X86Proofs.Refine.Tactic.fastSelf ctx simprocs
 
 /-- A run's state over the shared state `S`, stopping at the blocks `stops`. -/
 def Run.new (S : Shared) (P : Progress) (stops : Array Nat := #[]) : TacticM Run := do
@@ -1045,8 +1292,8 @@ def Run.record (R : Run) (gs : List MVarId) (e : Expr) : MetaM Unit := do
   let some pair := pair? | return
   R.stopAt.modify fun m => gs.foldl (fun m g => m.insert g pair) m
 
-/-- The step equation `NS.b<k>_eval` of a block definition `NS.b<k>` (the lifter's `Eval` module),
-if the environment has it. -/
+/-- The step equation `NS.b<k>_eval` of a block definition `NS.b<k>` (a lifted program's `Eval`
+module), if the environment has it. -/
 def stepEquation? (body : Expr) : MetaM (Option Name) := do
   let .const (.str pre s) _ := body.getAppFn | return none
   let n := Name.str pre (s ++ "_eval")
@@ -1073,6 +1320,58 @@ def ofEquation? (t : Expr) : MetaM (Option (Expr × Expr)) := do
   let some (_, lhs, rhs) := (ty.instantiateRev vals).eq? | return none
   unless lhs == t do return none
   return some (rhs, mkAppN (mkConst n) vals)
+
+/-! A guard `if c then t else .stuck` of a block's evaluation, rewritten from its condition's and
+its rest's equations (`simpGuard`). -/
+
+theorem ite_guard_congr {α : Sort u} {c c' : Prop} [inst : Decidable c] [inst' : Decidable c']
+    {t t' e : α} (hc : c = c') (ht : t = t') : @ite α c inst t e = @ite α c' inst' t' e := by
+  subst hc ht
+  rw [show inst = inst' from Subsingleton.elim _ _]
+
+theorem ite_guard_true {α : Sort u} {c : Prop} [Decidable c] {t t' e : α} (hc : c = True)
+    (ht : t = t') : ite c t e = t' := by
+  subst ht
+  simp [hc]
+
+theorem ite_guard_false {α : Sort u} {c : Prop} [Decidable c] {t e : α} (hc : c = False) :
+    ite c t e = e := by
+  simp [hc]
+
+theorem ite_guard_self {α : Sort u} {c : Prop} [Decidable c] {t e : α} (ht : t = e) :
+    ite c t e = e := by
+  subst ht
+  exact ite_self t
+
+/-- A guard `e = if c then t else .stuck` simplified from its condition and its rest, each by
+`simp`, the equation by a lemma at the guard's own terms: the rest where the condition becomes
+`True`, `.stuck` where it becomes `False` or the rest does, else the guard of the new condition
+(decidable as the old one is, `decidable_of_decidable_of_eq`). `simp`'s own congruence of an `ite`
+instantiates its congruence theorem at the branch, the rest of the block, at each guard: a cost of
+the block's guards times its size. `none` if `e` is not a guard. -/
+def simpGuard (e : Expr) : SimpM (Option Simp.Result) := do
+  let_expr ite α c inst t el := e | return none
+  unless el.isAppOf ``Transfer.stuck do return none
+  let us := e.getAppFn.constLevels!
+  let rc ← Simp.simp c
+  if rc.expr.isFalse then
+    return some { expr := el, proof? := some (mkAppN (mkConst ``ite_guard_false us)
+      #[α, c, inst, t, el, ← rc.getProof]) }
+  let rt ← Simp.simp t
+  if rt.expr == el then
+    return some { expr := el, proof? := some (mkAppN (mkConst ``ite_guard_self us)
+      #[α, c, inst, t, el, ← rt.getProof]) }
+  if rc.expr.isTrue then
+    return some { expr := rt.expr, proof? := some (mkAppN (mkConst ``ite_guard_true us)
+      #[α, c, inst, t, rt.expr, el, ← rc.getProof, ← rt.getProof]) }
+  if rc.proof?.isNone && rt.proof?.isNone then
+    -- nothing, or a definitional change: the same instance
+    return some { expr := mkApp5 e.getAppFn α rc.expr inst rt.expr el }
+  let inst' := if rc.proof?.isNone then inst else
+    mkApp4 (mkConst ``decidable_of_decidable_of_eq) c rc.expr inst (rc.proof?.getD inst)
+  return some { expr := mkApp5 e.getAppFn α rc.expr inst' rt.expr el,
+                proof? := some (mkAppN (mkConst ``ite_guard_congr us)
+                  #[α, c, rc.expr, inst, inst', t, rt.expr, el, ← rc.getProof, ← rt.getProof]) }
 
 /-- Whether `e` mentions the values `args` or the store `mem`, recorded for each subterm (each
 visited once): where a step equation's right side can change at a location. -/
@@ -1107,21 +1406,43 @@ def simpAt (post : Simp.Context × Simp.SimprocsArray) (rhs args mem : Expr) :
     MetaM Simp.Result := do
   let elems := (← Eval.vectorElements? args).getD #[]
   let (index, parts) := (elems.push mem).foldl (fun p o => Eval.deepParts o 2 p) ({}, #[])
-  let types ← parts.mapM inferType
+  let types ← X86Proofs.Refine.Rust.timed "simpAt: parts' types" (parts.mapM inferType)
   withLocalDeclsDND (types.map (`part, ·)) fun fvars => do
     let abstract (e : Expr) :=
       if parts.isEmpty then e else e.replace fun e => index[e]?.map (fvars[·]!)
-    let (rhs, args, mem) := (abstract rhs, abstract args, abstract mem)
-    let changes := (Id.run ((changing args mem rhs).run {})).2
+    let (rhs, args, mem) ← X86Proofs.Refine.Rust.timed "simpAt: abstract" (pure (abstract rhs, abstract args, abstract mem))
+    let changes ← X86Proofs.Refine.Rust.timed "simpAt: changing" (pure (Id.run ((changing args mem rhs).run {})).2)
     let skip (e : Expr) : Bool := !(changes.getD e true)
     let m := Simp.mkDefaultMethodsCore post.2
     let methods := { m with
-      pre := fun e => if skip e then return .done { expr := e } else m.pre e
+      pre := fun e => do
+        if skip e then return .done { expr := e }
+        if let some r ← simpGuard e then return .done r
+        m.pre e
       dpre := fun e => if skip e then return .done e else m.dpre e }
-    let r := (← Simp.main rhs post.1 (methods := methods)).1
+    let r := (← X86Proofs.Refine.Rust.timed "simpAt: simp" (Simp.main rhs post.1 (methods := methods))).1
     if parts.isEmpty then return r
     let back (e : Expr) : MetaM Expr := return (← instantiateMVars e).replaceFVars fvars parts
-    return { expr := ← back r.expr, proof? := ← r.proof?.mapM back }
+    X86Proofs.Refine.Rust.timed "simpAt: back" do
+      return { expr := ← back r.expr, proof? := ← r.proof?.mapM back }
+
+/-- `e` with each vector literal's size proof the literal's own (`Eval.mkVectorLiteral`'s, by
+`rfl`). `simp` rewrites a literal's elements under `Vector.mk` by casting its size proof along the
+proof of the elements' equation (`Eq.ndrec`): the result's `arguments` then carry, in a proof, the
+whole evaluation of the block (20,000 nodes at 1,666 instructions), which every later step that
+matches, assigns or instantiates the location's registers walks again. The two literals are
+definitionally equal (proof irrelevance), so the equation's proof stands. -/
+def cleanVectors (e : Expr) : MetaM Expr := do
+  let found := (e.find? fun x => Eval.isVectorLiteral x && !x.appArg!.isAppOf ``Eq.refl
+    && !x.appArg!.isAppOf ``rfl).isSome
+  unless found do return e
+  Meta.transform e (pre := fun x => do
+    unless Eval.isVectorLiteral x do return .continue
+    let h := x.appArg!
+    if h.isAppOf ``Eq.refl || h.isAppOf ``rfl || h.approxDepth < 4 then return .continue
+    let args := x.getAppArgs
+    let some elems := Eval.listElements? args[2]!.appArg! | return .continue
+    return .visit (← Eval.mkVectorLiteral args[0]! args[1]! elems))
 
 /-- A block's evaluation `t` (`Block.eval dialect body args mem`, `readBlock`) to what the block
 does: by the block's step equation if the environment has one (`ofEquation?`, its right side
@@ -1135,16 +1456,18 @@ def evalBlock (R : Run) (t : Expr) : MetaM (Option Simp.Result) := do
   if let some (r, fvs) := (← R.blocks.get)[t]? then
     if fvs.all lctx.contains then return some r
   let mut r : Simp.Result := { expr := t }
-  if let some (rhs, eqn) ← ofEquation? t then
-    let r' ← simpAt R.post rhs (t.getArg! 9) (t.getArg! 10)
-    r := { expr := r'.expr, proof? := some (← mkEqTrans eqn (← r'.getProof)) }
+  if let some (rhs, eqn) ← X86Proofs.Refine.Rust.timed "evalBlock: equation instantiated" (ofEquation? t) then
+    let r' ← X86Proofs.Refine.Rust.timed "evalBlock: simpAt" (simpAt R.post rhs (t.getArg! 9) (t.getArg! 10))
+    r := { expr := r'.expr, proof? := some (← X86Proofs.Refine.Rust.timed "evalBlock: mkEqTrans" (mkEqTrans eqn (← r'.getProof))) }
   else
     unless Eval.isStep (← getEnv) t do return none
     r := (← Simp.main t R.eval.1 (methods := Simp.mkDefaultMethodsCore R.eval.2)).1
   r := { expr := ← instantiateMVars r.expr, proof? := ← r.proof?.mapM instantiateMVars }
-  unless r.expr.hasMVar || (r.proof?.map (·.hasMVar)).getD false do
-    let fvs (e : Expr) := ((CollectFVars.main e) {}).fvarIds
-    R.blocks.modify (·.insert t (r, fvs r.expr ++ ((r.proof?.map fvs).getD #[])))
+  r := { r with expr := ← X86Proofs.Refine.Rust.timed "evalBlock: vector literals" (cleanVectors r.expr) }
+  X86Proofs.Refine.Rust.timed "evalBlock: recorded" do
+    unless r.expr.hasMVar || (r.proof?.map (·.hasMVar)).getD false do
+      let fvs (e : Expr) := ((CollectFVars.main e) {}).fvarIds
+      R.blocks.modify (·.insert t (r, fvs r.expr ++ ((r.proof?.map fvs).getD #[])))
   return some r
 
 /-- A run goal's step `Onward F code E fin t` with `t` the block's evaluation (`readBlock`):
@@ -1157,7 +1480,8 @@ def stepBlock (R : Run) (g : MVarId) : MetaM (Option MVarId) := g.withContext do
     let some r ← evalBlock R ty.appArg! | return none
     let target := mkApp ty.appFn! r.expr
     let some h := r.proof? | return some (← g.replaceTargetDefEq target)
-    some <$> g.replaceTargetEq target (← mkCongrArg ty.appFn! h)
+    X86Proofs.Refine.Rust.timed "stepBlock: replaceTargetEq" do
+      some <$> g.replaceTargetEq target (← mkCongrArg ty.appFn! h)
   catch _ =>
     s.restore
     return none
@@ -1166,7 +1490,7 @@ def stepBlock (R : Run) (g : MVarId) : MetaM (Option MVarId) := g.withContext do
 it), printed. -/
 def branchCond (g : MVarId) : MetaM MessageData := g.withContext do
   let some d := (← getLCtx).findFromUserName? `hc | return m!"?"
-  return m!"{← ppExpr (← instantiateMVars d.type)}"
+  addMessageContext (MessageData.ofExpr (← instantiateMVars d.type))
 
 /-- A run goal's step whose block the tactic cannot evaluate (`stepBlock` failed), left: named in a
 message (the block, its definition, why: no step equation and no `@[cfg_block]`, or `cfg_eval`
@@ -1242,6 +1566,20 @@ def applyStepAt (g : MVarId) (E : Expr) : MetaM (List MVarId) := do
   let P := Expr.lam n ty b.appFn! bi
   applyNamed g ``X86Proofs.VM.Ahead.of_step_at [(`P, P), (`hE, ← mkEqRefl E)]
 
+/-- `Onward.guard` on a step `ty = Onward F code E fin t` of a guard `t = if c then x else .stuck`:
+the goals of the guard `c` and of the step on `x`, the lemma applied at the step's own terms.
+(Unifying its statement with the goal assigns `x`, the rest of the block, with a check of the
+whole of it, at each of a block's guards.) -/
+def guardStep (g : MVarId) (ty t : Expr) : MetaM (MVarId × MVarId) := g.withContext do
+  let a := ty.getAppArgs
+  let (c, inst, x) := (t.getArg! 1, t.getArg! 2, t.getArg! 3)
+  -- named as the lemma's hypotheses, as a goal of the lemma applied by unification is (a guard
+  -- left to the user is `case hg`)
+  let gg ← mkFreshExprSyntheticOpaqueMVar c `hg
+  let gr ← mkFreshExprSyntheticOpaqueMVar (mkApp ty.appFn! x) `h
+  g.assign (mkAppN (mkConst ``X86Proofs.VM.Onward.guard) #[a[0]!, a[1]!, a[2]!, a[3]!, c, inst, x, gg, gr])
+  return (gg.mvarId!, gr.mvarId!)
+
 mutual
 
 /-- Run the function from a run goal's location, a block at a time, until its target: `path` the
@@ -1256,13 +1594,14 @@ partial def runLifted (R : Run) (depth : Nat) (first : Bool) (path : Array Nat) 
   let some (kind, E, l) := runGoal? ty R.P.block | return { left := [g] }
   let kind := if R.step?.isSome then RunKind.fin else kind
   let b? ← blockOf? l
-  let stopHere ← if first then pure false
+  let stopHere ← X86Proofs.Refine.Rust.timed "run: at target?" do
+    if first then pure false
     else if b?.any R.stops.contains then pure true
     else match kind with
       | .jump | .stop => atTarget E l
       | _ => pure false
   if stopHere then
-    let gs ← applyLemma g ``X86Proofs.VM.Ahead.here
+    let gs ← X86Proofs.Refine.Rust.timed "run: Ahead.here" (applyLemma g ``X86Proofs.VM.Ahead.here)
     for g' in gs do g'.headBetaType
     R.record gs l
     return { targets := gs }
@@ -1315,8 +1654,8 @@ partial def runLifted (R : Run) (depth : Nat) (first : Bool) (path : Array Nat) 
       | some n => applyLemma g n
       | none => throwError "x86_refine: a run of kind `fin` with no step lemma"
   let mut gs := []
-  for g' in ← step do
-    let g' ← readBlock g'
+  for g' in ← X86Proofs.Refine.Rust.timed "run: step lemma" step do
+    let g' ← X86Proofs.Refine.Rust.timed "run: readBlock" (readBlock g')
     let r ← traced (fun r => return m!"block {pathMsg b?.toArray}: " ++ match r with
         | .ok (some _) => m!"evaluated"
         | .ok none => m!"not evaluated"
@@ -1334,27 +1673,31 @@ partial def runLifted (R : Run) (depth : Nat) (first : Bool) (path : Array Nat) 
 guards, its branches, on along a jump to its own block, or the final transfer. -/
 partial def afterStep (R : Run) (kind : RunKind) (loc : Expr) (depth : Nat) (path : Array Nat)
     (g : MVarId) : TacticM Leaves := g.withContext do
-  let ty := (← instantiateMVars (← g.getType)).consumeMData
+  let ty := (← X86Proofs.Refine.Rust.timed "afterStep: goal's type" (instantiateMVars (← g.getType))).consumeMData
   unless ty.isAppOfArity ``X86Proofs.VM.Onward 5 do return { left := [g] }
   let t := ty.appArg!.consumeMData
   let here := pathMsg (path.extract (path.size - 1) path.size)
   if t.isAppOfArity ``ite 5 then
     if (t.getArg! 4).isAppOf ``Transfer.stuck then
-      match ← applyLemma g ``X86Proofs.VM.Onward.guard with
+      match ← X86Proofs.Refine.Rust.timed "afterStep: Onward.guard" (do
+          let (gg, gr) ← guardStep g ty t
+          pure [gg, gr]) with
       | [gg, gr] =>
         R.P.set m!"closing a guard of block {here} (blocks {pathMsg path} from {R.P.start})"
         let left ← traced (fun r => return m!"guard of block {here}: " ++ match r with
             | .ok [] => m!"closed"
             | .ok gs => m!"{gs.length} left"
             | .error _ => m!"failed")
-          (closeGuards R.S gg)
+          (X86Proofs.Refine.Rust.timed "afterStep: closeGuards" (closeGuards R.S gg))
         let rest ← afterStep R kind loc depth path gr
         return { rest with left := left ++ rest.left }
       | gs => return { left := gs }
     let mut kept := #[]
     for g' in ← applyLemma g ``X86Proofs.VM.Onward.ite do
       let (hc, g') ← g'.intro `hc
-      let cond ← g'.withContext do ppExpr (← instantiateMVars (← hc.getType))
+      -- printed only where it is shown (a condition on a long block's values is a large term)
+      let cond ← g'.withContext do
+        addMessageContext (MessageData.ofExpr (← instantiateMVars (← hc.getType)))
       R.P.set m!"deciding a branch of block {here} (blocks {pathMsg path} from {R.P.start}) on \
         {cond}"
       let r ← traced (fun r => do
@@ -1397,9 +1740,9 @@ partial def afterStep (R : Run) (kind : RunKind) (loc : Expr) (depth : Nat) (pat
     return { targets, left }
   let final := kind matches .at | .stop | .fin
   if t.isAppOf ``Transfer.jump then
-    match ← observing? (applyLemma g ``X86Proofs.VM.Onward.jump) with
+    match ← X86Proofs.Refine.Rust.timed "afterStep: Onward.jump" (observing? (applyLemma g ``X86Proofs.VM.Onward.jump)) with
     | some [hb, h] =>
-      unless ← tryClose hb (evalTactic (← `(tactic| rfl))) do return { left := [hb, h] }
+      unless ← X86Proofs.Refine.Rust.timed "afterStep: the jump's block by rfl" (tryClose hb (evalTactic (← `(tactic| rfl)))) do return { left := [hb, h] }
       return ← runLifted R (depth - 1) false path h
     | _ =>
       if final then return ← stopAt ``X86Proofs.VM.Onward.jump_other
@@ -1442,16 +1785,16 @@ def runLiftedGoal (R : Run) (g : MVarId) : TacticM Leaves := g.withContext do
 
 /-! ### The steps -/
 
-/-- Introduce a block obligation's placement (`hplaced : fn.code.Placed π img.code`, from which a
-store's apartness from its instruction follows, `storeProof?`), context, UIR and lifted locations
-and relation, and unpack the relation into hypotheses (step 1). -/
-def intro : TacticM Unit := do
+/-- Step 1's unpacking, on a goal `fn.code.Placed π img.code → ∀ c arguments store l,
+L.Rel img.code c ⟨label, arguments, store⟩ l → T c arguments store l` whatever `T` is (`intro` runs
+it with `T` a local variable): the placement `hplaced`, the context, the UIR and lifted locations
+and the relation introduced, and the relation unpacked into hypotheses. Returns the names of the
+atoms' hypotheses (`introAtoms`); no goal is left at a label whose block is another's. -/
+def introCore : TacticM (Array Name) := do
   let rs := regVars "a"
   let (cI, pI, memI, hframeI, hatomsI, largsI) := (mkIdent `c, mkIdent `p, mkIdent `mem,
     mkIdent `hframe, mkIdent `hatoms, mkIdent `largs)
-  evalTactic (← `(tactic| (
-    unfold X86Proofs.VM.Layout.BlockSimulation
-    intro $(mkIdent `hplaced):ident $cI:ident arguments store l h)))
+  evalTactic (← `(tactic| intro $(mkIdent `hplaced):ident $cI:ident arguments store l h))
   withMainContext do
     let ty ← whnfD (← inferType (← getLocalDeclFromUserName `c).toExpr)
     if ty.isAppOfArity ``Prod 2 && isActivation ty then
@@ -1466,7 +1809,7 @@ def intro : TacticM Unit := do
     obtain ⟨llabel, $largsI:ident, $memI:ident⟩ := l
     dsimp only at hlabel $hatomsI:ident $hframeI:ident
     simp only [refine_layout, Option.some.injEq, reduceCtorEq] at hlabel)))
-  if (← getGoals).isEmpty then return
+  if (← getGoals).isEmpty then return #[]
   evalTactic (← `(tactic| (
     subst hlabel
     revert $hatomsI:ident
@@ -1477,10 +1820,133 @@ def intro : TacticM Unit := do
   withMainContext do
     evalTactic (← `(tactic| simp only [refine_layout] at $hatomsI:ident $hframeI:ident))
   withMainContext do
-    let some hd := (← getLCtx).findFromUserName? `hatoms | return
+    let some hd := (← getLCtx).findFromUserName? `hatoms | return #[]
     let names ← introAtoms hd.fvarId "atom"
     substRegs "a" names
-    withMainContext (registerNames .rewrite names)
+    substFacts "a" names
+    return names
+
+/-- `e` with the local variable `F` replaced by `val`, an application of it beta-reduced, and the
+local variable `k` by `kv`. -/
+def instantiateTarget (F : FVarId) (val : Expr) (k : FVarId) (kv : Expr) (e : Expr) :
+    MetaM Expr :=
+  Core.transform e (pre := fun e => do
+    match e.getAppFn with
+    | .fvar x =>
+      if x == F then return .done (val.beta e.getAppArgs)
+      if x == k && e.isFVar then return .done kv
+      return .continue
+    | _ => return .continue)
+
+/-- Introduce a block obligation's placement (`hplaced : fn.code.Placed π img.code`, from which a
+store's apartness from its instruction follows, `storeProof?`), context, UIR and lifted locations
+and relation, and unpack the relation into hypotheses (step 1).
+
+The unpacking (`introCore`) runs with the obligation's conclusion `L.MatchedBy img c l
+(P.runBlock D ⟨label, arguments, store⟩)` behind a local variable `F c arguments store l`, and the
+conclusion is put back once the hypotheses are in place. `MatchedBy` is a match on the UIR block's
+transfer, so the conclusion's weak head normal form is the whole UIR block evaluated, and the
+steps of the unpacking that ask for it (`rcases` of each hypothesis, the elaboration of an
+application against the goal) would each pay for the block: seconds at a thousand instructions,
+for hypotheses whose number does not depend on the block. -/
+def intro : TacticM Unit := do
+  evalTactic (← `(tactic| unfold X86Proofs.VM.Layout.BlockSimulation))
+  let g ← getMainGoal
+  let rest := (← getGoals).drop 1
+  let target ← instantiateMVars (← g.getType)
+  -- `(F, val, g1)`: the goal with its conclusion `val c arguments store l` as `F c arguments store l`
+  let hidden? ← g.withContext <| forallBoundedTelescope target (some 6) fun xs body => do
+    unless xs.size == 6 do return none
+    let vars := #[xs[1]!, xs[2]!, xs[3]!, xs[4]!]
+    if body.containsFVar xs[0]!.fvarId! || body.containsFVar xs[5]!.fvarId! then return none
+    let val ← mkLambdaFVars vars body
+    withLocalDeclD (← mkFreshUserName `F) (← inferType val) fun F => do
+      let g1 ← mkFreshExprSyntheticOpaqueMVar (← mkForallFVars xs (mkAppN F vars)) (← g.getTag)
+      return some (F.fvarId!, val, g1.mvarId!)
+  let some (F, val, g1) := hidden?
+    | throwError "x86_refine: not a `Layout.BlockSimulation` goal{indentExpr target}"
+  setGoals [g1]
+  let names ← introCore
+  -- what is left, closed over what the unpacking introduced, is asked of the conclusion itself
+  let k ← mkFreshFVarId
+  let mut kv := mkFVar k
+  let mut introduce := 0
+  if let [g2] ← getGoals then
+    let lctx := (← g2.getDecl).lctx
+    let index := (lctx.get! F).index
+    let after := lctx.foldl (init := #[]) fun acc d =>
+      if d.index > index then acc.push d.fvarId else acc
+    let (reverted, g3) ← g2.revert after (preserveOrder := true)
+    let ty ← instantiateTarget F val k kv (← instantiateMVars (← g3.getType))
+    kv ← g.withContext (mkFreshExprSyntheticOpaqueMVar ty (← g.getTag))
+    g3.assign (mkFVar k)
+    introduce := reverted.size
+  else unless (← getGoals).isEmpty do
+    throwError "x86_refine: the relation's unpacking left more than one goal"
+  g.assign (← instantiateTarget F val k kv (← instantiateMVars (mkMVar g1)))
+  if kv.isFVar then
+    setGoals rest
+    return
+  let (_, g') ← kv.mvarId!.introNP introduce
+  setGoals (g' :: rest)
+  withMainContext (registerNames .rewrite names)
+
+/-- A goal `L.MatchedBy img c l t` at a transfer `t` as what the function must do, by the lemma of
+`t`'s constructor (`Layout.matches_jump`, …, each `rfl`) at the goal itself: the goal left
+(`some none`: a stuck transfer, closed); `none` where `t` is not a transfer's constructor. (`simp`
+with the lemmas visits the transfer's values first.) -/
+def matchTransfer (g : MVarId) : MetaM (Option (Option MVarId)) := g.withContext do
+  let ty := (← instantiateMVars (← g.getType)).consumeMData
+  unless ty.isAppOf ``X86Proofs.VM.Layout.MatchedBy && ty.isApp do return none
+  let t := ty.appArg!.consumeMData
+  let lem? := if t.isAppOf ``Transfer.jump then some ``X86Proofs.VM.Layout.matches_jump
+    else if t.isAppOf ``Transfer.call then some ``X86Proofs.VM.Layout.matches_call
+    else if t.isAppOf ``Transfer.returned then some ``X86Proofs.VM.Layout.matches_returned
+    else none
+  if t.isAppOf ``Transfer.stuck then
+    let s ← saveState
+    try
+      let [] ← applyLemma g ``X86Proofs.VM.Layout.matches_stuck | throwError "stuck"
+      return some none
+    catch _ =>
+      s.restore
+      return none
+  let some lem := lem? | return none
+  let s ← saveState
+  let c ← mkConstWithFreshMVarLevels lem
+  let (_, _, eq) ← forallMetaTelescope (← inferType c)
+  let some (_, lhs, rhs) := eq.eq? | return none
+  unless ← isDefEq lhs ty do
+    s.restore
+    return none
+  return some (some (← g.replaceTargetDefEq (← instantiateMVars rhs)))
+
+/-- A goal `L.MatchedBy img c l t` split at each branch of the UIR's transfer `t`
+(`Layout.matches_ite`, the condition `hu` in each goal), by the lemma unified with the goal once a
+branch (`refine … (fun hu => ?_) (fun hu => ?_)` elaborates the two functions against the goal and
+its values). -/
+partial def splitTransfer (g : MVarId) : MetaM (List MVarId) := g.withContext do
+  let ty := (← instantiateMVars (← g.getType)).consumeMData
+  unless ty.isAppOf ``X86Proofs.VM.Layout.MatchedBy && ty.isApp do return [g]
+  unless ty.appArg!.consumeMData.isAppOfArity ``ite 5 do return [g]
+  let s ← saveState
+  try
+    let tag ← g.getTag
+    let [gx, gy] ← applyLemma g ``X86Proofs.VM.Layout.matches_ite | throwError "matches_ite"
+    gx.setTag (tag ++ `refine_1)
+    gy.setTag (tag ++ `refine_2)
+    let (_, gx) ← gx.intro `hu
+    let (_, gy) ← gy.intro `hu
+    return (← splitTransfer gx) ++ (← splitTransfer gy)
+  catch _ =>
+    s.restore
+    return [g]
+
+/-- Step 2 for a dialect that has an evaluator of its own, by the dialect's constant: on the goal
+`L.MatchedBy img c l (P.runBlock D ⟨label, arguments, store⟩)`, with the user's lemmas, it leaves
+per UIR transfer what the function must do, as `uir` does. Another module registers one in an
+`initialize` block (`Uir/Refine/Tactic.lean`, for `Uir.dialect`). -/
+initialize uirRunners : IO.Ref (Std.HashMap Name (SimpArgs → TacticM Unit)) ← IO.mkRef {}
 
 /-- Read the layout's arguments and store at the label, run the UIR block and split its branches
 (`hu`), leaving per transfer what the function must do (step 2). -/
@@ -1489,22 +1955,59 @@ def uir (ls : SimpArgs) : TacticM Unit := withMainContext do
   unless ty.isAppOf ``X86Proofs.VM.Layout.MatchedBy do
     throwError "x86_refine: not a `Layout.MatchedBy` goal"
   let L := argFromEnd ty 4
-  let udefs ← (← constDefs (← layoutDialect L)).mapM simpArg
+  -- a dialect with an evaluator of its own
+  if let some dn := (← whnfR (← layoutDialect L)).getAppFn.constName? then
+    if let some run := (← uirRunners.get)[dn]? then
+      run ls
+      return
+  let udefs ← X86Proofs.Refine.Rust.timed "uir: dialect's definitions" do (← constDefs (← layoutDialect L)).mapM simpArg
   let set ← simpArg ``X86Proofs.Refine.Tactic.reduceGetElemSet
   let huI := mkIdent `hu
-  evalTactic (← `(tactic| (
-    simp only [refine_layout]
-    cfg_eval [$udefs,*, $set, $ls,*]
-    try simp only [$set])))
-  setGoals (← (← getGoals).mapM fun g => readVectors g)
-  evalTactic (← `(tactic| (
-    repeat' (refine X86Proofs.VM.Layout.matches_ite (fun $huI:ident => ?_) (fun $huI:ident => ?_))
-    all_goals try simp only [Dialect.ofPure, $udefs,*, refine_norm, ite_eq_right_iff,
-      ite_eq_left_iff, BitVec.reduceEq, imp_false, Classical.not_not, $ls,*] at $huI:ident
-    all_goals first
-      | exact X86Proofs.VM.Layout.matches_stuck
-      | simp only [X86Proofs.VM.Layout.matches_jump, X86Proofs.VM.Layout.matches_call,
-          X86Proofs.VM.Layout.matches_returned])))
+  -- with the native engine, the block run natively (`uir_eval`, `X86Proofs/Native/Uir.lean`); else,
+  -- and where that does not apply, by `cfg_eval`
+  let native ← X86Proofs.Refine.Rust.native <&&> X86Proofs.Refine.Rust.enabled
+  let byNative ← if native then
+      (do
+        let t0 ← IO.monoMsNow
+        evalTactic (← `(tactic| simp only [refine_layout]))
+        X86Proofs.Refine.Rust.debug s!"  uir: layout read {(← IO.monoMsNow) - t0} ms"
+        evalTactic (← `(tactic| uir_eval))
+        X86Proofs.Refine.Rust.debug s!"  uir: evaluated natively {(← IO.monoMsNow) - t0} ms"
+        pure true) <|> pure false
+    else pure false
+  X86Proofs.Refine.Rust.debug s!"  the UIR's block run natively: {byNative}"
+  unless byNative do
+    evalTactic (← `(tactic| (
+      simp only [refine_layout]
+      cfg_eval [$udefs,*, $set, $ls,*])))
+  -- a read of the UIR's own vector store: only where the block's result has one (the simp set
+  -- visits the whole result to find none)
+  let hasSet (g : MVarId) : TacticM Bool := do
+    return ((← instantiateMVars (← g.getType)).find? (·.isAppOf ``Vector.set)).isSome
+  if !byNative || (← (← getGoals).anyM hasSet) then
+    X86Proofs.Refine.Rust.timed "uir: simp only [reduceGetElemSet]" (evalTactic (← `(tactic| try simp only [$set])))
+  X86Proofs.Refine.Rust.timed "uir: readVectors" (do setGoals (← (← getGoals).mapM fun g => readVectors g))
+  X86Proofs.Refine.Rust.timed "uir: matches_ite" (do setGoals (← (← getGoals).flatMapM fun g => splitTransfer g))
+  -- the branches' conditions, where the block has branches
+  let hasHu (g : MVarId) : TacticM Bool := g.withContext do
+    return ((← getLCtx).findFromUserName? `hu).isSome
+  if ← (← getGoals).anyM hasHu then
+    X86Proofs.Refine.Rust.timed "uir: hu simp" (evalTactic (← `(tactic| (
+      all_goals try simp only [Dialect.ofPure, $udefs,*, refine_norm, ite_eq_right_iff,
+        ite_eq_left_iff, BitVec.reduceEq, imp_false, Classical.not_not, $ls,*] at $huI:ident))))
+  -- each transfer as what the function must do: by its lemma at the transfer (`matchTransfer`),
+  -- else by `simp` with the three
+  let mut gs := []
+  for g in ← getGoals do
+    match ← X86Proofs.Refine.Rust.timed "uir: transfer matched" (matchTransfer g) with
+    | some (some g') => gs := gs ++ [g']
+    | some none => pure ()
+    | none =>
+      gs := gs ++ (← runOn g (evalTactic (← `(tactic| first
+        | exact X86Proofs.VM.Layout.matches_stuck
+        | simp only [X86Proofs.VM.Layout.matches_jump, X86Proofs.VM.Layout.matches_call,
+            X86Proofs.VM.Layout.matches_returned]))))
+  setGoals gs
 
 /-- The label of a VM layout's block obligation `L.BlockSimulation img label`, printed. -/
 def goalLabel : TacticM MessageData := withMainContext do
@@ -1582,9 +2085,8 @@ partial def guardsOn (S : Shared) (g : MVarId) : TacticM (List MVarId) := g.with
   if ty.isAppOfArity ``X86Proofs.VM.Onward 5 then
     let t := ty.appArg!.consumeMData
     if t.isAppOfArity ``ite 5 && (t.getArg! 4).isAppOf ``Transfer.stuck then
-      match ← applyLemma g ``X86Proofs.VM.Onward.guard with
-      | [gg, gr] => return (← closeGuards S gg) ++ (← guardsOn S gr)
-      | gs => return gs
+      let (gg, gr) ← guardStep g ty t
+      return (← closeGuards S gg) ++ (← guardsOn S gr)
     return [g]
   closeGuards S g
 
@@ -1603,39 +2105,48 @@ open X86Proofs.Refine.Tactic (traced) in
 elab_rules : tactic
   | `(tactic| x86_refine $cfg:optConfig $[[$ls,*]]?) => do
     let cfg ← elabRefineConfig cfg
+    -- the engine asked for exists and, if it needs the native library, the library loads: said
+    -- here, once, and not where a step that would use it is tried and its failure caught
+    discard X86Proofs.Refine.Rust.enabled
     unless ← isVMGoal do
       throwError "x86_refine: not a `Layout.BlockSimulation` goal{indentExpr (← getMainTarget)}"
     let ls := ls.map (·.getElems) |>.getD #[]
     let label ← goalLabel
     let P ← Progress.new label
+    let t0 ← IO.monoMsNow
     withProgress P <| traced (fun _ => return m!"x86_refine at label `{label}`") do
       P.set m!"unpacking the relation at the label"
-      traced (fun _ => return m!"unpacking the relation") intro
+      X86Proofs.Refine.Rust.debug "x86_refine starts"
+      X86Proofs.Refine.Rust.timed "phase: unpack" (traced (fun _ => return m!"unpacking the relation") intro)
       if (← getGoals).isEmpty then return
       P.set m!"running the UIR's block at the label (`cfg_eval`) and splitting its branches"
-      traced (fun _ => do return m!"the UIR's block: {(← getGoals).length} transfers") (uir ls)
-      let S ← sharedNew ls
-      let R ← Run.new S P
+      X86Proofs.Refine.Rust.timed "phase: uir" (traced (fun _ => do return m!"the UIR's block: {(← getGoals).length} transfers") (uir ls))
+      let S ← X86Proofs.Refine.Rust.timed "shared state" (sharedNew ls)
+      let R ← X86Proofs.Refine.Rust.timed "run state" (Run.new S P)
       let mut left := []
       for g in ← getGoals do
         let leaves ← traced (fun r => return m!"the run of the function: " ++ match r with
             | .ok l => m!"{l.targets.length} targets, {l.left.length} goals left"
             | .error _ => m!"failed")
-          (runLiftedGoal R g)
+          (X86Proofs.Refine.Rust.timed "phase: run" (runLiftedGoal R g))
+        X86Proofs.Refine.Rust.debug s!"run done, {leaves.targets.length} targets"
         for t in leaves.targets do
           unless cfg.close do
             left := left ++ [t]
             continue
+          X86Proofs.Refine.Rust.debug "closing a target"
           P.set m!"closing a target of the run (its atoms, its frame, a callee's contract)"
           let kind ← t.withContext (targetKind t)
           let gs ← traced (fun r => return m!"{kind}: " ++ match r with
               | .ok [] => m!"closed"
               | .ok gs => m!"{gs.length} goals left"
               | .error _ => m!"failed")
-            (do return (← closeTarget? S t).getD [t])
+            (X86Proofs.Refine.Rust.timed "phase: targets" (do return (← closeTarget? S t).getD [t]))
           left := left ++ gs
         left := left ++ leaves.left
       setGoals left
+    X86Proofs.Refine.Rust.debug s!"x86_refine: {(← IO.monoMsNow) - t0} ms in all"
+    X86Proofs.Refine.Rust.dumpTimers
 
 /-- `x86_guards [lemmas]`: close the guards of a lifted block as `x86_refine` does (a load or a
 store inside a `readable` or `writable` region of the context, carried through the stores and the

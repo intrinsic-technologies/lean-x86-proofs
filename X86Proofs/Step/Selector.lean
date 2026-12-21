@@ -7,8 +7,7 @@ import X86Proofs.Step.Fetch
 through lean-x86's `Read_Segment`, which numbers them 0 ES, 1 CS, 2 SS, 3 DS, 4 FS, 5 GS (6 and 7
 name none; the form raises #UD for them, `Is_Valid_Segment_Index`). `segSelector s r` is that
 selector, `readSegment_run` is `Read_Segment` on `r`, and `isValidSegmentIndex_read` the form's
-check. This file is the one that looks inside `Read_Segment` and `Is_Valid_Segment_Index`
-(architecture rule 5).
+check. This file is the one that looks inside `Read_Segment` and `Is_Valid_Segment_Index`.
 
 The selectors are not components of an effect: no covered instruction writes a segment register, and
 every step keeps them (they are part of `fixedPart`, `Program/Agrees.lean`). The triples that read

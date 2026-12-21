@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F C3`: `MOVNTI m32/m64, r32/r64`
 
 The one place that looks inside lean-x86's opcode-`C3` decoder (`Decode_Legacy_1_Opcode_C3`) and its
-form selection (`Select_Legacy_1_Opcode_C3`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_C3`). In 64-bit mode the selection
 picks, for `mod ≠ 3` with SSE2: `MOVNTI_MEMd_GPR32_1` with REX.W clear and
 `MOVNTI_MEMq_GPR64` with REX.W set (`Instructions/Movnti/Generated/{MR32,MR64}`). It also picks
 them after `66` (without `F3`/`F2`), but the forms then raise #UD, so only the encodings without

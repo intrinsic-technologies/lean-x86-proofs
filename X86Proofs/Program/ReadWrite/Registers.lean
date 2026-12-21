@@ -37,6 +37,35 @@ theorem Effect.Holds.gprWrite {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
     simpa only [Operand.read_reg64, gprIndex, Fin.getElem_fin, BitVec.toNat_ofNat,
       hmod, Vector.getElem_set, he, Ne.symm he, ite_false] using hv
 
+theorem Effect.Holds.gprWritePair {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
+    {s t : X86.State σ} {e : Effect} (post : e.Holds s t) (r1 r2 : BitVec 5)
+    (v1 v2 : BitVec 64) (writes : e.writes = [⟨(Operand.reg r1 : Operand 64), v1⟩, ⟨(Operand.reg r2 : Operand 64), v2⟩]) :
+    t.GPR = Vector.set (Vector.set s.GPR r1.toNat v1 r1.isLt) r2.toNat v2 r2.isLt := by
+  have values : (Operand.reg r1 : Operand 64).read t = v1 ∧ (Operand.reg r2 : Operand 64).read t = v2 := by
+    simpa only [writes, Write.AllHold, and_true] using post.writes
+  apply Vector.ext
+  intro i hi
+  have hmod : i % 2^5 = i := Nat.mod_eq_of_lt hi
+  by_cases second : i = r2.toNat
+  · subst i
+    simpa only [Operand.read_reg64, gprIndex, Fin.getElem_fin, Vector.getElem_set_self] using values.2
+  by_cases first : i = r1.toNat
+  · subst i
+    simpa only [Operand.read_reg64, gprIndex, Fin.getElem_fin, Vector.getElem_set,
+      Ne.symm second, ite_false, ite_true] using values.1
+  have distinct (r : BitVec 5) (hne : i ≠ r.toNat) : BitVec.ofNat 5 i ≠ r := by
+    intro eq
+    have same := congrArg BitVec.toNat eq
+    rw [BitVec.toNat_ofNat, hmod] at same
+    exact hne same
+  have unchanged : Component.reg (BitVec.ofNat 5 i) ∉ e.components := by
+    simp only [Effect.components, writes, List.map_cons, List.map_nil, Write.component_reg,
+      List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
+    cases e.flags <;> simp [distinct _ first, distinct _ second]
+  have original := post.agrees.read (n := 64) unchanged
+  simpa only [Operand.read_reg64, gprIndex, Fin.getElem_fin, BitVec.toNat_ofNat, hmod,
+    Vector.getElem_set, Ne.symm first, Ne.symm second, ite_false] using original
+
 /-- A frame with no general-purpose-register writes preserves that register file. -/
 theorem AgreesExcept.gprUnchanged {σ : Type} [PhysicalMemory σ] [MemoryLayout σ]
     {s t : X86.State σ} {cs : List Component} (h : AgreesExcept cs s t)

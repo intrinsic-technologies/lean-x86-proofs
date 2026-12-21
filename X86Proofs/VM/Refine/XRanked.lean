@@ -53,10 +53,9 @@ it: `t` is elaborated at the parameters' type of each label the run reaches whos
 left, and used where it elaborates. A field of type `Unit` is `()`. A parameter left fails with a
 message naming the label.
 
-**Tests.** `BareMetalLiftExamples/Fib/Ranked.lean` proves `fib`'s three labels with one
-`x86_ranked` each. `X86ProofsTest/Tactic/Ranked.lean` proves a loop over a buffer of run-time length
-(`xor8`, a store in its body), a rank left to the user, a call through a frame contract (`Calls`'
-`f`), and checks the messages.
+**Use.** A Fibonacci loop's three labels take one `x86_ranked` each. The tactic also proves a loop
+over a buffer of run-time length (a store in its body), a rank left to the user, and a call
+through a frame contract.
 -/
 
 namespace X86Proofs.VM.Tactic

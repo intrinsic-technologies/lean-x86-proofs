@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 28`: `MOVAPS`, `MOVAPD xmm, xmm/m128`
 
 The one place that looks inside lean-x86's opcode-`28` decoder (`Decode_Legacy_1_Opcode_28`) and its
-form selection (`Select_Legacy_1_Opcode_28`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_28`). In 64-bit mode the selection
 picks, for `mod ≠ 3` / `mod = 3`: without `66` and with SSE, `MOVAPS_XMMps_MEMps` /
 `MOVAPS_XMMps_XMMps_0F28`; after `66` with SSE2, `MOVAPD_XMMpd_MEMpd` / `MOVAPD_XMMpd_XMMpd_0F28`
 (`Instructions/{Movaps,Movapd}/Generated`). For each, a `selectLegacy1Opcode28_run_of_…` lemma gives

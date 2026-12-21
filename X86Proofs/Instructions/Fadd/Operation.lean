@@ -16,11 +16,11 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.Helpers X86.Runtime
 
-theorem fadd_operation (s : RamState) (x y : BitVec 80) (i j : BitVec 3) (mod : BitVec 2)
+theorem fadd_operation {σ : Type} (s : X86.State σ) (x y : BitVec 80) (i j : BitVec 3) (mod : BitVec 2)
     (hi : ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status + i) ≠ 3)
     (hj : ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status + j) ≠ 3)
     (hm : FcwMasked s.FP87_Control) (hok : X87ArithOk .add s.FP87_Control x y) :
-    (X86.Instructions.Operations.FADD x y i j mod : SpecM X86.Exception RamState _).run s =
+    (X86.Instructions.Operations.FADD x y i j mod : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok ((x87Arith .add s.FP87_Control x y).1, x87OpStatus s.FP87_Status s.oracle
         (x87Arith .add s.FP87_Control x y).2.1 (x87Arith .add s.FP87_Control x y).2.2),
         { s with oracle := oracleSkip s.oracle 3 }) := by
@@ -32,10 +32,10 @@ theorem fadd_operation (s : RamState) (x y : BitVec 80) (i j : BitVec 3) (mod : 
   x87_cond [hi', hj']
   spec_run_until [FP87.Add => x87OpM_run .add x y _ (by exact hm) (by exact hok)]
 
-theorem fadd_convert_operation (s : RamState) (x y : BitVec 80) (d : Bool)
+theorem fadd_convert_operation {σ : Type} (s : X86.State σ) (x y : BitVec 80) (d : Bool)
     (h0 : ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status) ≠ 3)
     (hm : FcwMasked s.FP87_Control) (hok : X87ArithDOk .add s.FP87_Control false d x y) :
-    (X86.Instructions.Operations.FADD_Convert x y d : SpecM X86.Exception RamState _).run s =
+    (X86.Instructions.Operations.FADD_Convert x y d : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok ((x87ArithD .add s.FP87_Control false d x y).1, x87OpStatus s.FP87_Status s.oracle
         (x87ArithD .add s.FP87_Control false d x y).2.1
         (x87ArithD .add s.FP87_Control false d x y).2.2),

@@ -7,14 +7,14 @@ At a `syscall`'s entry, the per-instruction certificate checks only that the cal
 is the value its instruction's map names for RAX (`Target.kernelEnd`, `ThreadAt.kernel_sys_rax`).
 It does not check the six argument registers (RDI, RSI, RDX, R10, R8, R9): the IR passes them as
 the call's arguments, but nothing ties those values to the registers. They are tied for a block
-that is the `syscall` alone (as `tools/lift` cuts them: a `syscall` that is not a `sigreturn` starts
-a block) and passes each of its arguments in place (`Func.SysBlock`): the thread is then at the
-block's entry, whose register map names each register live there as its own argument
+that is the `syscall` alone (as a lifted function's blocks are cut: a `syscall` that is not a
+`sigreturn` starts a block) and passes each of its arguments in place (`Func.SysBlock`): the thread
+is then at the block's entry, whose register map names each register live there as its own argument
 (`BlockInstrs.entry`), so each argument register live at the block is the call's argument there.
 
 - `Body.sysArgs`: the positions a block's `syscall` passes as its arguments.
 - `Func.SysBlock F site`: block `site` of `F` is one instruction, a `syscall` passing its arguments
-  in place (decided on a generated function by `rfl` and `decide`).
+  in place (decided on a lifted function by `rfl` and `decide`).
 - `ThreadAt.index_eq_zero`: a thread at its boundary in a one-instruction block is at its entry;
   `ThreadAt.callsSys_body`: in a block that ends in a `syscall`, what is left of it does.
 - `ThreadAt.kernel_sys_code`: at a block that ends in a `syscall` (`Body.callsSys`), the code holds
@@ -42,8 +42,8 @@ theorem Body.callsSys_of_sysArgs {n : Nat} {body : Body σ n} {ps : List Nat}
   | .terminate (.call ⟨.sys, _⟩ _), _ => rfl
 
 /-- Block `site` of `F` is one instruction, a `syscall` that passes each of the block's arguments in
-place (argument `i` is the block's argument `i`): how `tools/lift` emits a `syscall` that is not a
-`sigreturn`. -/
+place (argument `i` is the block's argument `i`): how a lifted function holds a `syscall` that is
+not a `sigreturn`. -/
 def Func.SysBlock (F : Func σ) (site : Nat) : Prop :=
   (F.counts site).length = 1 ∧
     ∃ body, F.blocks site = some body ∧ Body.sysArgs body = some (List.range Reg.count)
@@ -69,6 +69,7 @@ theorem Target.eq_sys_of_kernelEnd {target : Target} {n : Nat} {map : RegMap} {b
       cases label <;> cases target <;> simp [Target.kernelEnd, Body.callsSys] at h hsys
     | condBr c e₁ e₂ => cases target <;> simp [Target.kernelEnd] at h
     | switchBr i cases | switchCall i cases _ => cases target <;> simp [Target.kernelEnd] at h
+    | switch value cases => cases target <;> simp [Target.kernelEnd] at h
     | ret o tag => cases target <;> simp [Target.kernelEnd] at h
 
 section Step
@@ -217,12 +218,11 @@ theorem ThreadAt.kernel_sys_args {t : Thread σ} {s : X86.State σ} (h : ThreadA
     · obtain ⟨k, hc⟩ := hc
       rw [Thread.transfer_call_sys_of img fn label stack _ store hc] at hk
       cases hk
-      have hmem : (i, i) ∈ entryMap (e.func.live label) := by
-        simp only [entryMap, List.mem_filterMap, List.mem_range]
-        exact ⟨i, hi, by simp only [hlive, ↓reduceIte]⟩
+      have hmem : (i, i) ∈ entryMap (e.func.live label) :=
+        List.mem_append_left _ (List.mem_filterMap.mpr ⟨i, List.mem_range.mpr hi, by simp only [hlive, ↓reduceIte]⟩)
       obtain ⟨hin, hv⟩ := hat i i hmem
       simp only [Values.getElem_select, Fin.getElem_fin, hai]
-      exact hv
+      exact (Reg.slotMatches_of_lt hi).mp hv
     · rw [Thread.transfer_call_nonlocal img fn label stack _ _ fun k h => hc ⟨k, h⟩] at hk
       exact nomatch hk
   | @cons _ m' map address bytes ops rest step nonempty lockstep =>

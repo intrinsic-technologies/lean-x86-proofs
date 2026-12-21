@@ -6,14 +6,14 @@ import X86Proofs.Instructions.MovapsStore.Decode
 import X86Proofs.Instructions.MovapsStore.Form
 
 /-!
-# Layer 3: `movaps m128, xmm` step theorems
+# `movaps m128, xmm` step theorems
 
 `0F 29 /r` with a memory destination (`mod ≠ 3`) given by an `AddrMode` `am`, optionally after a
 REX prefix; `len` is the instruction length and the destination is
 `am.addrAt s len = am.addr s (RIP + len)`:
 
-- `movaps_m128_xmm_step`: `0F 29 modrm tail` (no prefix; all of keccak's encodings, e.g.
-  `0F 29 44 24 10`, `movaps [rsp + 0x10], xmm0`), source registers 0–7, a shape that needs
+- `movaps_m128_xmm_step`: `0F 29 modrm tail` (no prefix; e.g. `0F 29 44 24 10`,
+  `movaps [rsp + 0x10], xmm0`), source registers 0–7, a shape that needs
   neither REX.X nor REX.B, `len = 3 + am.tail.length`.
 - `movaps_m128_xmm_rex_step`: `rex 0F 29 modrm tail`, any of the 16 source registers (REX.R) and
   any shape (REX.X, REX.B as `am` needs; REX.W is ignored), `len = 4 + am.tail.length`.
@@ -146,7 +146,7 @@ theorem movaps_0F29_memory_run_seg [Bindings] (s : RamState) (h : ReadyToStep s)
     src.read s from (Operand.read_afterFetches _ _ _).trans (Operand.read_beforeFetch _ _)]
 
 /--
-Layer 3 for `movaps m128, xmm` (`0F 29 /r`, no prefix, `mod ≠ 3`), source registers 0–7, for an
+The step of `movaps m128, xmm` (`0F 29 /r`, no prefix, `mod ≠ 3`), source registers 0–7, for an
 addressing shape `am` that needs neither REX.X nor REX.B: the instruction `0F, 29, am.modrm reg,
 am.tail`, `len = 3 + am.tail.length` bytes. If the machine is ready to step with SSE enabled, the
 instruction is at RIP below 4 GiB, and the 16 bytes at `am.addrAt s len` are 16-byte aligned
@@ -179,7 +179,7 @@ theorem movaps_m128_xmm_step [Bindings] (s : RamState) (h : ReadyToStep s)
     (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
 
 /--
-Layer 3 for `movaps m128, xmm` after a REX prefix (`rex 0F 29 /r`, `mod ≠ 3`), any of the 16
+The step of `movaps m128, xmm` after a REX prefix (`rex 0F 29 /r`, `mod ≠ 3`), any of the 16
 source registers (REX.R extends `reg`) and any addressing shape `am` (REX.X and REX.B as `am`
 needs): the instruction `rex, 0F, 29, am.modrm reg, am.tail`, `len = 4 + am.tail.length` bytes.
 As `movaps_m128_xmm_step` otherwise.
@@ -213,7 +213,7 @@ theorem movaps_m128_xmm_rex_step [Bindings] (s : RamState) (h : ReadyToStep s)
     (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
 
 /--
-Layer 3 for `movaps m128, xmm` behind an FS/GS segment-override prefix (`64`/`65 0F 29 /r`,
+The step of `movaps m128, xmm` behind an FS/GS segment-override prefix (`64`/`65 0F 29 /r`,
 `mod ≠ 3`; `r` the segment register, ready for data accesses), source registers 0–7 and a shape
 needing no REX bit: as `movaps_m128_xmm_step`, storing at the linear address
 `segBase (r.read s) + am.addrAt s len` (16-byte aligned), `len = 4 + am.tail.length`.
@@ -253,7 +253,7 @@ theorem movaps_m128_xmm_seg_step [Bindings] (s : RamState) (h : ReadyToStep s)
   exact hstep
 
 /--
-Layer 3 for `movaps m128, xmm` behind an FS/GS segment-override prefix and a REX prefix
+The step of `movaps m128, xmm` behind an FS/GS segment-override prefix and a REX prefix
 (`64`/`65 rex 0F 29 /r`, `mod ≠ 3`), any of the 16 source registers and any shape: as
 `movaps_m128_xmm_rex_step`, storing at `segBase (r.read s) + am.addrAt s len`,
 `len = 5 + am.tail.length`.
@@ -355,7 +355,7 @@ theorem movaps_0F29_memory_run_data (s : X86.State σ) (h : ReadyToStep s)
     src.read s from (Operand.read_afterFetches _ _ _).trans (Operand.read_beforeFetch _ _)]
 
 /--
-Layer 3 for `movaps m128, xmm` (`0F 29 /r`, no prefix, `mod ≠ 3`) on any machine with a data
+The step of `movaps m128, xmm` (`0F 29 /r`, no prefix, `mod ≠ 3`) on any machine with a data
 model: as `movaps_m128_xmm_step`, the 16 bytes at `am.addrAt s len` aligned to 16 and writable in
 place (`DataWritable`).
 -/
@@ -385,7 +385,7 @@ theorem movaps_m128_xmm_step_data (s : X86.State σ) (h : ReadyToStep s)
     (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
 
 /--
-Layer 3 for `movaps m128, xmm` after a REX prefix (`rex 0F 29 /r`, `mod ≠ 3`) on any machine with a
+The step of `movaps m128, xmm` after a REX prefix (`rex 0F 29 /r`, `mod ≠ 3`) on any machine with a
 data model: as `movaps_m128_xmm_rex_step`, the 16 bytes at `am.addrAt s len` aligned to 16 and
 writable in place (`DataWritable`), `len = 4 + am.tail.length`.
 -/

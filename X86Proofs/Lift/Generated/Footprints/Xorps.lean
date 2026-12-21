@@ -14,6 +14,13 @@ theorem xorpsXmmXmmEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 
   ⟨.ofLocal xorpsXmmXmmEffect_local, by lift_reads [xorpsXmmXmmEffect, Operand.read_xmm128_get], by lift_closed, by lift_params,
     by lift_components [xorpsXmmXmmEffect_components]⟩
 
+/-- `xorpsXmmXmmEffect` with its destination its source (`xor eax, eax`, `x ^^^ x = 0`) reads nothing. -/
+theorem xorpsXmmXmmEffect_self_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) :
+    EffectFootprint (σ := σ) p (xorpsXmmXmmEffect p len dst dst) [] []
+      [.xmm dst, .rip] :=
+  ⟨.ofLocal xorpsXmmXmmEffect_local, by lift_reads [xorpsXmmXmmEffect, Operand.read_xmm128_get, BitVec.xor_self],
+    by lift_closed, by lift_params, by lift_components [xorpsXmmXmmEffect_components]⟩
+
 theorem xorpsXmmM128Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (xorpsXmmM128Effect p len dst am) (([.xmm dst] : List Reg) ++ addrRegs am) []
       [.xmm dst, .rip] :=

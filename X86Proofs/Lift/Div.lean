@@ -10,11 +10,13 @@ The library's step theorems of `div` and `idiv` (`div_r64_effect_step`, `div_m64
 for any memory) take as precondition the form's own (RIP alone, or the load of the memory operand,
 `LoadPre`, `DataLoadPre`) and that the step completes: the divisor is not zero and the quotient
 fits (`DivDefined`, `IdivDefined` of the dividend `RDX:RAX`, `AX` at 8 bits, and the divisor),
-else the machine raises a divide error (#DE). No analysis of the generator can decide that, so the
+else the machine raises a divide error (#DE). No analysis of the code can decide that, so the
 lifted IR checks it: the instruction's `exec` is guarded by both (`DivPre pre ok`, with `ok` the
 side condition as the step theorem states it), and a block that would divide by zero, or whose
 quotient would not fit, is stuck, as one whose load would fault is. Whoever proves an execution
 discharges it, like any guard; the machine's simulation of the VM asks nothing of a stuck block.
+BSF behind an ignored `F3` (`F3 0F BC`, TZCNT on a processor with BMI1) is lifted under the same
+guard, its side condition that the source is not zero (`BsfDefined`).
 
 - **The precondition** (`DivPre pre ok`) is the step theorem's own, `fun s => pre s ∧ ok s`
   (definitionally), so the step theorem gives the instruction's run as it is.
@@ -23,9 +25,9 @@ discharges it, like any guard; the machine's simulation of the VM asks nothing o
   registers and memory, which the instruction state has (`lift_reads`, a memory operand's address
   unfolded into its registers).
 - **Step equation** (`Op.eval_exec_divPre`, `@[cfg_eval ↓]`): stuck unless `ok` holds at the
-  instruction state, else the `exec` of `pre`, whose own exec lemma (`<effect>_exec`, written by
-  `tools/lift/rules.py`) then applies; `cfg_eval` states the guard on the block's values, its reads
-  of the instruction state as it reads registers and memory there
+  instruction state, else the `exec` of `pre`, whose own exec lemma (`<effect>_exec`) then
+  applies; `cfg_eval` states the guard on the block's values, its reads of the instruction state
+  as it reads registers and memory there
   (`Operand.read_reg_stateOf_get`, `Operand.read_mem_stateOf_load`):
   `DivDefined (rdx ++ rax) rcx`, `DivDefined (rdx ++ rax) (memLoad mem rbx 64) ∧ LoadOk mem rbx 8`.
   The outputs are the library's (`(divResult (rdx ++ rax) rcx).fst` to RAX, `.snd` to RDX).
@@ -39,8 +41,9 @@ variable {σ : Type} [PhysicalMemory σ]
 
 /-- The precondition `pre` of a `div` or `idiv` (RIP alone, or the load of its memory operand)
 with the side condition `ok` its step completes under (`DivDefined`, `IdivDefined` of its dividend
-and divisor: no divide error). It is the step theorem's precondition `fun s => pre s ∧ ok s`; the
-lifted IR's guard checks both. -/
+and divisor: no divide error); also of BSF behind an ignored `F3`, whose side condition is its
+source not zero (`BsfDefined`: there BSF and TZCNT agree). It is the step theorem's precondition
+`fun s => pre s ∧ ok s`; the lifted IR's guard checks both. -/
 def DivPre (pre ok : X86.State σ → Prop) (s : X86.State σ) : Prop :=
   pre s ∧ ok s
 

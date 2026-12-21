@@ -2,7 +2,7 @@ import X86Proofs.Step.Paging
 import X86Proofs.Core.Operand
 
 /-!
-# Layer 2: ENDBR64
+# ENDBR64: form theorems
 
 `F3 0F 1E FA` is `ENDBR64` if CPUID reports CET_SS and a reserved NOP (`NOP_GPRv_GPRv_0F1E`)
 otherwise (`Step/Decode/Legacy1Opcode1E.lean`). Both check for a LOCK prefix and set `Next_IP`;
@@ -31,7 +31,7 @@ theorem isEndBranchEnabled_run {σ : Type} (s : X86.State σ) (hcpl : 0 ≤ s.CP
     (Is_End_Branch_Enabled s.CPL).run s = (.ok false, s) :=
   isEndBranchEnabled_run_of_cet s hcpl (supportedIntegerCR4_extractLsb_cet hcr4)
 
-/-- Layer 2 for `ENDBR64`, on any machine: with CPUID reporting CET_SS, without a LOCK prefix and
+/-- The form of `ENDBR64`, on any machine: with CPUID reporting CET_SS, without a LOCK prefix and
 with `CR4.CET` clear, it succeeds and only sets `Next_IP`. -/
 theorem endbr64_form_of_cet {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
     [Bindings] (s : X86.State σ) (ip : BitVec 64)
@@ -49,7 +49,7 @@ theorem endbr64_form_of_cet {σ : Type} [PhysicalMemory σ] [Translate_Linear_To
   exact (specM_bind_run _ _ (s := withNextIP s ip) rfl).trans
     (isEndBranchEnabled_run_of_cet (withNextIP s ip) hcpl hcr4)
 
-/-- Layer 2 for `ENDBR64`: with CPUID reporting CET_SS, without a LOCK prefix and with `CR4.CET`
+/-- The form of `ENDBR64`: with CPUID reporting CET_SS, without a LOCK prefix and with `CR4.CET`
 clear, it succeeds and only sets `Next_IP` (`endbr64_form_of_cet`). -/
 theorem endbr64_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instruction_Context)
     (hlock : ctx.lock_prefix_present = false)
@@ -58,7 +58,7 @@ theorem endbr64_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instructi
     (X86.Instructions.ENDBR64 ip ctx).run s = (.ok (), withNextIP s ip) :=
   endbr64_form_of_cet s ip ctx hlock hcet hcpl (supportedIntegerCR4_extractLsb_cet hcr4)
 
-/-- Layer 2 for `NOP_GPRv_GPRv_0F1E` (the reserved NOPs of `0F 1E`): without a LOCK prefix it
+/-- The form of `NOP_GPRv_GPRv_0F1E` (the reserved NOPs of `0F 1E`): without a LOCK prefix it
 succeeds and only sets `Next_IP`. -/
 theorem nop_0F1E_form {σ : Type} (s : X86.State σ) (ip : BitVec 64) (ctx : Instruction_Context)
     (hlock : ctx.lock_prefix_present = false) :

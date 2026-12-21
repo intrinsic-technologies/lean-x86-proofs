@@ -4,16 +4,15 @@ import X86Proofs.Program.Agrees
 # Write-back without flags
 
 `writeResult s dst v nextIP` is the form-level result of an instruction with one destination and
-no flags (MOV, NOT; later MOVZX, LEA, loads): `s` with `Next_IP` set and the destination `dst` set to `v`. The
-status flags and the oracle are untouched. It is `writeOutputs` without the flags.
+no flags (MOV, NOT, MOVZX, LEA, loads): `s` with `Next_IP` set and the destination `dst` set to
+`v`. The status flags and the oracle are untouched. It is `writeOutputs` without the flags.
 
 For a step whose form ends in `writeResult` to a register, the same facts as for `writeOutputs`:
 - `afterStep_writeResult_rip`: RIP after the step is `nextIP`;
 - `ReadyToStep.afterStep_writeResult`: the state after the step is ready to step again;
 - `AgreesExcept.afterStep_writeResult`: only the register and RIP change.
 
-Generic (not specific to MOV). Used by MOV (hand-written) and by the
-generated unary family's `flags = "none"` rows (NOT).
+Generic (not specific to MOV): used by MOV and by the forms of the other instructions.
 -/
 
 namespace X86Proofs

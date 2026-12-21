@@ -10,7 +10,7 @@ function or a return, and leaves the thread there (`hfin : t.cursor.finish (dial
 tr`). `x86_call hg` composes the call with the callee's contract with its frame
 (`hg : Satisfies img g (FrameInfo.withFrame mg code coreG)`, or that contract under
 `FnSpec.withAbiShape`), and `x86_ret` closes the return.
-The frames come from the lift's call-site lemmas (`lift.py --call-frames`, `M.CallFrames`) and
+The frames come from the lift's call-site lemmas (`M.CallFrames`) and
 `VM/CallSite.lean`; no frame atom is unpacked by hand.
 
 **At a call** (`.call ⟨.fn g, A, M⟩ sf`, the goal `G t` an execution or a reach of the thread,
@@ -41,7 +41,7 @@ changes), the write frame since the entry and the return slot apart closed; the 
 and for a frame contract's return its tag, return atoms, write frame and core's `post` in the
 normal form.
 
-**The ABI's shape** (`AbiShape`, `VM/GprWidths.lean`; plan C8). A contract with the shape (its core
+**The ABI's shape** (`AbiShape`, `VM/GprWidths.lean`). A contract with the shape (its core
 `FnCore.withAbiShape core`, as every registered frame contract states it) asks `AbiShape` of the
 callee's registers at its entry and gives it of the returned values. `x86_call` passes it across a
 call with no hypothesis beyond the caller's own entry shape (`hshape : AbiShape args`, from the
@@ -537,8 +537,8 @@ def substGeneralized (x : Expr) : TacticM Unit := withMainContext do
 
 /-- The registers (by number) whose widths a call states (`RegsWide`): the callee-saved and argument
 ones that the frame at the call `regs` (pairs of a register and the register whose entry value it
-holds) does not hold as a general-purpose register's entry value, as `tools/lift`'s
-`vm_frame.call_sites` takes them. -/
+holds) does not hold as a general-purpose register's entry value, as a lifted program's call-site
+lemmas take them. -/
 def wideSet (regs : Expr) : MetaM (List Nat) := do
   let mut held : Array Nat := #[]
   let mut cur ← whnfD regs
@@ -570,7 +570,7 @@ structure CallFrames where
   resume : Expr → Expr → TacticM (Expr × List MVarId)
 
 /-- The frames at a call: by the lift's call-site lemmas (`NS.callAct_<j>`, `NS.call_<j>_entry`,
-`NS.call_<j>_resume`, `lift.py --call-frames`), else (or with the caller's frame `frame?` given)
+`NS.call_<j>_resume`), else (or with the caller's frame `frame?` given)
 by `FrameInfo.entryAtoms_ofCall` and `FrameInfo.Returned.resume` at the frame of the continuation
 `k` (`NS.blockFrame k`), 8 bytes deeper; the caller's frame atoms at the call (`hat`) and the return
 address' (`hret`, `hretLow`) closed in the normal form. -/
@@ -788,7 +788,7 @@ def execReturned (g : MVarId) : MetaM MVarId := g.withContext do
   let ty' ← mkAppM ``Exists #[.lam n α (mkApp2 (mkConst ``And) ex P') bi]
   g.replaceTargetDefEq ty'
 
-/-- The tail call lemma `NS.tail_<j>_entry` (`lift.py --call-frames`) of a jump from block `b` to
+/-- The tail call lemma `NS.tail_<j>_entry` of a jump from block `b` to
 a callee with frame `mg`: the one whose jump frame is block `b`'s (`hjump` of `frameAt b`), else the
 one of the frame at the jump. -/
 def tailLemma? (ns : Name) (b : Nat) : MetaM (Option Name) := do
@@ -1014,7 +1014,7 @@ end X86Proofs.VM.Tactic
 jumps to `g` (`hfin : t.cursor.finish (dialect img.code) = .call ⟨.fn g, A, M⟩ sf` or `.jump …`, as
 `x86_block` leaves it), the call through `g`'s frame contract
 `hg : Satisfies img g (FrameInfo.withFrame mg code coreG)` (or its `.withAbiShape`), the caller's
-frame read off the lift's call-site lemmas (`lift.py --call-frames`); the goals left: the core's
+frame read off the lift's call-site lemmas; the goals left: the core's
 `pre` (its ABI's shape closed, `AbiShape`), the footprint's apartness from the caller's slots, and
 the continuation (`hK`, the caller's atoms there; `hpost`; `hshape`, the returned values' shape;
 `hframe`) or, at a tail jump, the footprint and the post (`VM/Refine/XCall.lean`). -/

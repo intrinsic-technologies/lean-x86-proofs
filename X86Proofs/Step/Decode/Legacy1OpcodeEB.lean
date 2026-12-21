@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F EB`: `POR`
 
 The one place that looks inside lean-x86's opcode-`EB` decoder (`Decode_Legacy_1_Opcode_EB`) and its
-form selection (`Select_Legacy_1_Opcode_EB`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_EB`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `POR_XMMdq_XMMdq` for `mod = 3` and `POR_XMMdq_MEMdq` otherwise
 (`Instructions/Por/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Por/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeEB_run_of_…` lemma gives

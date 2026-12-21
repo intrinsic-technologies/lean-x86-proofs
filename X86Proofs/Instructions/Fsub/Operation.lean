@@ -16,11 +16,11 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.Helpers X86.Runtime
 
-theorem fsub_operation (s : RamState) (x y : BitVec 80) (i j : BitVec 3) (mod : BitVec 2)
+theorem fsub_operation {σ : Type} (s : X86.State σ) (x y : BitVec 80) (i j : BitVec 3) (mod : BitVec 2)
     (hi : ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status + i) ≠ 3)
     (hj : ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status + j) ≠ 3)
     (hm : FcwMasked s.FP87_Control) (hok : X87ArithOk .sub s.FP87_Control x y) :
-    (X86.Instructions.Operations.FSUB x y i j mod : SpecM X86.Exception RamState _).run s =
+    (X86.Instructions.Operations.FSUB x y i j mod : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok ((x87Arith .sub s.FP87_Control x y).1, x87OpStatus s.FP87_Status s.oracle
         (x87Arith .sub s.FP87_Control x y).2.1 (x87Arith .sub s.FP87_Control x y).2.2),
         { s with oracle := oracleSkip s.oracle 3 }) := by

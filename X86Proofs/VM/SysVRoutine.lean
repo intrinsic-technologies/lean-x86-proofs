@@ -5,7 +5,7 @@ import X86Proofs.Refine.Lemma.Output
 /-!
 # A statement adapter: a frame contract as a routine statement
 
-A routine statement says, in lean-x86's terms: from a
+A routine statement describes the binary in lean-x86's terms: from a
 machine state `initial` with `MachineRamUnitStrideDecodable` and `SupportedIntegerMachineState`,
 and a valid call (`ValidCall`: the program loaded, RIP at the routine, DF clear, `Stack.Valid` for
 the routine's stack budget, the stack avoiding the program and the page tables
@@ -26,7 +26,7 @@ statements' order, with the output as the caller's `result`, which it derives fr
   `hBindings` and the program's loading: `CodeSections.entryReady` for a `fetchByte` loading,
   `EntryReady.of_decodable` for a code map's, `Program/ImageSections.lean`);
 - the program's addresses: `hcode`, every code byte's address in the statement's `inProgram`
-  (`CodeSections.inProgram` for ChaCha20Poly1305's and P256's `InProgram`);
+  (`CodeSections.inProgram` for an `InProgram` of the program's sections);
 - the call: RIP, DF, `Stack.Valid`, the stack's avoidance (needed only when the frame writes the
   stack below RSP, `0 < m.window`), the return address (the statement's `ValidReturnAddress`,
   destructured), and that the stack region is one of the statement's regions (or empty);
@@ -35,8 +35,7 @@ statements' order, with the output as the caller's `result`, which it derives fr
 - literals, by `decide`: the page-table region holds the entries `[0x1000, 0x2020)`, the frame's
   window fits the stack, and the frame's and signature's facts `Satisfies.routine` asks.
 
-`BareMetalLiftExamples/Fib/Stage6Theorem.lean` uses it for the exit clauses of Sha2's and P256's
-statements, and `X86ProofsTest/VM/SysVRoutine.lean` against ChaCha20Poly1305's.
+It serves for the exit clauses of such statements.
 -/
 
 namespace X86Proofs.VM
@@ -44,8 +43,8 @@ namespace X86Proofs.VM
 open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG X86Proofs.Lift Prelude
 
 /-- An address not apart from the page-table entries (`[0x1000, 0x1008)` and `[0x2000, 0x2020)`)
-lies in a region that holds `[0x1000, 0x2020)`: a statement's page tables (ChaCha20Poly1305's
-`⟨0x1000, 0x1020⟩`, Sha2's and P256's `⟨0x1000, 0x2000⟩`). -/
+lies in a region that holds `[0x1000, 0x2020)`: a statement's page tables (`⟨0x1000, 0x1020⟩` or
+`⟨0x1000, 0x2000⟩`). -/
 theorem contains_of_not_pageTableEntriesApart {pageTables : MemoryRegion}
     (h : pageTables.start ≤ 0x1000 ∧ 0x2020 ≤ pageTables.start + pageTables.size) {a : Nat}
     (ha : ¬ PageTableEntriesApart a 1) : pageTables.Contains a := by
@@ -132,11 +131,12 @@ theorem Activation.ofEntry_outside {s : RamState} {stackBytes : Nat} {ret : BitV
   · obtain ⟨r', hr', hsub⟩ := hfootprint r hr
     exact hx r' hr' (hsub x hc)
 
-/-- An activation built from `s` returns its full MXCSR when the frame preserves register 39. -/
+/-- All of MXCSR at a return with `Post` of the activation `Activation.ofEntry s stackBytes ret`:
+as in `s`. -/
 theorem FrameInfo.Post.mxcsr_ofEntry {m : FrameInfo} {s t : RamState} {stackBytes : Nat}
     {ret : BitVec 64} {footprint : List MemoryRegion}
     (h : m.Post (Activation.ofEntry s stackBytes ret) footprint t)
-    (hwhole : 39 ∈ m.fpPreserved := by decide) : t.MXCSR = s.MXCSR :=
+    (hwhole : 39 ∈ m.fpPreserved) : t.MXCSR = s.MXCSR :=
   (Value.eq_bits (h.mxcsrWhole hwhole)).trans
     (Value.eq_bits (rfl : (Reg.ofIndex 39).read s =
       ⟨32, (Activation.ofEntry s stackBytes ret).mxcsr⟩)).symm
@@ -170,7 +170,7 @@ with `MachineRamUnitStrideDecodable` (`hdecodable`) and the library's entry assu
 - literals: the page-table region holds `[0x1000, 0x2020)`, the frame's window fits in
   `stackBytes`, and `Satisfies.routine`'s facts of `m` and `f`'s signature;
 
-the machine returns at a unique final state with the statement's exit clause: a supported machine
+the machine returns at a unique final state with the routine's exit clause: a supported machine
 state with `MachineRamUnitStrideDecodable`, RBX, RBP and R12–R15 as at entry
 (`CalleeSavedRegistersUnchanged`), DF clear, memory outside `regions` as in `initial`, and
 `result`. -/

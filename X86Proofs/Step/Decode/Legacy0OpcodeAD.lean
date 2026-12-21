@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `AD`: `LODSW`, `LODSD`, `LODSQ` and their REP forms
 
 The one place that looks inside lean-x86's opcode-`AD` decoder (`Decode_Legacy_0_Opcode_AD`) and its
-form selection (`Select_Legacy_0_Opcode_AD`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_0_Opcode_AD`). In 64-bit mode the selection
 picks the form by the operand size (REX.W, else `66`) and the REP prefix: `LODSQ`, `LODSW_2`,
 `LODSD_2` without one (`Instructions/Lods/Generated/Str`), `REP_LODSQ_0`, `REP_LODSW_2`,
 `REP_LODSD_2` after `F3` (`Instructions/Lods/Generated/Rep`), `REP_LODSQ_1`, `REP_LODSW_5`,

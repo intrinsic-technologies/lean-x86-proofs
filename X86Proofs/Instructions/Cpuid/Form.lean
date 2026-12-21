@@ -1,7 +1,7 @@
 import X86Proofs.Instructions.Cpuid.Operation
 
 /-!
-# Layer 2: CPUID
+# CPUID: form theorems
 
 `CPUID` (`0F A2`) checks for a LOCK prefix and for VMX non-root operation (a VM exit), sets
 `Next_IP` and runs `Operations.CPUID` (`cpuid_operation`): RAX, RBX, RCX, RDX get the processor's
@@ -12,7 +12,7 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.Helpers
 
-/-- Layer 2 for `CPUID`: without a LOCK prefix, outside VMX non-root operation, with CPUID
+/-- The form of `CPUID`: without a LOCK prefix, outside VMX non-root operation, with CPUID
 faulting disabled and the leaf limit clear, and with the processor answering `r` for leaf EAX and
 subleaf ECX, it succeeds, sets `Next_IP` and writes `r` to RAX, RBX, RCX, RDX. -/
 theorem cpuid_form [Bindings] (s : RamState) (ip : BitVec 64) (ctx : Instruction_Context)

@@ -8,14 +8,14 @@ import X86Proofs.VM.Registry
 # `copy16`'s contracts
 
 `copy16` is `mov edx, 16; jmp memcpy`: a stub that copies 16 bytes through `memcpy`, by a tail
-call through a `plt32` relocation (`X86ProofsExamples`' `UserProofsProg`, where it was frozen by
-`userproofs.py add-fn`). `Lifted/` is its frozen lift,
+call through a `plt32` relocation (from a small test program). `Lifted/` is its frozen lift,
 with its fragment of its code (`Lifted.Fn.copy16.env`, `@[vm_env "copy16" frozen]`: it calls
 `memcpy`), and its certificate at every placement takes that fragment's hypotheses.
 
 Its contracts assume `memcpy`'s through fragments of that shape (`@[vm_env "copy16"]`), each callee
-naming the registered contract it assumes (`source`), which `M.Specs` instantiates at a binary that
-recalls `memcpy`:
+naming the registered contract it assumes (`source`). At a binary, `M.Specs` passes that
+contract's instance where it has one, and leaves a hypothesis about `memcpy` where it has none
+(`VM/EnvAt.lean`). The contracts:
 
 - `copy16_satisfies` (`copy16Spec`: `memcpy`'s flat contract for 16 bytes), from
   `memcpy_satisfies` (`copy16Env`): its block's step equation and `Satisfies.tail_exec`;
@@ -24,8 +24,8 @@ recalls `memcpy`:
   `Satisfies.of_tail_stub`, the registers the jump keeps by `rfl` on the step equation, the jump's
   registers' shape from the entry's (`abi_shape`).
 
-Both are `X86ProofsExamples/VM/UserProofsProg.lean`'s, on the frozen lift's names, with
-fragments in place of a binder about the callee.
+Both are stated on the frozen lift's names, with fragments in place of a binder about the
+callee.
 -/
 
 namespace X86Proofs.UserProofs.Copy16

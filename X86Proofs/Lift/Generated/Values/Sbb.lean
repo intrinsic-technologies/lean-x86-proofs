@@ -488,6 +488,33 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
     Op.eval code (.exec p (fun s => s.RIP = p) (atFlags StatusFlags.CF (sbbRaxImm32Effect p imm)) R) args mem = some (⟨1, 0⟩, mem) :=
   Op.eval_exec_rip (by lift_no_mem [atFlags, sbbRaxImm32Effect_components])
 
+@[cfg_eval] theorem_by sbbR16M16Effect_dst {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.reg (.gpr dst)).value (atFlags StatusFlags.CF (sbbR16M16Effect p len dst am) t) t' = _ := by lift_value [sbbR16M16Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbR16M16Effect_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .CF).value (atFlags StatusFlags.CF (sbbR16M16Effect p len dst am) t) t' = _ := by lift_value [sbbR16M16Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbR16M16Effect_PF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .PF).value (atFlags StatusFlags.CF (sbbR16M16Effect p len dst am) t) t' = _ := by lift_value [sbbR16M16Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbR16M16Effect_AF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .AF).value (atFlags StatusFlags.CF (sbbR16M16Effect p len dst am) t) t' = _ := by lift_value [sbbR16M16Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbR16M16Effect_ZF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .ZF).value (atFlags StatusFlags.CF (sbbR16M16Effect p len dst am) t) t' = _ := by lift_value [sbbR16M16Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbR16M16Effect_SF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .SF).value (atFlags StatusFlags.CF (sbbR16M16Effect p len dst am) t) t' = _ := by lift_value [sbbR16M16Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbR16M16Effect_OF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .OF).value (atFlags StatusFlags.CF (sbbR16M16Effect p len dst am) t) t' = _ := by lift_value [sbbR16M16Effect, atFlags]
+
+@[cfg_eval ↓] theorem sbbR16M16Effect_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (L : Nat) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (LoadPre p (fun s => am.addr s (p + BitVec.ofNat 64 L)) 2) (atFlags StatusFlags.CF (sbbR16M16Effect p len dst am)) R) args mem =
+      if LoadOk mem (am.addr (Op.state p R args mem) (p + BitVec.ofNat 64 L)) 2 then
+        some (⟨1, 0⟩, mem) else none :=
+  Op.eval_exec_load (by lift_no_mem [atFlags, sbbR16M16Effect_components])
+
 @[cfg_eval] theorem_by sbbR32M32Effect_dst {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
     (EffectPart.reg (.gpr dst)).value (atFlags StatusFlags.CF (sbbR32M32Effect p len dst am) t) t' = _ := by lift_value [sbbR32M32Effect, atFlags]
 
@@ -616,6 +643,33 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
       if LoadOk mem (am.addr (Op.state p R args mem) (p + BitVec.ofNat 64 L)) 1 then
         some (⟨1, 0⟩, mem) else none :=
   Op.eval_exec_load (by lift_no_mem [atFlags, sbbR8M8NoRexEffect_components])
+
+@[cfg_eval] theorem_by sbbMREffect16_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .CF).value (atFlags StatusFlags.CF (sbbMREffect p len 16 src am) t) t' = _ := by lift_value [sbbMREffect, atFlags]
+
+@[cfg_eval] theorem_by sbbMREffect16_PF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .PF).value (atFlags StatusFlags.CF (sbbMREffect p len 16 src am) t) t' = _ := by lift_value [sbbMREffect, atFlags]
+
+@[cfg_eval] theorem_by sbbMREffect16_AF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .AF).value (atFlags StatusFlags.CF (sbbMREffect p len 16 src am) t) t' = _ := by lift_value [sbbMREffect, atFlags]
+
+@[cfg_eval] theorem_by sbbMREffect16_ZF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .ZF).value (atFlags StatusFlags.CF (sbbMREffect p len 16 src am) t) t' = _ := by lift_value [sbbMREffect, atFlags]
+
+@[cfg_eval] theorem_by sbbMREffect16_SF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .SF).value (atFlags StatusFlags.CF (sbbMREffect p len 16 src am) t) t' = _ := by lift_value [sbbMREffect, atFlags]
+
+@[cfg_eval] theorem_by sbbMREffect16_OF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .OF).value (atFlags StatusFlags.CF (sbbMREffect p len 16 src am) t) t' = _ := by lift_value [sbbMREffect, atFlags]
+
+@[cfg_eval ↓] theorem_by sbbMREffect16_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t : X86.State σ) :
+    (applyWrites t (atFlags StatusFlags.CF (sbbMREffect p len 16 src am) t).writes).external = _ := by lift_value [sbbMREffect, atFlags]
+
+@[cfg_eval ↓] theorem_by sbbMREffect16_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (atFlags StatusFlags.CF (sbbMREffect p len 16 src am)) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [sbbMREffect, atFlags]
+  · simp only [atFlags, sbbMREffect_components]; rfl
 
 @[cfg_eval] theorem_by sbbMREffect32_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) (t t' : X86.State σ) :
     (EffectPart.flag .CF).value (atFlags StatusFlags.CF (sbbMREffect p len 32 src am) t) t' = _ := by lift_value [sbbMREffect, atFlags]
@@ -752,6 +806,33 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
   · lift_value [sbbM8Imm8Effect, atFlags]
   · simp only [atFlags, sbbM8Imm8Effect_components]; rfl
 
+@[cfg_eval] theorem_by sbbMImm8Effect16_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
+    (EffectPart.flag .CF).value (atFlags StatusFlags.CF (sbbMImm8Effect p len 16 am imm) t) t' = _ := by lift_value [sbbMImm8Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbMImm8Effect16_PF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
+    (EffectPart.flag .PF).value (atFlags StatusFlags.CF (sbbMImm8Effect p len 16 am imm) t) t' = _ := by lift_value [sbbMImm8Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbMImm8Effect16_AF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
+    (EffectPart.flag .AF).value (atFlags StatusFlags.CF (sbbMImm8Effect p len 16 am imm) t) t' = _ := by lift_value [sbbMImm8Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbMImm8Effect16_ZF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
+    (EffectPart.flag .ZF).value (atFlags StatusFlags.CF (sbbMImm8Effect p len 16 am imm) t) t' = _ := by lift_value [sbbMImm8Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbMImm8Effect16_SF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
+    (EffectPart.flag .SF).value (atFlags StatusFlags.CF (sbbMImm8Effect p len 16 am imm) t) t' = _ := by lift_value [sbbMImm8Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbMImm8Effect16_OF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
+    (EffectPart.flag .OF).value (atFlags StatusFlags.CF (sbbMImm8Effect p len 16 am imm) t) t' = _ := by lift_value [sbbMImm8Effect, atFlags]
+
+@[cfg_eval ↓] theorem_by sbbMImm8Effect16_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t : X86.State σ) :
+    (applyWrites t (atFlags StatusFlags.CF (sbbMImm8Effect p len 16 am imm) t).writes).external = _ := by lift_value [sbbMImm8Effect, atFlags]
+
+@[cfg_eval ↓] theorem_by sbbMImm8Effect16_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (atFlags StatusFlags.CF (sbbMImm8Effect p len 16 am imm)) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [sbbMImm8Effect, atFlags]
+  · simp only [atFlags, sbbMImm8Effect_components]; rfl
+
 @[cfg_eval] theorem_by sbbMImm8Effect32_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) (t t' : X86.State σ) :
     (EffectPart.flag .CF).value (atFlags StatusFlags.CF (sbbMImm8Effect p len 32 am imm) t) t' = _ := by lift_value [sbbMImm8Effect, atFlags]
 
@@ -805,6 +886,33 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
   rewrite [Op.eval_exec_store fun _ => ?_]
   · lift_value [sbbMImm8Effect, atFlags]
   · simp only [atFlags, sbbMImm8Effect_components]; rfl
+
+@[cfg_eval] theorem_by sbbM16Imm16Effect_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t t' : X86.State σ) :
+    (EffectPart.flag .CF).value (atFlags StatusFlags.CF (sbbM16Imm16Effect p len am imm) t) t' = _ := by lift_value [sbbM16Imm16Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbM16Imm16Effect_PF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t t' : X86.State σ) :
+    (EffectPart.flag .PF).value (atFlags StatusFlags.CF (sbbM16Imm16Effect p len am imm) t) t' = _ := by lift_value [sbbM16Imm16Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbM16Imm16Effect_AF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t t' : X86.State σ) :
+    (EffectPart.flag .AF).value (atFlags StatusFlags.CF (sbbM16Imm16Effect p len am imm) t) t' = _ := by lift_value [sbbM16Imm16Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbM16Imm16Effect_ZF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t t' : X86.State σ) :
+    (EffectPart.flag .ZF).value (atFlags StatusFlags.CF (sbbM16Imm16Effect p len am imm) t) t' = _ := by lift_value [sbbM16Imm16Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbM16Imm16Effect_SF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t t' : X86.State σ) :
+    (EffectPart.flag .SF).value (atFlags StatusFlags.CF (sbbM16Imm16Effect p len am imm) t) t' = _ := by lift_value [sbbM16Imm16Effect, atFlags]
+
+@[cfg_eval] theorem_by sbbM16Imm16Effect_OF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t t' : X86.State σ) :
+    (EffectPart.flag .OF).value (atFlags StatusFlags.CF (sbbM16Imm16Effect p len am imm) t) t' = _ := by lift_value [sbbM16Imm16Effect, atFlags]
+
+@[cfg_eval ↓] theorem_by sbbM16Imm16Effect_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (t : X86.State σ) :
+    (applyWrites t (atFlags StatusFlags.CF (sbbM16Imm16Effect p len am imm) t).writes).external = _ := by lift_value [sbbM16Imm16Effect, atFlags]
+
+@[cfg_eval ↓] theorem_by sbbM16Imm16Effect_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (atFlags StatusFlags.CF (sbbM16Imm16Effect p len am imm)) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [sbbM16Imm16Effect, atFlags]
+  · simp only [atFlags, sbbM16Imm16Effect_components]; rfl
 
 @[cfg_eval] theorem_by sbbMImm32Effect32_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 32) (t t' : X86.State σ) :
     (EffectPart.flag .CF).value (atFlags StatusFlags.CF (sbbMImm32Effect p len 32 am imm) t) t' = _ := by lift_value [sbbMImm32Effect, atFlags]

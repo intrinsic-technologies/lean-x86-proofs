@@ -5,20 +5,20 @@ import X86Proofs.Program.Entry
 # The image's read-only bytes in a store, and loads from them
 
 A bare-metal image's code map (`Image.code`) holds every byte no store may write: the functions'
-code and, from `tools/lift`, the binary's read-only data (an extraction's data sections; `.rodata`,
+code and, from the lifter, the binary's read-only data (an extraction's data sections; `.rodata`,
 `.got`, `.data.rel.ro`: constant tables and the pointer slots of calls through the GOT). The lifted
 IR's write guard (`WriteGuard Ram`), a step equation's `StoreOk` and a layout's `writable` atom all
 keep a store off them, and the machine's states hold them (`CodeIn`). So a load from them is a
-constant of the image. This module is what a load needs, light enough for a generated `M.Image` to
-import (the VM's part, that every execution keeps the bytes, is `VM/ReadOnlyData.lean`):
+constant of the image. This module is what a load needs, light enough for an `M.Image` to import
+(the VM's part, that every execution keeps the bytes, is `VM/ReadOnlyData.lean`):
 
 - `ReadOnlyIn code mem`: every byte of `code` is the store's at its address. The machine gives it
   at an entry (`CodeIn.readOnlyIn`, `EntryReady.readOnlyIn`).
 - **Loads.** `ReadOnlyIn.memLoad_of_section`: `w` bits at `off` bytes into a section of the image,
   compared with the section's bytes by the kernel (`decide +kernel` on `chunkedRead`, a chunk or
   two); `ReadOnlyIn.wordsAt_of_section` a table of words (`Refine.WordsAt`);
-  `ReadOnlyIn.memLoad_of_codeRange` from any bytes of the code. `tools/lift` writes `slot_<addr>`
-  in `M.Image` for each pointer slot a call or jump goes through.
+  `ReadOnlyIn.memLoad_of_codeRange` from any bytes of the code. An `M.Image` has a `slot_<addr>`
+  for each pointer slot a call or jump goes through.
 - **Stores.** `ReadOnlyIn.memStore`: a store whose `StoreOk` holds keeps the bytes.
 - **For `x86_refine`.** `ReadOnlyAt s code mem`: section `s` is part of the code `code` (so no
   store the VM allows writes it) and its bytes are the store's; a layout's `readOnly s` atom
@@ -90,7 +90,7 @@ theorem ImageSections.sub_toCodeMap {sections : Prelude.ImageSections}
   fun _ hx => List.mem_flatMap.2 ⟨s, hs, hx⟩
 
 /-- **A load from a section of the image.** `w` bits at `off` bytes into section `s` of the image
-whose code is `sections.toCodeMap` (a generated image's `code`): `v`, when the section's bytes there
+whose code is `sections.toCodeMap` (an image's `code`): `v`, when the section's bytes there
 are `v`'s, which the kernel compares (`hv` by `decide +kernel`: `chunkedRead` reads a chunk or two
 of the section's bytes, at most a chunk, `hc`). -/
 theorem ReadOnlyIn.memLoad_of_section {sections : Prelude.ImageSections}

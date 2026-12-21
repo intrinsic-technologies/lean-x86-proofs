@@ -4,7 +4,7 @@ import X86Proofs.Instructions.Pop.Decode
 import X86Proofs.Instructions.Pop.Form
 
 /-!
-# Layer 3: POP r64 step theorems
+# POP r64 step theorems
 
 - `pop_r64_step`: `58+r` with no prefix, registers 0–7 (`pop rbx` = `5B`, `pop rbp` = `5D`).
 - `pop_r64_rex_step`: `REX 58+r`, any of the 16 registers (`pop r15` = `41 5F`). Any REX byte:
@@ -25,10 +25,10 @@ variable {σ : Type} [PhysicalMemory σ]
   [events : Handle_Vectored_Event.Semantics σ]
 
 /--
-Layer 3 for `pop r64` (`58+r` with no prefix), for any of the registers 0–7, on any machine with a
+The step of `pop r64` (`58+r` with no prefix), for any of the registers 0–7, on any machine with a
 data and a stack model. If the machine is ready to step, the opcode byte is at RIP below the
 model's limit and the 8 bytes at RSP can be read, then one `step` runs normally and its result is
-the layer-2 result (pop into register `op & 7`) with `Next_IP` = RIP + 1, plus the per-step
+the form's result (pop into register `op & 7`) with `Next_IP` = RIP + 1, plus the per-step
 housekeeping.
 -/
 theorem pop_r64_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (s : X86.State σ)
@@ -48,7 +48,7 @@ theorem pop_r64_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] 
   exact step_none_legacy0 s _ h op [] hop.legacyOpcode hcode hlow hdecode (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `pop r64` (`REX 58+r`), for any REX byte and any of the 16 registers, on any machine
+The step of `pop r64` (`REX 58+r`), for any REX byte and any of the 16 registers, on any machine
 with a data and a stack model: as `pop_r64_step`, with the register extended by REX.B and
 `Next_IP` = RIP + 2.
 -/

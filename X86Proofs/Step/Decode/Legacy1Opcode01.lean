@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F 01`: group 7 (`SMSW`, `SGDT`, …)
 
 The one place that looks inside lean-x86's opcode-`0F 01` decoder (`Decode_Legacy_1_Opcode_01`) and
-its form selection (`Select_Legacy_1_Opcode_01`), architecture rule 5. For each ModRM case the
+its form selection (`Select_Legacy_1_Opcode_01`). For each ModRM case the
 library uses (`reg = 4`, SMSW, with `mod = 3` and with a memory operand;
 `Instructions/Smsw/Generated`), a `selectLegacy1Opcode01_run_of_…` lemma gives the form the
 selection picks, and a `decodeLegacy1Opcode01_run_of_…` lemma runs the decoder (from the ModRM fetch

@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `AB`: `STOSW`, `STOSD`, `STOSQ` and their REP forms
 
 The one place that looks inside lean-x86's opcode-`AB` decoder (`Decode_Legacy_0_Opcode_AB`) and its
-form selection (`Select_Legacy_0_Opcode_AB`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_0_Opcode_AB`). In 64-bit mode the selection
 picks the form by the operand size (REX.W, else `66`) and the REP prefix: `STOSQ`, `STOSW_2`,
 `STOSD_2` without one (`Instructions/Stos/Generated/Str`), `REP_STOSQ_0`, `REP_STOSW_2`,
 `REP_STOSD_2` after `F3` (`Instructions/Stos/Generated/Rep`), `REP_STOSQ_1`, `REP_STOSW_5`,

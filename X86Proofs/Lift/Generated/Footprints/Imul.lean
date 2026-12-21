@@ -35,6 +35,12 @@ theorem imulR64R64Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 6
   ⟨.ofLocal imulR64R64Effect_local, by lift_reads [imulR64R64Effect, imulFlags], by lift_closed, by lift_params,
     by lift_components [imulR64R64Effect_components]⟩
 
+theorem imulR16M16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (imulR16M16Effect p len dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []
+      [.reg dst, .flags, .rip] :=
+  ⟨.ofLocal imulR16M16Effect_local, by lift_reads [imulR16M16Effect, imulFlags], by lift_closed, by lift_params,
+    by lift_components [imulR16M16Effect_components]⟩
+
 theorem imulR32M32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (imulR32M32Effect p len dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []
       [.reg dst, .flags, .rip] :=
@@ -65,6 +71,12 @@ theorem imulR64R64Imm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitV
   ⟨.ofLocal imulR64R64Imm8Effect_local, by lift_reads [imulR64R64Imm8Effect, imulFlags], by lift_closed, by lift_params,
     by lift_components [imulR64R64Imm8Effect_components]⟩
 
+theorem imulR16M16Imm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (imm : BitVec 8) :
+    EffectFootprint (σ := σ) p (imulR16M16Imm8Effect p len dst am imm) (([.gpr dst] : List Reg) ++ addrRegs am) []
+      [.reg dst, .flags, .rip] :=
+  ⟨.ofLocal imulR16M16Imm8Effect_local, by lift_reads [imulR16M16Imm8Effect, imulFlags], by lift_closed, by lift_params,
+    by lift_components [imulR16M16Imm8Effect_components]⟩
+
 theorem imulR32M32Imm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (imm : BitVec 8) :
     EffectFootprint (σ := σ) p (imulR32M32Imm8Effect p len dst am imm) (addrRegs am) []
       [.reg dst, .flags, .rip] :=
@@ -94,6 +106,12 @@ theorem imulR64R64Imm32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : Bit
       [.reg dst, .flags, .rip] :=
   ⟨.ofLocal imulR64R64Imm32Effect_local, by lift_reads [imulR64R64Imm32Effect, imulFlags], by lift_closed, by lift_params,
     by lift_components [imulR64R64Imm32Effect_components]⟩
+
+theorem imulR16M16Imm16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (imm : BitVec 16) :
+    EffectFootprint (σ := σ) p (imulR16M16Imm16Effect p len dst am imm) (([.gpr dst] : List Reg) ++ addrRegs am) []
+      [.reg dst, .flags, .rip] :=
+  ⟨.ofLocal imulR16M16Imm16Effect_local, by lift_reads [imulR16M16Imm16Effect, imulFlags], by lift_closed, by lift_params,
+    by lift_components [imulR16M16Imm16Effect_components]⟩
 
 theorem imulR32M32Imm32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (imm : BitVec 32) :
     EffectFootprint (σ := σ) p (imulR32M32Imm32Effect p len dst am imm) (addrRegs am) []
@@ -136,6 +154,12 @@ theorem imulR8NoRexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 
       [.reg 0, .flags, .rip] :=
   ⟨.ofLocal imulR8NoRexEffect_local, by lift_reads [imulR8NoRexEffect, imulWideFlags], by lift_closed, by lift_params,
     by lift_components [imulR8NoRexEffect_components]⟩
+
+theorem imulM16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (imulM16Effect p len am) (([.gpr 0, .gpr 2] : List Reg) ++ addrRegs am) []
+      [.reg 0, .reg 2, .flags, .rip] :=
+  ⟨.ofLocal imulM16Effect_local, by lift_reads [imulM16Effect, imulWideFlags], by lift_closed, by lift_params,
+    by lift_components [imulM16Effect_components]⟩
 
 theorem imulM32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
     EffectFootprint (σ := σ) p (imulM32Effect p len am) (([.gpr 0] : List Reg) ++ addrRegs am) []

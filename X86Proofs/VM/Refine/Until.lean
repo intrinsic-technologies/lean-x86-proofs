@@ -14,7 +14,7 @@ label of `stop`, and continue from the related location there with another argum
 - `Ahead.loop`: a counted loop. With an invariant `Inv n` (`n` iterations left), if each
   iteration runs along jumps back to the invariant with fewer left or to the exit `E`, the exit
   is reached. No UIR execution is needed: the count is the measure
-  (`BareMetalLiftExamples/Fib/Ranked.lean` proves Fib's loop in its layout so).
+  (a Fibonacci loop is proved in its layout so).
 - `Ahead.thread`: reaching a location set, then an execution of the thread from each of its
   locations, is an execution from the start.
 - `Layout.ahead_of_jump`: a UIR block that jumps, simulated, from a related location: a run along
@@ -271,7 +271,8 @@ theorem Layout.Rel.rebase {L : Layout P D fn π Ctx} {code : CodeMap} {c c' : Ct
 
 /-- **A layout with frames, rebased at the location's memory**: a location related in activation
 `fr` is related in `fr.rebase l.store`, when the frame's atoms (`hframe`: `fun _ => rfl` for a
-generated `frameAt`) and the core's at `u`'s label (`hcore`) do not read the memory at entry. -/
+lifted program's `frameAt`) and the core's at `u`'s label (`hcore`) do not read the memory at
+entry. -/
 theorem Layout.Rel.rebaseFrame {frameAt : Nat → Activation → List Refine.Atom}
     {doneAt : Activation → List Refine.Atom} {core : LayoutCore P D fn π Ctx} {code : CodeMap}
     {fr : Activation} {c : Ctx} {u : CFG.Location UValue UStore ULabel usig} {l : Loc}

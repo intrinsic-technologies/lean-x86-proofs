@@ -39,6 +39,12 @@ theorem mulR8NoRexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 6
   ⟨.ofLocal mulR8NoRexEffect_local, by lift_reads [mulR8NoRexEffect, mulFlags], by lift_closed, by lift_params,
     by lift_components [mulR8NoRexEffect_components]⟩
 
+theorem mulM16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (mulM16Effect p len am) (([.gpr 0, .gpr 2] : List Reg) ++ addrRegs am) []
+      [.reg 0, .reg 2, .flags, .rip] :=
+  ⟨.ofLocal mulM16Effect_local, by lift_reads [mulM16Effect, mulFlags], by lift_closed, by lift_params,
+    by lift_components [mulM16Effect_components]⟩
+
 theorem mulM32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
     EffectFootprint (σ := σ) p (mulM32Effect p len am) (([.gpr 0] : List Reg) ++ addrRegs am) []
       [.reg 0, .reg 2, .flags, .rip] :=

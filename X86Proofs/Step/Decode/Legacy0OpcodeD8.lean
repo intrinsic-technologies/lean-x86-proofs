@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `D8`: x87 arithmetic with ST(0) and `m32real` or ST(i)
 
 The one place that looks inside lean-x86's opcode-`D8` decoder (`Decode_Legacy_0_Opcode_D8`) and its
-form selection (`Select_Legacy_0_Opcode_D8`), architecture rule 5. The decoder is total (`SpecM`)
+form selection (`Select_Legacy_0_Opcode_D8`). The decoder is total (`SpecM`)
 and passes the opcode byte to the x87 forms (for FOP). For each register form
 (`mod = 3`) the library uses, a `selectLegacy0OpcodeD8_run_of_r<reg>[_rm<rm>]_register` lemma gives
 the form the selection picks, and a `decodeLegacy0OpcodeD8_run_of_…` lemma runs the decoder (from

@@ -3,6 +3,9 @@ import X86Proofs.Refine.Lemma.Store
 import X86Proofs.Lift.Reg
 import X86Proofs.Instructions.Cmp.Operation
 import X86Proofs.Instructions.Test.Generated.RR.Triple
+import X86Proofs.Instructions.And.Generated.RR.Triple
+import X86Proofs.Instructions.Or.Generated.RR.Triple
+import X86Proofs.Instructions.Xor.Generated.RR.Triple
 
 /-!
 # The values' normal form for refinement
@@ -15,15 +18,21 @@ normal form (`Lift/Eval.lean`) to compare a lifted program's values and conditio
   `x.toInt < y.toInt` (`slt`), SF = OF (`jge`) as `y.toInt ≤ x.toInt`; then, once read, ZF or
   SF ≠ OF (`jle`) as `x.toInt ≤ y.toInt` and CF or ZF (`jbe`) as `x.toNat ≤ y.toNat`. A UIR's
   `x.slt y`, `x.sle y`, `x.ult y` and `x.ule y` read the same way.
-- **Logic flags.** The flags of `test` (and `and`, `or`, `xor`): ZF as `x == 0`, SF as `x.msb`, CF
-  and OF clear (so SF ≠ OF is `x.msb`); `x &&& x` as `x` (`test r, r`).
+- **Logic flags.** The flags of `test`, `and`, `or` and `xor` (`testFlags`, `andFlags`, …): ZF as
+  `x == 0`, SF as `x.msb`, CF and OF clear (so SF ≠ OF is `x.msb`); `x &&& x` as `x`
+  (`test r, r`).
 - **Narrow values.** The low bits of an operation as the operation on the low bits (`+`, `-`, `*`,
   `&&&`, `|||`, `^^^`, `~~~`, negation, `<<<`; a 32-bit `lea`, or a 64-bit operation read at 32
-  bits), and the low bits of the low bits (`(v.get 64).setWidth 32` as `v.get 32`, a value widened
-  and narrowed back as itself), so that a layout's `low` atoms (`Atom.low`) rewrite them.
+  bits), and the low bits of the low bits (`(v.get 64).setWidth 32` as `v.get 32`,
+  `(x.setWidth 32).setWidth 8` as `x.setWidth 8`, a value widened and narrowed back as itself),
+  so that a layout's `low` atoms (`Atom.low`) rewrite them. A
+  partial register's write read back (`mergeGPR`: the low `k` bits after the low `n ≥ k` were
+  written are the written value's, `setWidth_mergeGPR`; bits 8–15 after the low byte was written,
+  and the low byte after bits 8–15 were, are the old ones).
 - **Loads.** Bits of a load, whole bytes of it, as the narrower load there
   (`extractLsb'_memLoad`, `Refine/Lemma/Store.lean`: a copy of 32-bit words as quadwords read back
-  as the words).
+  as the words). The low bits of a value shifted right, `(x >>> k).setWidth n` (a UIR's `extract`
+  and `toBytes`), as `extractLsb' k n x` (a byte of a wider store read back).
 - **Conditions** as propositions (`decide_eq_true_eq`, …).
 
 For `omega` (`refine_arith`, not in the normal form), `toInt_eq_biased` reads a signed number as an
@@ -188,6 +197,21 @@ variable {n : Nat} (x : BitVec n)
 @[refine_norm] theorem testFlags_CF : (testFlags x).CF.getD false = false := rfl
 @[refine_norm] theorem testFlags_OF : (testFlags x).OF.getD false = false := rfl
 
+@[refine_norm] theorem andFlags_ZF : (andFlags x).ZF.getD false = (x == 0) := rfl
+@[refine_norm] theorem andFlags_SF : (andFlags x).SF.getD false = x.msb := rfl
+@[refine_norm] theorem andFlags_CF : (andFlags x).CF.getD false = false := rfl
+@[refine_norm] theorem andFlags_OF : (andFlags x).OF.getD false = false := rfl
+
+@[refine_norm] theorem orFlags_ZF : (orFlags x).ZF.getD false = (x == 0) := rfl
+@[refine_norm] theorem orFlags_SF : (orFlags x).SF.getD false = x.msb := rfl
+@[refine_norm] theorem orFlags_CF : (orFlags x).CF.getD false = false := rfl
+@[refine_norm] theorem orFlags_OF : (orFlags x).OF.getD false = false := rfl
+
+@[refine_norm] theorem xorFlags_ZF : (xorFlags x).ZF.getD false = (x == 0) := rfl
+@[refine_norm] theorem xorFlags_SF : (xorFlags x).SF.getD false = x.msb := rfl
+@[refine_norm] theorem xorFlags_CF : (xorFlags x).CF.getD false = false := rfl
+@[refine_norm] theorem xorFlags_OF : (xorFlags x).OF.getD false = false := rfl
+
 end Logic
 
 attribute [refine_norm] BitVec.and_self Bool.bne_false beq_false
@@ -203,6 +227,12 @@ attribute [refine_norm] BitVec.and_self Bool.bne_false beq_false
 @[refine_norm] theorem setWidth_setWidth_self {n m : Nat} (x : BitVec n) (h : n ≤ m) :
     (x.setWidth m).setWidth n = x := by
   rw [BitVec.setWidth_setWidth_of_le _ h, BitVec.setWidth_eq]
+
+/-- The low `k` bits of a value's low `m` bits, `k ≤ m`, are its low `k` bits (a byte stored from
+a 32-bit register's arithmetic). -/
+@[refine_norm] theorem setWidth_setWidth_narrow {n m k : Nat} (x : BitVec n) (h : k ≤ m) :
+    (x.setWidth m).setWidth k = x.setWidth k :=
+  BitVec.setWidth_setWidth_of_le _ h
 
 section Low
 
@@ -232,9 +262,49 @@ end Low
 attribute [refine_norm] BitVec.setWidth_add BitVec.setWidth_mul BitVec.setWidth_not
   BitVec.setWidth_neg_of_le BitVec.setWidth_shiftLeft_of_le
 
+/-- The low `k` bits of a register after its low `n` bits were written (`mergeGPR`: a byte, a word,
+a doubleword zero-extended), `k ≤ n ≤ 64`, are the written value's. -/
+@[refine_norm] theorem setWidth_mergeGPR {k n : Nat} (v : BitVec n) (x : BitVec 64) (hk : k ≤ n)
+    (hn : n ≤ 64) : (mergeGPR n v x).setWidth k = v.setWidth k := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_setWidth, hi, decide_true, Bool.true_and]
+  unfold mergeGPR
+  split
+  · subst_vars
+    simp [BitVec.getLsbD_setWidth]
+    omega
+  · rw [getLsbD_setSlice _ _ _ _ _ (by omega)]
+    simp
+    intro h; omega
+
+attribute [refine_norm] extractLsb'_mergeGPR8 setWidth_setSlice_high
+
 /-! ### Loads -/
 
 attribute [refine_norm] extractLsb'_memLoad
+
+/-- Bits from bit `k` of a value, as a UIR's `extract k n` and `toBytes` write them,
+`(x >>> k).setWidth n`, are `extractLsb' k n x`, as a byte read back from a wider store is (and,
+at `k = 0`, `x.setWidth n`, below): one form for both. -/
+@[refine_norm] theorem setWidth_ushiftRight_eq_extractLsb' {w : Nat} (x : BitVec w) (k n : Nat) :
+    (x >>> k).setWidth n = x.extractLsb' k n := by
+  apply BitVec.eq_of_toNat_eq
+  simp [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, BitVec.extractLsb',
+    Nat.shiftRight_eq_div_pow]
+
+attribute [refine_norm] BitVec.ushiftRight_zero
+
+/-- Bits from bit 0 are the low bits: a narrow load of the low bytes of a stored 64-bit register
+(`mov [rsp+8], rax` … `add ecx, [rsp+8]`) is read as `extractLsb' 0 32` of the stored value
+(`memLoad_memStore_within`), which a UIR writes as the value's low 32 bits. After
+`extractLsb'_memLoad` (bits of a load that is still a load are the narrower load). -/
+@[refine_norm low] theorem extractLsb'_zero_eq_setWidth {w : Nat} (x : BitVec w) (n : Nat) :
+    x.extractLsb' 0 n = x.setWidth n := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth, Nat.zero_add, hi, decide_true,
+    Bool.true_and]
 
 /-! ### Conditions -/
 

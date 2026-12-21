@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `63`: `MOVSXD r, r/m32`
 
 The one place that looks inside lean-x86's opcode-`63` decoder (`Decode_Legacy_0_Opcode_63`) and its
-form selection (`Select_Legacy_0_Opcode_63`), architecture rule 5. The register form (`mod = 3`,
+form selection (`Select_Legacy_0_Opcode_63`). The register form (`mod = 3`,
 `MOVSXD_GPRv_GPRz`, `Instructions/Movsxd/Generated/RR32`) takes the operand size from the context;
 with a memory operand REX.W chooses between `MOVSXD_GPR64_MEMd_0` (a doubleword sign-extended to 64
 bits) and `MOVSXD_GPRz_MEMz` (a 32- or 16-bit copy), `Instructions/Movsxd/Generated/RM32`. For each

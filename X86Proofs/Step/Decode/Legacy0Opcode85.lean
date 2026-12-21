@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `85`: `TEST r/m, r`
 
 The one place that looks inside lean-x86's opcode-`85` decoder (`Decode_Legacy_0_Opcode_85`) and its
-form selection (`Select_Legacy_0_Opcode_85`), architecture rule 5. Several instruction folders use
+form selection (`Select_Legacy_0_Opcode_85`). Several instruction folders use
 the opcode, each through the lemmas here. For each ModRM case the library uses — `mod = 3`
 (`Instructions/Test/Generated/RR`) and a memory operand (`Instructions/Test/Generated/MR`) — a
 `selectLegacy0Opcode85_run_of_…` lemma gives the form the selection picks, and a

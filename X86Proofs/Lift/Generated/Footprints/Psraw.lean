@@ -1,5 +1,6 @@
 import X86Proofs.Lift.Footprint
 import X86Proofs.Instructions.Psraw.Generated.Imm8.Triple
+import X86Proofs.Instructions.Psraw.Generated.XM.Triple
 import X86Proofs.Instructions.Psraw.Generated.XX.Triple
 import X86Proofs.Lift.Sse
 
@@ -12,6 +13,12 @@ theorem psrawXmmXmmEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 
       [.xmm dst, .rip] :=
   ⟨.ofLocal psrawXmmXmmEffect_local, by lift_reads [psrawXmmXmmEffect, Operand.read_xmm128_get], by lift_closed, by lift_params,
     by lift_components [psrawXmmXmmEffect_components]⟩
+
+theorem psrawXmmM128Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (psrawXmmM128Effect p len dst am) (([.xmm dst] : List Reg) ++ addrRegs am) []
+      [.xmm dst, .rip] :=
+  ⟨.ofLocal psrawXmmM128Effect_local, by lift_reads [psrawXmmM128Effect, Operand.read_xmm128_get], by lift_closed, by lift_params,
+    by lift_components [psrawXmmM128Effect_components]⟩
 
 theorem psrawXmmImm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 8) :
     EffectFootprint (σ := σ) p (psrawXmmImm8Effect p len dst imm) ([.xmm dst]) []

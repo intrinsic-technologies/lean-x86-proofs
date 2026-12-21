@@ -213,6 +213,33 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
     Op.eval code (.exec p (fun s => s.RIP = p) (salR8ClNoRexEffect p len dst) R) args mem = some (⟨1, 0⟩, mem) :=
   Op.eval_exec_rip (by lift_no_mem [salR8ClNoRexEffect_components])
 
+@[cfg_eval] theorem_by salMEffect16_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
+    (EffectPart.flag .CF).value (salMEffect p len 16 am c t) t' = _ := by lift_value [salMEffect, shlFlags]
+
+@[cfg_eval] theorem_by salMEffect16_PF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
+    (EffectPart.flag .PF).value (salMEffect p len 16 am c t) t' = _ := by lift_value [salMEffect, shlFlags]
+
+@[cfg_eval] theorem_by salMEffect16_AF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
+    (EffectPart.flag .AF).value (salMEffect p len 16 am c t) t' = _ := by lift_value [salMEffect, shlFlags]
+
+@[cfg_eval] theorem_by salMEffect16_ZF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
+    (EffectPart.flag .ZF).value (salMEffect p len 16 am c t) t' = _ := by lift_value [salMEffect, shlFlags]
+
+@[cfg_eval] theorem_by salMEffect16_SF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
+    (EffectPart.flag .SF).value (salMEffect p len 16 am c t) t' = _ := by lift_value [salMEffect, shlFlags]
+
+@[cfg_eval] theorem_by salMEffect16_OF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
+    (EffectPart.flag .OF).value (salMEffect p len 16 am c t) t' = _ := by lift_value [salMEffect, shlFlags]
+
+@[cfg_eval ↓] theorem_by salMEffect16_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t : X86.State σ) :
+    (applyWrites t (salMEffect p len 16 am c t).writes).external = _ := by lift_value [salMEffect, shlFlags]
+
+@[cfg_eval ↓] theorem_by salMEffect16_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (salMEffect p len 16 am c) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [salMEffect, shlFlags]
+  · simp only [salMEffect_components]; rfl
+
 @[cfg_eval] theorem_by salMEffect32_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
     (EffectPart.flag .CF).value (salMEffect p len 32 am c t) t' = _ := by lift_value [salMEffect, shlFlags]
 
@@ -266,6 +293,15 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
   rewrite [Op.eval_exec_store fun _ => ?_]
   · lift_value [salMEffect, shlFlags]
   · simp only [salMEffect_components]; rfl
+
+@[cfg_eval ↓] theorem_by salMClEffect16_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t : X86.State σ) :
+    (applyWrites t (salMClEffect p len 16 am t).writes).external = _ := by lift_value [salMClEffect, salMEffect, shlFlags]
+
+@[cfg_eval ↓] theorem_by salMClEffect16_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (am : AddrMode) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (salMClEffect p len 16 am) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [salMClEffect, salMEffect, shlFlags]
+  · simp only [salMClEffect_components]; rfl
 
 @[cfg_eval ↓] theorem_by salMClEffect32_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t : X86.State σ) :
     (applyWrites t (salMClEffect p len 32 am t).writes).external = _ := by lift_value [salMClEffect, salMEffect, shlFlags]

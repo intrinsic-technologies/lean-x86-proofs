@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `01`: `ADD r/m, r`
 
 The one place that looks inside lean-x86's opcode-`01` decoder (`Decode_Legacy_0_Opcode_01`) and its
-form selection (`Select_Legacy_0_Opcode_01`), architecture rule 5. Several instruction folders use
+form selection (`Select_Legacy_0_Opcode_01`). Several instruction folders use
 the opcode, each through the lemmas here. For each ModRM case the library uses — `mod = 3`
 (`Instructions/Add/Generated/RR`) and a memory operand without LOCK
 (`Instructions/Add/Generated/MR`) — a
@@ -14,7 +14,7 @@ call of that form at `ip + 2`. For a new case, add the pair here (the decoder le
 `decode_modrm_form`).
 
 The `…_lock` pairs are the same cases with a LOCK prefix (`lock_prefix_present = true`),
-selecting the `<OP>_LOCK_…` form (the generated `…Lock` rows).
+selecting the `<OP>_LOCK_…` form (the `…Lock` modules).
 
 `Decode_Legacy_0`'s dispatch to this decoder is `decodeLegacy0_run_of_opcode01`
 (`Step/Decode/Legacy0.lean`).

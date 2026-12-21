@@ -26,6 +26,12 @@ theorem cmovR64R64Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 6
   ⟨LocalWith.atFlags (condHolds_congr cc) fun _ => cmovR64R64Effect_local, by lift_reads [cmovR64R64Effect, atFlags], by lift_closed, by lift_params,
     by lift_components [atFlags, cmovR64R64Effect_components]⟩
 
+theorem cmovR16M16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (cc : BitVec 4) :
+    EffectFootprint (σ := σ) p (atFlags (condHolds cc) (cmovR16M16Effect p len dst am)) (([.gpr dst, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) (condFlags cc)
+      [.reg dst, .rip] :=
+  ⟨LocalWith.atFlags (condHolds_congr cc) fun _ => cmovR16M16Effect_local, by lift_reads [cmovR16M16Effect, atFlags], by lift_closed, by lift_params,
+    by lift_components [atFlags, cmovR16M16Effect_components]⟩
+
 theorem cmovR32M32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) (cc : BitVec 4) :
     EffectFootprint (σ := σ) p (atFlags (condHolds cc) (cmovR32M32Effect p len dst am)) (([.gpr dst, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) (condFlags cc)
       [.reg dst, .rip] :=

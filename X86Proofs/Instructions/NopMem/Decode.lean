@@ -7,7 +7,7 @@ import X86Proofs.Step.Decode.Legacy1Opcode1F
 # Decoding `0F 1F /0` with a memory operand (`NOP_MEMv_0F1F`), after `66` / `2E` prefixes
 
 The multi-byte NOPs compilers emit for padding: `0F 1F /0` with a memory ModRM, possibly after
-operand-size (`66`) and CS (`2E`) prefixes (keccak: none, `66`, `66 2E`, `66 66 66 2E`,
+operand-size (`66`) and CS (`2E`) prefixes (e.g. none, `66`, `66 2E`, `66 66 66 2E`,
 `66 66 66 66 2E`).
 
 - `NopPrefix`: `66` or `2E`. `NopContext`: what the decode context after such prefixes satisfies

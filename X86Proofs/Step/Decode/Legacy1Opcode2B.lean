@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 2B`: `MOVNTPS`, `MOVNTPD m128, xmm`
 
 The one place that looks inside lean-x86's opcode-`2B` decoder (`Decode_Legacy_1_Opcode_2B`) and its
-form selection (`Select_Legacy_1_Opcode_2B`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_2B`). In 64-bit mode the selection
 picks, for `mod ≠ 3` only: without `66` and with SSE, `MOVNTPS_MEMdq_XMMps`; after `66` with SSE2,
 `MOVNTPD_MEMdq_XMMpd` (`Instructions/{Movntps,Movntpd}/Generated/MX`). For each, a
 `selectLegacy1Opcode2B_run_of_…` lemma gives the form the selection picks, and a

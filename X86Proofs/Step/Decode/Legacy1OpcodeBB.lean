@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F BB`: `BTC r/m, r`
 
 The one place that looks inside lean-x86's opcode-`BB` decoder (`Decode_Legacy_1_Opcode_BB`) and its
-form selection (`Select_Legacy_1_Opcode_BB`), architecture rule 5. The library uses the register
+form selection (`Select_Legacy_1_Opcode_BB`). The library uses the register
 form (`mod = 3`, `BTC_GPRv_GPRv`, `Instructions/Btc/Generated/RR`) and the memory form (`mod ≠ 3`,
 `BTC_MEMv_GPRv`, `Instructions/Btc/Generated/MR`) and its LOCK form (`BTC_LOCK_MEMv_GPRv`,
 `MRLock`), whose register bit offset also moves the address (`bitStringOffset`). For each, a

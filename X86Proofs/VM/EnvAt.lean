@@ -3,20 +3,23 @@ import X86Proofs.VM.Env
 /-!
 # A fragment at a binary: its residual obligations and its recursive groups
 
-`lift.py --registry` instantiates each registered contract at a binary's image (`M.Specs`).
-A contract that assumes the rest of the image through a
-fragment `Γ` (`VM/Env.lean`) takes `(hlinked : Γ.Linked π img.code) (henv : Γ.Holds img π)`:
+The lift of a binary with the registry instantiates at the binary's image (`M.Specs`) the
+registered contracts it can discharge there. A contract that assumes the rest of the image through
+a fragment `Γ` (`VM/Env.lean`) takes `(hlinked : Γ.Linked π img.code) (henv : Γ.Holds img π)`:
 
 - `hlinked` is `M.Image`'s `linked_<F>`, proved one fact at a time;
 - `henv` is `⟨i₁, …, iₙ, trivial⟩`, one term per callee: the instance of the callee's `source` when
-  the binary recalls the callee, else a **residual** obligation, a named hypothesis of the
-  instance, `(h_g : Satisfies image "g" (Γ.calleeSpec k image place_F))`.
+  `M.Specs` has that instance: stated before this one, or, for a ranked callee, a step of the
+  recursive group closed with it; else a **residual** obligation, a named hypothesis of the
+  instance, `(h_g : Satisfies image "g" (Γ.calleeSpec k image place_F))`. So a callee of the image
+  whose `source` has no instance there leaves such a hypothesis. A contract with a callee that is
+  no function of the image is not instantiated.
 
 `calleeSpec Γ k` is the spec the fragment assumes of its `k`-th callee. The hypothesis is the
 `k`-th conjunct of `Γ.Holds image place_F` by unfolding alone (`Γ`, `List.drop` and `List.map` on
 a literal list), so the anonymous constructor takes it as it is, and no spec is written twice.
 
-**Recursive groups** (plan R10). A recursive function's registered contract is a ranked step
+**Recursive groups**. A recursive function's registered contract is a ranked step
 (`(n : Nat) (henv : Γ.HoldsBelow img π n)`, concluding `Satisfies img "f" (S.atRank rank n)`).
 `M.Specs` closes the steps of a group, whose fragments rank one another, together:
 

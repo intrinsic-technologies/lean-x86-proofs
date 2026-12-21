@@ -10,7 +10,8 @@ A call composes two contracts with frames (`FrameInfo.withFrame`, `VM/Frame.lean
 frame atoms at the call give the callee's entry atoms, and the callee's return atoms with the
 caller's frame at the call give the caller's frame after it. Both follow from the frames' literals
 (their depths, registers and slots), so a proof names the lemmas here and decides the literals'
-side conditions (`by decide`), never unpacking a frame atom by hand.
+side conditions (`by decide`), never unpacking a frame atom by hand
+.
 
 - **Frames as facts.** `FrameInfo.FrameOk`, `FrameInfo.StackOk`: a block frame's atoms
   (`frameAtoms_iff`) and the stack atoms (`stackAtoms_iff`) as structures; `doneAtoms_iff`, the

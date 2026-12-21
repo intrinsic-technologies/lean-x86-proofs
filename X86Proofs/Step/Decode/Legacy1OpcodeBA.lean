@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F BA`: group 8, `BT`/`BTS`/`BTR`/`BTC r/m, imm8`
 
 The one place that looks inside lean-x86's opcode-`BA` decoder (`Decode_Legacy_1_Opcode_BA`) and its
-form selection (`Select_Legacy_1_Opcode_BA`), architecture rule 5. Group 8: the ModRM `reg` digit
+form selection (`Select_Legacy_1_Opcode_BA`). Group 8: the ModRM `reg` digit
 picks BT (`/4`), BTS (`/5`), BTR (`/6`) or BTC (`/7`) with an immediate bit offset, for a register
 (`mod = 3`, `<OP>_GPRv_IMMb`, `Instructions/<Op>/Generated/Imm8`) or a memory bit base
 (`<OP>_MEMv_IMMb`, `MImm8`; BTS, BTR and BTC without a LOCK prefix, whose LOCK forms are separate).
@@ -14,7 +14,7 @@ the ModRM fetch at `ip + 1`, `ip` the second opcode byte's address) to the call 
 `ip + 2`.
 
 The `…_lock` pairs are the same cases with a LOCK prefix (`lock_prefix_present = true`),
-selecting the `<OP>_LOCK_…` form (the generated `…Lock` rows).
+selecting the `<OP>_LOCK_…` form (the `…Lock` modules).
 
 The dispatch to this decoder is `decodeLegacy1_run_of_opcodeBA` (`Step/Escape.lean`).
 -/

@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F F1`: `PSLLW` (count in `xmm/m128`)
 
 The one place that looks inside lean-x86's opcode-`F1` decoder (`Decode_Legacy_1_Opcode_F1`) and its
-form selection (`Select_Legacy_1_Opcode_F1`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_F1`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PSLLW_XMMdq_XMMdq` for `mod = 3` and `PSLLW_XMMdq_MEMdq` otherwise
 (`Instructions/Psllw/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Psllw/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeF1_run_of_…` lemma gives

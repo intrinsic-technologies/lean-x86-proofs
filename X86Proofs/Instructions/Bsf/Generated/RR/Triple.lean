@@ -119,6 +119,76 @@ theorem bsf_r64_r64_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
     (by rw [bsfR64R64Effect_components]; simp [Component.Covers]) _)
     (bsf_r64_r64_effect_step p rex hrex modrm hmod)
 
+theorem bsf_r64_r64_f3_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧ BsfDefined ((Operand.reg (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) : Operand 64).read s))
+      (codeRange p ([0xF3, rex, 0x0F, 0xBC, modrm]))
+      (bsfR64R64Effect p 5 (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
+        (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))) := by
+  have hr := hrex.rexPrefix
+  rintro s h hcode ⟨hp, -⟩
+  subst hp
+  have hlow : s.RIP.toNat + 5 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  have hstep := bsf_r_r_step s h [0xF3, rex] (by simp [scanPrefix_f3, hr.scanPrefix]) (by simp) 64 (.inl rfl)
+    (by rw [scanContext_f3_rex _ _ hr]; exact hrex.operand_size s.DS)
+    (by rw [scanContext_f3_rex _ _ hr]; rfl) (by rw [scanContext_f3_rex _ _ hr]; rfl) modrm hmod
+    hcode.bytesAt hlow
+  simp only [scanContext_f3_rex _ _ hr] at hstep
+  have hdst : gprNumber (repRexContext s.DS rex.toBitVec).rex_r4
+      (repRexContext s.DS rex.toBitVec).rex_r3 (modrmReg modrm) =
+      (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm)) := rfl
+  have hsrc : gprNumber (repRexContext s.DS rex.toBitVec).rex_b4
+      (repRexContext s.DS rex.toBitVec).rex_b3 (modrmRm modrm) =
+      (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) := rfl
+  rw [hdst, hsrc] at hstep
+  refine ⟨_, hstep, ReadyToStep.afterStep_writeOutputs h _ _ _ _ _,
+    ⟨afterStep_writeOutputs_rip h _ _ _ _ _, ?_, StatusFlagsOutcome.allows_store ?_ _,
+      AgreesExcept.afterStep_writeOutputs s _ _ _ _ _⟩⟩
+  · show Operand.read _ _ = _
+    rw [Operand.read_afterStep]
+    simp only [Operand.read_writeOutputs_self, bitScanDest,
+      bsfSpec, mergeGPR_64]
+  · exact StatusFlagsOutcome.allows_ofStatusFlags _
+
+theorem bsf_r64_r64_f3_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧ BsfDefined ((Operand.reg (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) : Operand 64).read s))
+      (codeRange p ([0xF3, rex, 0x0F, 0xBC, modrm]))
+      (bsfR64R64Effect p 5 (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
+        (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))) := by
+  have hr := hrex.rexPrefix
+  refine StepExact.of_keeps (fun s h hcode hpre => ?_)
+    (fun _ _ => by simp [Component.isMem])
+  have hp := hpre.1
+  subst hp
+  have hlow : s.RIP.toNat + 5 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  have hstep := bsf_r_r_step s h [0xF3, rex] (by simp [scanPrefix_f3, hr.scanPrefix]) (by simp) 64 (.inl rfl)
+    (by rw [scanContext_f3_rex _ _ hr]; exact hrex.operand_size s.DS)
+    (by rw [scanContext_f3_rex _ _ hr]; rfl) (by rw [scanContext_f3_rex _ _ hr]; rfl) modrm hmod
+    hcode.bytesAt hlow
+  simp only [scanContext_f3_rex _ _ hr] at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem bsf_r64_r64_f3_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexWPrefix rex.toBitVec) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    Triple (fun s => s.RIP = p ∧ BsfDefined ((Operand.reg (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) : Operand 64).read s))
+      (codeRange p ([0xF3, rex, 0x0F, 0xBC, modrm]))
+      (Effect.post
+        (bsfR64R64Effect p 5 (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
+        (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)))) :=
+  Triple.of_effect (fun s _ => Effect.Avoids.of_noMem
+    (by rw [bsfR64R64Effect_components]; simp [Component.Covers]) _)
+    (bsf_r64_r64_f3_effect_step p rex hrex modrm hmod)
+
 theorem bsf_r32_r32_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) :
     StepEffect (σ := σ) (fun s => s.RIP = p)
@@ -253,6 +323,141 @@ theorem bsf_r32_r32_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
   Triple.of_effect (fun s _ => Effect.Avoids.of_noMem
     (by rw [bsfR32R32Effect_components]; simp [Component.Covers]) _)
     (bsf_r32_r32_rex_effect_step p rex hrex modrm hmod)
+
+theorem bsf_r32_r32_f3_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧ BsfDefined ((Operand.reg (gprNumber 0 0 (modrmRm modrm)) : Operand 32).read s))
+      (codeRange p ([0xF3, 0x0F, 0xBC, modrm]))
+      (bsfR32R32Effect p 4 (gprNumber 0 0 (modrmReg modrm))
+        (gprNumber 0 0 (modrmRm modrm))) := by
+  rintro s h hcode ⟨hp, -⟩
+  subst hp
+  have hlow : s.RIP.toNat + 4 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  have hstep := bsf_r_r_step s h [0xF3] (by simpa using scanPrefix_f3) (by simp) 32 (.inr rfl)
+    (by exact rfl)
+    (by rfl) (by rfl) modrm hmod
+    hcode.bytesAt hlow
+  dsimp only at hstep
+  have hdst : gprNumber (scanContext s.DS (PrefixSegments.ofState s) [0xF3]).rex_r4
+      (scanContext s.DS (PrefixSegments.ofState s) [0xF3]).rex_r3 (modrmReg modrm) =
+      (gprNumber 0 0 (modrmReg modrm)) := rfl
+  have hsrc : gprNumber (scanContext s.DS (PrefixSegments.ofState s) [0xF3]).rex_b4
+      (scanContext s.DS (PrefixSegments.ofState s) [0xF3]).rex_b3 (modrmRm modrm) =
+      (gprNumber 0 0 (modrmRm modrm)) := rfl
+  rw [hdst, hsrc] at hstep
+  refine ⟨_, hstep, ReadyToStep.afterStep_writeOutputs h _ _ _ _ _,
+    ⟨afterStep_writeOutputs_rip h _ _ _ _ _, ?_, StatusFlagsOutcome.allows_store ?_ _,
+      AgreesExcept.afterStep_writeOutputs s _ _ _ _ _⟩⟩
+  · show Operand.read _ _ = _
+    rw [Operand.read_afterStep]
+    simp only [Operand.read_writeOutputs_self, bitScanDest,
+      bsfSpec, mergeGPR_32]
+  · exact StatusFlagsOutcome.allows_ofStatusFlags _
+
+theorem bsf_r32_r32_f3_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧ BsfDefined ((Operand.reg (gprNumber 0 0 (modrmRm modrm)) : Operand 32).read s))
+      (codeRange p ([0xF3, 0x0F, 0xBC, modrm]))
+      (bsfR32R32Effect p 4 (gprNumber 0 0 (modrmReg modrm))
+        (gprNumber 0 0 (modrmRm modrm))) := by
+  refine StepExact.of_keeps (fun s h hcode hpre => ?_)
+    (fun _ _ => by simp [Component.isMem])
+  have hp := hpre.1
+  subst hp
+  have hlow : s.RIP.toNat + 4 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  have hstep := bsf_r_r_step s h [0xF3] (by simpa using scanPrefix_f3) (by simp) 32 (.inr rfl)
+    (by exact rfl)
+    (by rfl) (by rfl) modrm hmod
+    hcode.bytesAt hlow
+  dsimp only at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem bsf_r32_r32_f3_triple_of_bytes [Bindings] (p : BitVec 64) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    Triple (fun s => s.RIP = p ∧ BsfDefined ((Operand.reg (gprNumber 0 0 (modrmRm modrm)) : Operand 32).read s))
+      (codeRange p ([0xF3, 0x0F, 0xBC, modrm]))
+      (Effect.post
+        (bsfR32R32Effect p 4 (gprNumber 0 0 (modrmReg modrm))
+        (gprNumber 0 0 (modrmRm modrm)))) :=
+  Triple.of_effect (fun s _ => Effect.Avoids.of_noMem
+    (by rw [bsfR32R32Effect_components]; simp [Component.Covers]) _)
+    (bsf_r32_r32_f3_effect_step p modrm hmod)
+
+theorem bsf_r32_r32_f3_rex_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    StepEffect (σ := σ) (fun s => s.RIP = p ∧ BsfDefined ((Operand.reg (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) : Operand 32).read s))
+      (codeRange p ([0xF3, rex, 0x0F, 0xBC, modrm]))
+      (bsfR32R32Effect p 5 (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
+        (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))) := by
+  have hr := hrex.rexPrefix
+  rintro s h hcode ⟨hp, -⟩
+  subst hp
+  have hlow : s.RIP.toNat + 5 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  have hstep := bsf_r_r_step s h [0xF3, rex] (by simp [scanPrefix_f3, hr.scanPrefix]) (by simp) 32 (.inr rfl)
+    (by rw [scanContext_f3_rex _ _ hr]; exact hrex.operand_size s.DS)
+    (by rw [scanContext_f3_rex _ _ hr]; rfl) (by rw [scanContext_f3_rex _ _ hr]; rfl) modrm hmod
+    hcode.bytesAt hlow
+  simp only [scanContext_f3_rex _ _ hr] at hstep
+  have hdst : gprNumber (repRexContext s.DS rex.toBitVec).rex_r4
+      (repRexContext s.DS rex.toBitVec).rex_r3 (modrmReg modrm) =
+      (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm)) := rfl
+  have hsrc : gprNumber (repRexContext s.DS rex.toBitVec).rex_b4
+      (repRexContext s.DS rex.toBitVec).rex_b3 (modrmRm modrm) =
+      (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) := rfl
+  rw [hdst, hsrc] at hstep
+  refine ⟨_, hstep, ReadyToStep.afterStep_writeOutputs h _ _ _ _ _,
+    ⟨afterStep_writeOutputs_rip h _ _ _ _ _, ?_, StatusFlagsOutcome.allows_store ?_ _,
+      AgreesExcept.afterStep_writeOutputs s _ _ _ _ _⟩⟩
+  · show Operand.read _ _ = _
+    rw [Operand.read_afterStep]
+    simp only [Operand.read_writeOutputs_self, bitScanDest,
+      bsfSpec, mergeGPR_32]
+  · exact StatusFlagsOutcome.allows_ofStatusFlags _
+
+theorem bsf_r32_r32_f3_rex_effect_exact [Bindings] [MemoryModel σ] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    StepExact (σ := σ) (fun s => s.RIP = p ∧ BsfDefined ((Operand.reg (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) : Operand 32).read s))
+      (codeRange p ([0xF3, rex, 0x0F, 0xBC, modrm]))
+      (bsfR32R32Effect p 5 (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
+        (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm))) := by
+  have hr := hrex.rexPrefix
+  refine StepExact.of_keeps (fun s h hcode hpre => ?_)
+    (fun _ _ => by simp [Component.isMem])
+  have hp := hpre.1
+  subst hp
+  have hlow : s.RIP.toNat + 5 ≤ memoryLimit σ := by
+    have := hcode.below (by simp) (by simp)
+    simp only [List.length_cons, List.length_nil] at this
+    omega
+  have hstep := bsf_r_r_step s h [0xF3, rex] (by simp [scanPrefix_f3, hr.scanPrefix]) (by simp) 32 (.inr rfl)
+    (by rw [scanContext_f3_rex _ _ hr]; exact hrex.operand_size s.DS)
+    (by rw [scanContext_f3_rex _ _ hr]; rfl) (by rw [scanContext_f3_rex _ _ hr]; rfl) modrm hmod
+    hcode.bytesAt hlow
+  simp only [scanContext_f3_rex _ _ hr] at hstep
+  exact ⟨_, hstep, rfl⟩
+
+theorem bsf_r32_r32_f3_rex_triple_of_bytes [Bindings] (p : BitVec 64) (rex : UInt8)
+    (hrex : RexNoWPrefix rex.toBitVec) (modrm : UInt8)
+    (hmod : modrmMod modrm = 3) :
+    Triple (fun s => s.RIP = p ∧ BsfDefined ((Operand.reg (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)) : Operand 32).read s))
+      (codeRange p ([0xF3, rex, 0x0F, 0xBC, modrm]))
+      (Effect.post
+        (bsfR32R32Effect p 5 (gprNumber 0 (rexR rex.toBitVec) (modrmReg modrm))
+        (gprNumber 0 (rexB rex.toBitVec) (modrmRm modrm)))) :=
+  Triple.of_effect (fun s _ => Effect.Avoids.of_noMem
+    (by rw [bsfR32R32Effect_components]; simp [Component.Covers]) _)
+    (bsf_r32_r32_f3_rex_effect_step p rex hrex modrm hmod)
 
 theorem bsf_r16_r16_effect_step [Bindings] [MemoryModel σ] (p : BitVec 64) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) :

@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `D9`: x87 loads, constants, control and the one-operand operations
 
 The one place that looks inside lean-x86's opcode-`D9` decoder (`Decode_Legacy_0_Opcode_D9`) and
-its form selection (`Select_Legacy_0_Opcode_D9`), architecture rule 5. The decoder may diverge
+its form selection (`Select_Legacy_0_Opcode_D9`). The decoder may diverge
 (`PartialSpecM`) and passes the opcode byte to the x87 forms (for FOP). For each register form
 (`mod = 3`) the library uses, a `selectLegacy0OpcodeD9_run_of_r<reg>[_rm<rm>]_register` lemma gives
 the form the selection picks, and a `decodeLegacy0OpcodeD9_run_of_…` lemma runs the decoder (from

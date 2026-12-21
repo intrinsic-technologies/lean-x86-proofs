@@ -358,19 +358,18 @@ def movM8R8NoRexA32Effect (p : BitVec 64) (len : Nat) (src : BitVec 3) (am : Add
   storeEffect p len (fun s => am.addr32 s (p + BitVec.ofNat 64 len))
     fun s => (Operand.byteReg src).read s
 
-theorem mov_m8_r8_norex_effect_step [Bindings] (p : BitVec 64)
-    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
-    StepEffect (StorePre p (2 + am.tail.length)
-        (fun s => am.addr s (p + BitVec.ofNat 64 (2 + am.tail.length))) 1)
+theorem mov_m8_r8_norex_effect_step_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepEffect (σ := σ) (DataStorePre p (fun s => am.addr s (p + BitVec.ofNat 64 (2 + am.tail.length))) 1)
       (codeRange p (0x88 :: am.modrm reg :: am.tail))
       (movM8R8NoRexEffect p (2 + am.tail.length) reg am) :=
-  StepEffect.of_store (n := 8) (by decide) (by decide) _ _
+  StepEffect.of_store_data (n := 8) (by decide) (by decide) _ _ (fun _ h => h)
     fun s h hcode hpre => by
-      obtain ⟨hp, hw, _⟩ := hpre
+      obtain ⟨hp, hw⟩ := hpre
       subst hp
-      have hlow : s.RIP.toNat + (2 + am.tail.length) ≤ 2^32 := by
+      have hlow : s.RIP.toNat + (2 + am.tail.length) ≤ memoryLimit σ := by
         have := am.tail_length_le
-        have := hcode.low (by simp) (by simp; omega)
+        have := hcode.below (by simp) (by simp; omega)
         simp only [List.length_cons] at this
         omega
       have hstep := mov_m8_r8_gpr8_step s h [] (by simp)
@@ -378,13 +377,48 @@ theorem mov_m8_r8_norex_effect_step [Bindings] (p : BitVec 64)
         (by rfl) (by rfl)
         (by rfl) reg am hv
         (by exact (AddrContext.legacy _ am hx hb).toSeg)
-        hcode.bytesAt hlow (by exact hw.writable)
+        hcode.bytesAt hlow (by exact hw)
       dsimp only at hstep
       have hsrc : Operand.gpr8 (gprNumber (scanContext s.DS (PrefixSegments.ofState s) []).rex_r4
           (scanContext s.DS (PrefixSegments.ofState s) []).rex_r3 reg)
           (byteRex (scanContext s.DS (PrefixSegments.ofState s) [])) = Operand.byteReg reg := rfl
       rw [hsrc] at hstep
       exact hstep
+
+theorem mov_m8_r8_norex_effect_exact_data [Bindings] [MemoryModel σ] [DataModel σ]
+    (p : BitVec 64) (reg : BitVec 3) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepExact (σ := σ) (DataStorePre p (fun s => am.addr s (p + BitVec.ofNat 64 (2 + am.tail.length))) 1)
+      (codeRange p (0x88 :: am.modrm reg :: am.tail))
+      (movM8R8NoRexEffect p (2 + am.tail.length) reg am) :=
+  StepExact.of_store_data _ _
+    fun s h hcode hpre => by
+      obtain ⟨hp, hw⟩ := hpre
+      subst hp
+      have hlow : s.RIP.toNat + (2 + am.tail.length) ≤ memoryLimit σ := by
+        have := am.tail_length_le
+        have := hcode.below (by simp) (by simp; omega)
+        simp only [List.length_cons] at this
+        omega
+      have hstep := mov_m8_r8_gpr8_step s h [] (by simp)
+        (by simp)
+        (by rfl) (by rfl)
+        (by rfl) reg am hv
+        (by exact (AddrContext.legacy _ am hx hb).toSeg)
+        hcode.bytesAt hlow (by exact hw)
+      dsimp only at hstep
+      have hsrc : Operand.gpr8 (gprNumber (scanContext s.DS (PrefixSegments.ofState s) []).rex_r4
+          (scanContext s.DS (PrefixSegments.ofState s) []).rex_r3 reg)
+          (byteRex (scanContext s.DS (PrefixSegments.ofState s) [])) = Operand.byteReg reg := rfl
+      rw [hsrc] at hstep
+      exact hstep
+
+theorem mov_m8_r8_norex_effect_step [Bindings] (p : BitVec 64)
+    (reg : BitVec 3) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :
+    StepEffect (StorePre p (2 + am.tail.length)
+        (fun s => am.addr s (p + BitVec.ofNat 64 (2 + am.tail.length))) 1)
+      (codeRange p (0x88 :: am.modrm reg :: am.tail))
+      (movM8R8NoRexEffect p (2 + am.tail.length) reg am) :=
+  (mov_m8_r8_norex_effect_step_data p reg am hv hx hb).mono_pre fun _ h => h.data
 
 theorem mov_m8_r8_norex_triple_of_bytes [Bindings] (p : BitVec 64)
     (reg : BitVec 3) (am : AddrMode) (hv : am.Valid) (hx : am.rexX = 0) (hb : am.rexB = 0) :

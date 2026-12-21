@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F 75`: `PCMPEQW`
 
 The one place that looks inside lean-x86's opcode-`75` decoder (`Decode_Legacy_1_Opcode_75`) and its
-form selection (`Select_Legacy_1_Opcode_75`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_75`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PCMPEQW_XMMdq_XMMdq` for `mod = 3` and `PCMPEQW_XMMdq_MEMdq`
 otherwise (`Instructions/Pcmpeqw/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Pcmpeqw/Generated/{MM,MMem}`). For each, a `selectLegacy1Opcode75_run_of_…` lemma

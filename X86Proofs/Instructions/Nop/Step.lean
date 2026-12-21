@@ -4,7 +4,7 @@ import X86Proofs.Program.Agrees
 import X86Proofs.Instructions.Nop.Decode
 
 /-!
-# Layer 3: NOP step theorems
+# NOP step theorems
 
 One step theorem per encoding, each with result `afterStep s len fun t => withNextIP t (RIP + len)`:
 - `nop_step`: `90` (no prefix).
@@ -62,7 +62,7 @@ theorem AgreesExcept.afterStep_withNextIP [MemoryLayout σ] (s : X86.State σ) (
     | df => rfl
   · simp only [fixedPart, afterStep, finishStep, withNextIP, afterFetches, beforeFetch, resetStepFields]
 
-/-- Layer 3 for `nop` (`90`): one `step` only moves RIP to RIP + 1. -/
+/-- The step of `nop` (`90`): one `step` only moves RIP to RIP + 1. -/
 theorem nop_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s)
     (hcode : BytesAt s s.RIP [0x90]) (hlow : s.RIP.toNat + 1 ≤ memoryLimit σ) :
     X86.Machine.step s translation events =
@@ -74,7 +74,7 @@ theorem nop_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep
   exact step_none_legacy0 s _ h 0x90 [] (legacyOpcode_of_check _ ⟨by decide, by decide⟩)
     hcode hlow hdecode (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
 
-/-- Layer 3 for `66 90` (`xchg ax, ax`): one `step` only moves RIP to RIP + 2. -/
+/-- The step of `66 90` (`xchg ax, ax`): one `step` only moves RIP to RIP + 2. -/
 theorem nop_66_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s)
     (hcode : BytesAt s s.RIP [0x66, 0x90]) (hlow : s.RIP.toNat + 2 ≤ memoryLimit σ) :
     X86.Machine.step s translation events =
@@ -86,7 +86,7 @@ theorem nop_66_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToS
   exact step_66_legacy0 s _ h 0x90 [] (legacyOpcode_of_check _ ⟨by decide, by decide⟩)
     hcode hlow hdecode (in64BitMode_of_flatCode64 h.cpu.cs h.cpu.efer.lma)
 
-/-- Layer 3 for `nop r/m32` with a register operand (`0F 1F /0`, `mod = 3`): one `step` only
+/-- The step of `nop r/m32` with a register operand (`0F 1F /0`, `mod = 3`): one `step` only
 moves RIP to RIP + 3. -/
 theorem nop_r_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (modrm : UInt8)
     (hmod : modrmMod modrm = 3) (hreg : modrmReg modrm = 0)

@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F 66`: `PCMPGTD`
 
 The one place that looks inside lean-x86's opcode-`66` decoder (`Decode_Legacy_1_Opcode_66`) and its
-form selection (`Select_Legacy_1_Opcode_66`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_66`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PCMPGTD_XMMdq_XMMdq` for `mod = 3` and `PCMPGTD_XMMdq_MEMdq`
 otherwise (`Instructions/Pcmpgtd/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Pcmpgtd/Generated/{MM,MMem}`). For each, a `selectLegacy1Opcode66_run_of_…` lemma

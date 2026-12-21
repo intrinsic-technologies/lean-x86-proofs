@@ -1,7 +1,7 @@
 import X86Proofs.Program.ReadWrite.Stack
 
 /-!
-# Layer 2: PUSH r64
+# PUSH r64: form theorems
 
 - `push_r_form`: `PUSH_GPRv_50_0` (`50+r`, the register in the opcode's low three bits,
   extended by REX.B) at 64 bits: read the register, then `Operations.PUSH 64` (`push_operation`).
@@ -11,7 +11,7 @@ matter (lean-x86 computes the size from `rex_w` and the `66` prefix, not from th
 `operand_size`), so the form lemma asks for no `66` prefix only.
 
 - `push_r16_form`: the same with a `66` prefix and REX.W clear (operand size 16): push the low 16
-  bits of the register (`push16_operation`), for the generated `Instructions/Push/Generated/R16`.
+  bits of the register (`push16_operation`), for `Instructions/Push/Generated/R16`.
 
 `push_r_form` holds on any machine with a data and a stack model (`push_operation_data`);
 `push_r16_form` is the bare machine's.
@@ -31,7 +31,7 @@ variable {σ : Type} [PhysicalMemory σ]
   [events : Handle_Vectored_Event.Semantics σ]
 
 /--
-Layer 2 for `PUSH_GPRv_50_0` at 64 bits, on any machine with a data and a stack model. In 64-bit
+The form of `PUSH_GPRv_50_0` at 64 bits, on any machine with a data and a stack model. In 64-bit
 mode, with no `66` and no LOCK prefix, on a state ready for data accesses whose SS is a stack
 segment and with the 8 bytes at RSP - 8 writable in place, the form succeeds and equals: read
 register `opcode[2:0]` (extended by REX.B), set `Next_IP := ip`, and push the value (`pushState`).
@@ -92,7 +92,7 @@ theorem push_r_form_error [Bindings] (t : X86.State σ) (ip : BitVec 64)
 end Model
 
 /--
-Layer 2 for `PUSH_GPRv_50_0` at 16 bits (`66 50+r`, REX.W clear). As `push_r_form`, with the low 16
+The form of `PUSH_GPRv_50_0` at 16 bits (`66 50+r`, REX.W clear). As `push_r_form`, with the low 16
 bits of the register pushed at RSP - 2 (`pushState16`).
 -/
 theorem push_r16_form [Bindings] (t : RamState) (ip : BitVec 64) (ctx : Instruction_Context)

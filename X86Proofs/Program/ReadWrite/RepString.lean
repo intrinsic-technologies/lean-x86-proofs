@@ -4,12 +4,12 @@ import X86Proofs.Program.Compose
 /-!
 # REP string instructions: the iteration bookkeeping
 
-Shared by the `REP` and `REPE` string forms (`rep movsq` in `Instructions/Movs`, the rep_string
-and repe_string families). With the stride binding answering 1 (`Prelude.UnitStringStride`), one
-`step` of a `REP` form with RCX ≠ 0 is one iteration followed by `repCount` (RCX decremented, the
-repeat flag set to whether it is still non-zero); RIP stays on the instruction until RCX reaches
-0. The states between iterations have the repeat flag set, so they are `ReadyMidRep`, and frames
-are stated between the states with the flag cleared (`clearRep`).
+Shared by the `REP` and `REPE` string forms (`rep movsq` in `Instructions/Movs`, and the others).
+With the stride binding answering 1 (`Prelude.UnitStringStride`), one `step` of a `REP` form with
+RCX ≠ 0 is one iteration followed by `repCount` (RCX decremented, the repeat flag set to whether it
+is still non-zero); RIP stays on the instruction until RCX reaches 0. The states between iterations
+have the repeat flag set, so they are `ReadyMidRep`, and frames are stated between the states with
+the flag cleared (`clearRep`).
 
 - `repCount`, `repIterFlag`, `clearRep` and its lemmas, `ReadyMidRep.clear`, `ReadyMidRep.dataReady`,
   `ReadyMidRep.msr`; `repRexContext_rex_w`.

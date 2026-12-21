@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `AA`: `STOSB`, `REP STOSB` (`F3` and `F2`)
 
 The one place that looks inside lean-x86's opcode-`AA` decoder (`Decode_Legacy_0_Opcode_AA`) and its
-form selection (`Select_Legacy_0_Opcode_AA`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_0_Opcode_AA`). In 64-bit mode the selection
 picks `STOSB` without a REP prefix (`Instructions/Stos/Generated/Str`) and `REP_STOSB_0` after `F3`
 (`Instructions/Stos/Generated/Rep`), and `REP_STOSB_1` after `F2` (the same operation;
 `Instructions/Stos/Generated/RepF2`). For each form, a `selectLegacy0OpcodeAA_run_of_…` lemma gives

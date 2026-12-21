@@ -10,7 +10,7 @@ set, and in VMX non-root operation it may take a VM exit (descriptor-table exiti
 read the CR0 read shadow. `SysRegReadable s` rules both out: UMIP clear and not in VMX non-root
 operation; it is a precondition of those triples (UMIP is not fixed by `ReadyToStep`). `cr4UMIP_run`
 is lean-x86's `CR4.UMIP` read and `checkSTR_run` STR's checks (`Check_STR`); this file is the one
-that looks inside them (architecture rule 5).
+that looks inside them.
 -/
 
 namespace X86Proofs

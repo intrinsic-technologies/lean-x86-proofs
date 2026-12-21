@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `DB`: x87 `m32int`, `m80real`, FCMOVNB/NE/NBE/NU, FNCLEX, FNINIT, FUCOMI, FCOMI
 
 The one place that looks inside lean-x86's opcode-`DB` decoder (`Decode_Legacy_0_Opcode_DB`) and its
-form selection (`Select_Legacy_0_Opcode_DB`), architecture rule 5. The decoder is total (`SpecM`)
+form selection (`Select_Legacy_0_Opcode_DB`). The decoder is total (`SpecM`)
 and passes the opcode byte to the x87 forms (for FOP). For each register form
 (`mod = 3`) the library uses, a `selectLegacy0OpcodeDB_run_of_r<reg>[_rm<rm>]_register` lemma gives
 the form the selection picks, and a `decodeLegacy0OpcodeDB_run_of_…` lemma runs the decoder (from

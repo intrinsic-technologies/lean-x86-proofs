@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F 77`: `EMMS`
 
 The one place that looks inside lean-x86's opcode-`77` decoder (`Decode_Legacy_1_Opcode_77`) and
-its form selection (`Select_Legacy_1_Opcode_77`), architecture rule 5. The opcode has no ModRM byte:
+its form selection (`Select_Legacy_1_Opcode_77`). The opcode has no ModRM byte:
 the decoder passes the selection a zero byte. In 64-bit mode, without `66` and with MMX, the
 selection picks `EMMS` (`Instructions/Emms/Generated/Emms`), which the decoder runs at `ip + 1`
 (`ip` the second opcode byte's address).

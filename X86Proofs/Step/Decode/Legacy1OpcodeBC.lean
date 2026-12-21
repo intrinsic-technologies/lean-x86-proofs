@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F BC`: `BSF r, r/m`
 
 The one place that looks inside lean-x86's opcode-`BC` decoder (`Decode_Legacy_1_Opcode_BC`) and its
-form selection (`Select_Legacy_1_Opcode_BC`), architecture rule 5. The selection depends only on
+form selection (`Select_Legacy_1_Opcode_BC`). The selection depends only on
 `mod`: the register form (`mod = 3`, `BSF_GPRv_GPRv_0`, `Instructions/Bsf/Generated/RR`) and the
 memory form (`BSF_GPRv_MEMv_0`, `RM`). lean-x86 has no TZCNT, so `F3 0F BC` is BSF too. For each, a
 `selectLegacy1OpcodeBC_run_of_…` lemma gives the form the selection picks, and a

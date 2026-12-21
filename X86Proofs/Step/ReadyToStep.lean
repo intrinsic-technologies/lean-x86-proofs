@@ -56,7 +56,7 @@ structure ReadyToStep (s : X86.State σ) : Prop where
   cpu : CpuReady s
   /-- Active thread, no pending event, no debug trap, TF/RF clear. -/
   ready : Prelude.ExecutionReady s
-  /-- The CPUID features the generated decoders read are answered. -/
+  /-- The CPUID features the decoders read are answered. -/
   features : DecoderFeatures s
   /-- The memory model's own facts. -/
   model : MemoryModel.ModelReady s

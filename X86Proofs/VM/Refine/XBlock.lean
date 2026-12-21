@@ -6,7 +6,7 @@ import X86Proofs.Refine.FieldCarry
 
 `x86_block [lemmas] using h` runs a lifted function from one of its blocks as `x86_refine` runs it
 from a layout's label (`VM/Refine/Tactic.lean`, step 3), with the atoms of a hypothesis
-`h : Atom.All code args mem atoms` in place of a layout's: any atoms (a block's generated
+`h : Atom.All code args mem atoms` in place of a layout's: any atoms (a lifted program's
 `frameAt b fr` and the user's, say), so that a memory fact a layout cannot state (`readable`,
 `mem`, `words`) is carried through a block's stores as the tactic's own are.
 
@@ -178,6 +178,14 @@ def blockIntro (hName : Name) : TacticM (Nat × Expr × Expr) := do
     withMainContext (registerNames .rewrite names)
   return (b, code, atoms)
 
+/-- `e` with each read of a literal vector at a literal index (`#v[…][i]`, `Eval.getElem?`) replaced
+by the element read, which is not visited. -/
+def readLiterals (e : Expr) : MetaM Expr :=
+  Meta.transform e (pre := fun e => do
+    match ← Eval.getElem? e with
+    | some e' => return .done e'
+    | none => return .continue)
+
 /-- A carried atom's goal: by an assumption, else in the normal form (the stores' addresses read, a
 load read through them) a region through the stores (`regionAtom?`), the words, a read-only
 section, a field through the stores and frames that miss its read regions (`fieldOn`), or an
@@ -187,6 +195,11 @@ def carryAtom (S : Shared) (g : MVarId) : TacticM Bool := do
   let s ← saveState
   let ok ← try g.withContext do
       if ← tryClose g (evalTactic (← `(tactic| with_reducible assumption))) then return true
+      -- a register's atom is of the registers where the run stops, a literal: the register read
+      -- off it first, or the normal form is of every register, and `simp` then compares the
+      -- two vectors of registers by unfolding their values (a block that loads part of a word an
+      -- atom holds ran out of heartbeats here)
+      let g ← g.replaceTargetDefEq (← readLiterals (← instantiateMVars (← g.getType)))
       let some g' ← normGoal S g | return true
       g'.withContext do
         let ty := (← instantiateMVars (← g'.getType)).consumeMData
@@ -323,6 +336,8 @@ elab_rules : tactic
       let mut out := []
       for t in leaves.targets do
         match stops[t]? with
-        | some (A, M) => out := out ++ [← stopGoal S holds code atoms t A M]
+        | some (A, M) =>
+          P.set m!"carrying the atoms to where the run stops"
+          out := out ++ [← stopGoal S holds code atoms t A M]
         | none => out := out ++ [t]
       setGoals (out ++ leaves.left)

@@ -8,15 +8,15 @@ import X86Proofs.VM.Registry
 # `zero16`'s contracts
 
 `zero16` is `xor esi, esi; mov edx, 16; jmp memset`: a stub that zeroes 16 bytes through
-`memset`, by a tail call through a `plt32` relocation (`X86ProofsExamples`' `UserProofsProg`,
-where it was frozen by `userproofs.py add-fn`).
+`memset`, by a tail call through a `plt32` relocation (from a small test program).
 `Lifted/` is its frozen lift, with its fragment of its code (`Lifted.Fn.zero16.env`,
 `@[vm_env "zero16" frozen]`: it calls `memset`), and its certificate at every placement takes that
 fragment's hypotheses.
 
 Its contracts assume `memset`'s through fragments of that shape (`@[vm_env "zero16"]`), each callee
-naming the registered contract it assumes (`source`), which `M.Specs` instantiates at a binary that
-recalls `memset`:
+naming the registered contract it assumes (`source`). At a binary, `M.Specs` passes that
+contract's instance where it has one, and leaves a hypothesis about `memset` where it has none
+(`VM/EnvAt.lean`). The contracts:
 
 - `zero16_satisfies` (`zero16Spec`: `memset`'s flat contract for 16 zero bytes), from
   `memset_satisfies` (`zero16Env`): its block's step equation and `Satisfies.tail_exec`;
@@ -25,8 +25,8 @@ recalls `memset`:
   `Satisfies.of_tail_stub`, the registers the jump keeps by `rfl` on the step equation, the jump's
   registers' shape from the entry's (`abi_shape`).
 
-Both are `X86ProofsExamples/VM/UserProofsProg.lean`'s, on the frozen lift's names, with
-fragments in place of a binder about the callee.
+Both are stated on the frozen lift's names, with fragments in place of a binder about the
+callee.
 -/
 
 namespace X86Proofs.UserProofs.Zero16

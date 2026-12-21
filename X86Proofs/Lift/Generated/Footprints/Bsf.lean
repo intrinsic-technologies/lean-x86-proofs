@@ -1,6 +1,7 @@
 import X86Proofs.Lift.Footprint
 import X86Proofs.Instructions.Bsf.Generated.RM.Triple
 import X86Proofs.Instructions.Bsf.Generated.RR.Triple
+import X86Proofs.Lift.Div
 
 namespace X86Proofs.Lift
 
@@ -23,6 +24,12 @@ theorem bsfR64R64Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64
       [.reg dst, .flags, .rip] :=
   ⟨.ofLocal bsfR64R64Effect_local, by lift_reads [bsfR64R64Effect], by lift_closed, by lift_params,
     by lift_components [bsfR64R64Effect_components]⟩
+
+theorem bsfR16M16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (bsfR16M16Effect p len dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []
+      [.reg dst, .flags, .rip] :=
+  ⟨.ofLocal bsfR16M16Effect_local, by lift_reads [bsfR16M16Effect], by lift_closed, by lift_params,
+    by lift_components [bsfR16M16Effect_components]⟩
 
 theorem bsfR32M32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (bsfR32M32Effect p len dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []

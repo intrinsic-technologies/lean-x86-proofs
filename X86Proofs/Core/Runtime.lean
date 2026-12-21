@@ -7,7 +7,7 @@ import X86Proofs.Core.Hardware
 
 The one place that looks inside lean-x86's runtime helpers (`X86.Runtime.*`: `assert`,
 `BitSlice`, `Zero_Extend`, `assignSlice`, …, and their `X86.Helpers.Std.*` wrappers); every other
-file uses the lemmas below (architecture rule 5).
+file uses the lemmas below.
 
 A bitslice (`BitSlice.get`, `sliceInclusive`, `sliceHigh`, `sliceElement`), a
 concatenation (`concatBits`) and a slice assignment (`assignSlice`) are pure; their lemmas unfold

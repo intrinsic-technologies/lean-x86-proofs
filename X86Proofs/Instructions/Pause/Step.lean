@@ -2,10 +2,11 @@ import X86Proofs.Step.AfterStep
 import X86Proofs.Instructions.Pause.Decode
 
 /-!
-# Layer 3: PAUSE
+# PAUSE: step theorems
 
-`pause_step`: on any machine with a memory model, for any prefix list the scan covers with `F3`
-(`rep_prefix = 243`), outside VMX non-root operation, one `step` only moves RIP past the instruction (as a NOP:
+`pause_step`: on any machine with a memory model, for a prefix list of at most 13 bytes that the
+scan covers, whose repeat prefix in effect is `F3` (`rep_prefix = 243`) and that has no LOCK and no
+REX2, outside VMX non-root operation, one `step` only moves RIP past the instruction (as a NOP:
 `withNextIP`, whose step facts are `Instructions/Nop/Step.lean`'s).
 -/
 
@@ -13,7 +14,9 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-/-- Layer 3 for `PAUSE` (`F3 90`, any prefix list with `F3`): one `step` only moves RIP. -/
+/-- The step of `PAUSE` (`90` under a prefix list of at most 13 bytes that scans to
+`rep_prefix = 243`, no LOCK and no REX2, outside VMX non-root operation): one `step` only moves
+RIP. -/
 theorem pause_step {σ : Type} [PhysicalMemory σ] [Bindings]
     [translation : Translate_Linear_To_Physical.Semantics σ]
     [events : Handle_Vectored_Event.Semantics σ] [MemoryModel σ] (s : X86.State σ)

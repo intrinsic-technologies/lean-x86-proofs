@@ -23,8 +23,8 @@ import X86Proofs.VM.Bare
   (`Thread.Inside`: the same function, block and stack, and the rest of the body goes where the
   other's does; `Thread.block_simulates`). From a block's entry the two levels have the same
   executions (`Thread.Exec.instr`, `Thread.Exec.of_instr`), whatever the instruction counts: wrong
-  counts cost a later proof, never soundness. Ported from `Program.instrSem_simulates` and
-  `Program.sem_simulates_instr` (`CFG/Instruction.lean`).
+  counts cost a later proof, never soundness. These are the thread forms of
+  `Program.instrSem_simulates` and `Program.sem_simulates_instr` (`CFG/Instruction.lean`).
 -/
 
 namespace X86Proofs.VM

@@ -9,6 +9,10 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess
 
+variable {σ : Type} [PhysicalMemory σ]
+  [translation : X86.Helpers.Translate_Linear_To_Physical.Semantics σ]
+  [events : X86.Helpers.Handle_Vectored_Event.Semantics σ]
+
 def xorpdXmmM128SegEffect (p : BitVec 64) (len : Nat) (base : BitVec 64) (dst : BitVec 5)
     (am : AddrMode) (s : RamState) : Effect :=
   let a := (Operand.xmm dst : Operand 128).read s

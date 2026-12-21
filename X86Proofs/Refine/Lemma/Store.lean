@@ -7,13 +7,12 @@ import X86Proofs.Program.Compose
 The lemmas behind `Refine/Store.lean`'s facts, as `x86_refine` (`Refine/Tactic.lean`) uses them:
 
 - **Offsets** (what `x86_refine` decides by evaluation): an address as a base plus a literal
-  offset (`addr_self`, `addr_sub`, `addr_lit`); two offsets of one base apart
-  (`RangeApart.of_offsets`), an offset inside a region at another offset of the base
+  offset (`addr_self`, `addr_sub`, `addr_lit`) (two offsets of one base apart: by reflection,
+  `Refine/Sep/`), an offset inside a region at another offset of the base
   (`toNat_of_offsets`, `Readable.of_offsets`, …), two addresses inside two regions that are apart
   (`RangeApart.of_regions`, the regions' apartness proved once per pair).
 - **Apartness** (`RangeApart`, `Program/ReadWrite/Store.lean`): `RangeApart.of_diff`, two ranges
-  whose distances either way (modulo `2 ^ 64`) are at least the other's length, which decides two
-  offsets of one base by evaluation (`sub_sub_sub_left`, … write the distance as a literal);
+  whose distances either way (modulo `2 ^ 64`) are at least the other's length;
   `RangeApart.right_sub`, a range apart from a range is apart from its parts.
 - **Loads after stores** (simp set `store_norm`): the stored value at the same address and width
   (`memLoad_memStore_same`, `memLoad_memStore_eq` at an equal one), a narrower load inside it
@@ -56,6 +55,20 @@ theorem RangeApart.right_sub {a b : BitVec 64} {n m : Nat} (h : RangeApart a n b
   refine h i hi (off + j) (by omega) ?_
   rw [he, BitVec.add_assoc, BitVec.ofNat_add]
 
+/-- Two ranges that do not wrap around 2^64 are apart if one of them is empty or one ends before
+the other starts (`RangeApart.of_toNat`): a buffer that may be empty, and then anywhere, System V's
+`n = 0 ∨ apart` (`dischargeProp` tries it after `RangeApart.of_toNat`). -/
+theorem RangeApart.of_toNat_or_empty {a p : BitVec 64} {len codeLen : Nat}
+    (ha : a.toNat + len ≤ 2^64) (hp : p.toNat + codeLen ≤ 2^64)
+    (h : len = 0 ∨ codeLen = 0 ∨ a.toNat + len ≤ p.toNat ∨ p.toNat + codeLen ≤ a.toNat) :
+    RangeApart a len p codeLen := by
+  rcases h with h | h | h
+  · intro i hi
+    omega
+  · intro i _ j hj
+    omega
+  · exact RangeApart.of_toNat ha hp h
+
 /-! The distance between two offsets of one base, as an offset (for `RangeApart.of_diff`). -/
 
 theorem sub_sub_sub_left (x c d : BitVec 64) : x - c - (x - d) = d - c := by bv_omega
@@ -66,6 +79,13 @@ theorem sub_sub_self_left (x d : BitVec 64) : x - (x - d) = d := by bv_omega
 theorem sub_add_self_left (x d : BitVec 64) : x - (x + d) = 0 - d := by bv_omega
 theorem add_sub_self_right (x c : BitVec 64) : x + c - x = c := by bv_omega
 theorem sub_sub_self_right (x c : BitVec 64) : x - c - x = 0 - c := by bv_omega
+
+/-- Two offsets of one base apart by the distance between them, a literal (the engine `native`'s
+proofs, `Lemma/NativeMem.lean`; `x86_refine`'s own go through `Sep.reflect?`). -/
+theorem RangeApart.of_offsets {a b x c d : BitVec 64} {n k : Nat} (ha : a = x + c) (hb : b = x + d)
+    (h : n ≤ (d - c).toNat ∧ k ≤ (c - d).toNat) : RangeApart a n b k := by
+  subst ha hb
+  exact RangeApart.of_diff (by rwa [add_sub_add_left', add_sub_add_left'])
 
 /-! ### Offsets -/
 
@@ -87,13 +107,6 @@ theorem addr_add_of_offsets {a b x c d e : BitVec 64} (ha : a = x + c) (hb : b =
     (h : d - c = e) : b = a + e := by
   subst ha hb h
   bv_omega
-
-/-- Two offsets of one base are apart if their distances either way are at least the other's
-length (closed terms, decided by evaluation). -/
-theorem RangeApart.of_offsets {a b x c d : BitVec 64} {n k : Nat} (ha : a = x + c) (hb : b = x + d)
-    (h : n ≤ (d - c).toNat ∧ k ≤ (c - d).toNat) : RangeApart a n b k := by
-  subst ha hb
-  exact RangeApart.of_diff (by rwa [add_sub_add_left', add_sub_add_left'])
 
 /-- An offset `c` of a base inside the `len` bytes at its offset `d`, below 4 GiB, is the region's
 address plus the distance, as numbers. -/

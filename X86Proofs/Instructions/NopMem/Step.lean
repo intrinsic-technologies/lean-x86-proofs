@@ -3,7 +3,7 @@ import X86Proofs.Instructions.Nop.Step
 import X86Proofs.Instructions.NopMem.Decode
 
 /-!
-# Layer 3: multi-byte NOP step theorem
+# Multi-byte NOP step theorem
 
 `pre 0F 1F /0` with a memory operand given by an `AddrMode` `am` (without REX.B/X) and `pre` any
 run of `66` / `2E` prefixes (at most 7), the instruction `pre, 0F, 1F, am.modrm 0, am.tail`,
@@ -35,19 +35,21 @@ theorem getElem?_nopMem (pre : List UInt8) (modrm : UInt8) (tail : List UInt8) (
   rfl
 
 /--
-Layer 3 for the multi-byte NOP `pre 0F 1F /0` (`nop r/m`, `mod ≠ 3`), for any run `pre` of `66` /
+The step of the multi-byte NOP `pre 0F 1F /0` (`nop r/m`, `mod ≠ 3`), for any run `pre` of `66` /
 `2E` prefixes (at most 7) and any addressing shape `am` without REX.B/X, on any memory model. If
 the machine is ready to step and the instruction is at RIP below the model's limit, one `step`
 only moves RIP to RIP + its length.
 -/
 theorem nop_m_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s)
     (pre : List UInt8)
-    (hpre : ∀ p ∈ pre, NopPrefix p) (hlen : pre.length ≤ 7) (am : AddrMode) (hv : am.Valid)
-    (hb : am.rexB = 0) (hx : am.rexX = 0)
-    (hcode : BytesAt s s.RIP (pre ++ 0x0F :: 0x1F :: am.modrm 0 :: am.tail))
-    (hlow : s.RIP.toNat + nopMemLen pre am ≤ memoryLimit σ) :
+    (hpre : ∀ p ∈ pre, NopPrefix p) (hlen : pre.length ≤ 7) (am : AddrMode) (hv : am.Valid) :
+    (hb : am.rexB = 0) → (hx : am.rexX = 0) →
+    (hcode : BytesAt s s.RIP (pre ++ 0x0F :: 0x1F :: am.modrm 0 :: am.tail)) →
+    (hlow : s.RIP.toNat + nopMemLen pre am ≤ memoryLimit σ) →
     X86.Machine.step s translation events = some (.next (afterStep s (nopMemLen pre am) fun t =>
       withNextIP t (BitVec.add s.RIP (BitVec.ofNat 64 (nopMemLen pre am))))) := by
+  -- Keep the encoding hypotheses for callers. Fetching the tail uses no REX bits.
+  intro _ _ hcode hlow
   have hlowN : s.RIP.toNat + (pre.length + 3 + am.tail.length) ≤ memoryLimit σ := hlow
   have hlow' : s.RIP.toNat + (pre ++ 0x0F :: 0x1F :: am.modrm 0 :: am.tail).length ≤
       memoryLimit σ := by
@@ -59,19 +61,13 @@ theorem nop_m_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToSt
   have hc : BytesAt (beforeFetch s) (beforeFetch s).RIP
       (pre ++ 0x0F :: 0x1F :: am.modrm 0 :: am.tail) := hcode
   have hctx := nopContext_scan s.DS (PrefixSegments.ofState s) pre hpre
-  have hea := effectiveAddress_run_data (beforeFetch s) (pre.length + 4) h.fetchReady
-    am hv (scanContext s.DS (PrefixSegments.ofState s) pre) (hctx.addrContext am hb hx) hc hlow' (pre.length + 3)
-    (fun j _ => getElem?_nopMem _ _ _ j) (by simp; omega)
-    (by have := am.tail_length_le; omega)
+  have hf := fetchAddressBytes_run (beforeFetch s) (pre.length + 4) h.fetchReady
+    am hv hc hlow' (pre.length + 3) (fun j _ => getElem?_nopMem _ _ _ j)
+    (by simp; omega) (by have := am.tail_length_le; omega)
   rw [show pre.length + 4 + am.tail.length = nopMemLen pre am + 1 by simp only [nopMemLen]; omega]
-    at hea
-  replace hea : (Effective_Address 64 (scanContext s.DS (PrefixSegments.ofState s) pre) am.mod am.rm 1
-      (BitVec.add s.RIP (BitVec.ofNat 64 (pre.length + 3)))).run
-        (afterFetches (beforeFetch s) (pre.length + 4)) =
-      (.ok (am.offset (beforeFetch s), nullDataSegment (if am.isStack = true then s.SS else s.DS),
-        BitVec.add s.RIP (BitVec.ofNat 64 (nopMemLen pre am)), am.isRip, am.baseUsesRsp),
-        afterFetches (beforeFetch s) (nopMemLen pre am + 1)) := hea
-  rw [nop_m_form _ _ _ _ _ _ hctx.addr hctx.lock _ _ _ _ hea] at hdecode
+    at hf
+  rw [show (beforeFetch s).RIP = s.RIP from rfl] at hf
+  rw [nop_m_form _ _ _ _ _ _ hctx.addr hctx.lock _ hf] at hdecode
   apply eq_of_finishDecoded (fun t : X86.State σ => some (StepResult.next (finishStep t)))
   · exact h.ready.repeatClear
   exact step_scan_legacy1 s _ h pre 0x1F (am.modrm 0 :: am.tail) (nopPrefix_scanPrefix hpre)

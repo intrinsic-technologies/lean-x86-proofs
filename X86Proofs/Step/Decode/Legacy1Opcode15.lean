@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 15`: `UNPCKHPD`, `UNPCKHPS`
 
 The one place that looks inside lean-x86's opcode-`15` decoder (`Decode_Legacy_1_Opcode_15`) and its
-form selection (`Select_Legacy_1_Opcode_15`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_15`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `UNPCKHPD_XMMpd_XMMq` for `mod = 3` and `UNPCKHPD_XMMpd_MEMdq`
 otherwise (`Instructions/Unpckhpd/Generated/{XX,XM}`); without `66` and with SSE,
 `UNPCKHPS_XMMps_XMMdq` for `mod = 3` and `UNPCKHPS_XMMps_MEMdq` otherwise

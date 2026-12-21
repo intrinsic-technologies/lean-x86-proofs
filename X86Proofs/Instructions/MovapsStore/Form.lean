@@ -6,7 +6,7 @@ import X86Proofs.Instructions.MovStore.Form
 import X86Proofs.Instructions.Movaps.Operation
 
 /-!
-# Layer 2: `MOVAPS_MEMps_XMMps` (`0F 29 /r`, `mod ≠ 3`)
+# `MOVAPS_MEMps_XMMps` (`0F 29 /r`, `mod ≠ 3`): form theorems
 
 `movaps m128, xmm`: compute the address (`Effective_Address`, then
 `Handle_RIP_Relative_Address`), read the source XMM register (`reg`), pass the prefix checks (no
@@ -38,7 +38,7 @@ theorem mova_run {σ : Type} (s : X86.State σ) (x : BitVec 128) :
   rfl
 
 /--
-Layer 2 for `MOVAPS_MEMps_XMMps` (`0F 29 /r`, `mod ≠ 3`) through any segment (an FS/GS override or
+The form of `MOVAPS_MEMps_XMMps` (`0F 29 /r`, `mod ≠ 3`) through any segment (an FS/GS override or
 the flat data segment). As `movaps_m_xmm_form`, with the address computation returning segment
 `seg`, in which `addr`'s linear address is `lin` (`SegAccess`): `lin` a multiple of 16 and the 16
 bytes at `lin` writable in place, the form writes the `reg` XMM register there.
@@ -77,7 +77,7 @@ theorem movaps_m_xmm_seg_form [Bindings] (s t : RamState) (ip : BitVec 64)
   exact hwrite
 
 /--
-Layer 2 for `MOVAPS_MEMps_XMMps` (`0F 29 /r`, `mod ≠ 3`). In 64-bit mode, with SSE enabled,
+The form of `MOVAPS_MEMps_XMMps` (`0F 29 /r`, `mod ≠ 3`). In 64-bit mode, with SSE enabled,
 address size 64 and no `F2`/`F3`, LOCK or `66` prefix: if the address computation returns offset
 `off` through a flat data segment and leaves state `t`, RIP-relative handling gives `addr`, `addr`
 is a multiple of 16, and the 16 bytes at `addr` can be written in place (`MemWritable`), the form
@@ -100,7 +100,7 @@ theorem movaps_m_xmm_form [Bindings] (s t : RamState) (ip : BitVec 64) (ctx : In
     addr (SegAccess.flat isStack addr) ht hmode hsse halign hw
 
 /--
-Layer 2 for `MOVAPS_MEMps_XMMps` (`0F 29 /r`, `mod ≠ 3`) through any segment, on any machine with
+The form of `MOVAPS_MEMps_XMMps` (`0F 29 /r`, `mod ≠ 3`) through any segment, on any machine with
 a data model: as `movaps_m_xmm_seg_form`, the 16 bytes at `lin` writable in place
 (`DataWritable`; a 16-aligned 16-byte write never crosses a page).
 -/

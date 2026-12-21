@@ -13,6 +13,12 @@ theorem leaR64Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (
   ⟨.ofLocal leaR64Effect_local, by lift_reads [leaR64Effect, leaLen], by lift_closed, by lift_params,
     by lift_components [leaR64Effect_components]⟩
 
+theorem leaR16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (leaR16Effect p len dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []
+      [.reg dst, .rip] :=
+  ⟨.ofLocal leaR16Effect_local, by lift_reads [leaR16Effect, leaSpec], by lift_closed, by lift_params,
+    by lift_components [leaR16Effect_components]⟩
+
 theorem leaR32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (leaR32Effect p len dst am) (addrRegs am) []
       [.reg dst, .rip] :=

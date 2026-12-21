@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F B6`: `MOVZX r, r/m8`
 
 The one place that looks inside lean-x86's opcode-`B6` decoder (`Decode_Legacy_1_Opcode_B6`) and its
-form selection (`Select_Legacy_1_Opcode_B6`), architecture rule 5. The selection depends only on
+form selection (`Select_Legacy_1_Opcode_B6`). The selection depends only on
 `mod`: the register form (`mod = 3`, `MOVZX_GPRv_GPR8`, `Instructions/Movzx/Generated/RR8`) and the
 memory form (`MOVZX_GPRv_MEMb_1`, `RM8`). For each form, a `selectLegacy1OpcodeB6_run_of_…` lemma
 gives the form the selection picks, and a `decodeLegacy1OpcodeB6_run_of_…` lemma runs the decoder

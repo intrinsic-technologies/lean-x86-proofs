@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F C0`: `XADD r/m8, r8`
 
 The one place that looks inside lean-x86's opcode-`C0` decoder (`Decode_Legacy_1_Opcode_C0`) and its
-form selection (`Select_Legacy_1_Opcode_C0`), architecture rule 5. The selection depends on `mod`
+form selection (`Select_Legacy_1_Opcode_C0`). The selection depends on `mod`
 and the LOCK prefix: the register form (`mod = 3`, `XADD_GPR8_GPR8`,
 `Instructions/Xadd/Generated/R8`), the memory form without LOCK (`XADD_MEMb_GPR8`, `M8R8`) and the
 locked memory form (`XADD_LOCK_MEMb_GPR8`, `…_lock` below). For each form, a
@@ -13,7 +13,7 @@ locked memory form (`XADD_LOCK_MEMb_GPR8`, `…_lock` below). For each form, a
 second opcode byte's address) to the call of that form at `ip + 2`.
 
 The `…_lock` pairs are the same cases with a LOCK prefix (`lock_prefix_present = true`),
-selecting the `<OP>_LOCK_…` form (the generated `…Lock` rows).
+selecting the `<OP>_LOCK_…` form (the `…Lock` modules).
 
 The dispatch to this decoder is `decodeLegacy1_run_of_opcodeC0` (`Step/Escape.lean`).
 -/

@@ -164,7 +164,7 @@ theorem xorps_xmm_m128_seg_effect_step [Bindings] (p : BitVec 64) (r : SegReg)
   simp only [Operand.read_afterFetches, Operand.read_beforeFetch]
   rfl
 
-/-- The triple for `xorps xmm, m128` behind an FS/GS prefix (`64`/`65 0F 10 /r`, `mod ≠ 3`) at
+/-- The triple for `xorps xmm, m128` behind an FS/GS prefix (`64`/`65 0F 57 /r`, `mod ≠ 3`) at
 `p`, for `reg` 0–7 and an addressing shape needing no REX bit: the precondition adds the segment
 `r` ready with base `base`, the 16 bytes at `base + am.addr s (p + len)`, 16-byte aligned. -/
 theorem xorps_xmm_m128_seg_triple_of_bytes [Bindings] (p : BitVec 64) (r : SegReg)
@@ -200,7 +200,7 @@ theorem xorps_xmm_m128_rex_seg_effect_step [Bindings] (p : BitVec 64) (r : SegRe
   rfl
 
 /-- The triple for `xorps xmm, m128` behind an FS/GS prefix and a REX prefix
-(`64`/`65 rex 0F 10 /r`, `mod ≠ 3`) at `p`: any register and addressing shape. -/
+(`64`/`65 rex 0F 57 /r`, `mod ≠ 3`) at `p`: any register and addressing shape. -/
 theorem xorps_xmm_m128_rex_seg_triple_of_bytes [Bindings] (p : BitVec 64) (r : SegReg)
     (base : BitVec 64) (rex : UInt8) (hrex : RexPrefix rex.toBitVec) (reg : BitVec 3)
     (am : AddrMode) (hv : am.Valid) (hx : rexX rex.toBitVec = am.rexX)

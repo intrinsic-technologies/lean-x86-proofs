@@ -98,6 +98,17 @@ theorem rolR8ClNoRexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec
   ⟨.ofLocal rolR8ClNoRexEffect_local, by lift_reads [rolR8ClNoRexEffect, rolR8NoRexEffect, rolFlags], by lift_closed, by lift_params,
     by lift_components [rolR8ClNoRexEffect_components]⟩
 
+theorem rolMEffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) :
+    EffectFootprint (σ := σ) p (rolMEffect p len 16 am c) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal rolMEffect_local16, by lift_reads [rolMEffect, rolFlags], by lift_closed, by lift_params,
+    by lift_components [rolMEffect_components]⟩
+
+theorem rolMEffect16_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (hc : c ≠ 0) :
+    ∀ f ∈ ([.CF, .OF] : List StatusFlag),
+      FlagFresh (σ := σ) [] (rolMEffect p len 16 am c) f := by
+  lift_fresh [rolMEffect, rolFlags]
+
 theorem rolMEffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) :
     EffectFootprint (σ := σ) p (rolMEffect p len 32 am c) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
       [.flags, .rip] :=
@@ -119,6 +130,12 @@ theorem rolMEffect64_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len 
     ∀ f ∈ ([.CF, .OF] : List StatusFlag),
       FlagFresh (σ := σ) [] (rolMEffect p len 64 am c) f := by
   lift_fresh [rolMEffect, rolFlags]
+
+theorem rolMClEffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (rolMClEffect p len 16 am) (([.gpr 1, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal rolMClEffect_local16, by lift_reads [rolMClEffect, rolMEffect, rolFlags], by lift_closed, by lift_params,
+    by lift_components [rolMClEffect_components]⟩
 
 theorem rolMClEffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
     EffectFootprint (σ := σ) p (rolMClEffect p len 32 am) (([.gpr 1, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []

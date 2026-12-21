@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `6B`: `IMUL r, r/m, imm8`
 
 The one place that looks inside lean-x86's opcode-`6B` decoder (`Decode_Legacy_0_Opcode_6B`) and
-its form selection (`Select_Legacy_0_Opcode_6B`), architecture rule 5. The selection depends only
+its form selection (`Select_Legacy_0_Opcode_6B`). The selection depends only
 on `mod`: the register form (`mod = 3`, `IMUL_GPRv_GPRv_IMMb`,
 `Instructions/Imul/Generated/RRImm8`) and the memory form (`IMUL_GPRv_MEMv_IMMb`,
 `Instructions/Imul/Generated/RMImm8`). For each, a `selectLegacy0Opcode6B_run_of_…` lemma gives the

@@ -12,16 +12,16 @@ with lean-x86's `Prelude` predicates, for bindings it takes as a parameter (lean
 production `Bindings` instance; `Prelude`'s predicates take the selected bindings):
 
 - `Prelude.SupportedIntegerMachineState bindings.processor s`,
-- `Prelude.SMRRUnblocked bindings s` and `Prelude.WriteBackMemoryType bindings s 0`: since
-  lean-x86 a9e7ed0 these read the live SMRR, MTRR and PAT registers, so they are hypotheses on the
-  starting state, not facts about the bindings,
+- `Prelude.SMRRUnblocked bindings s` and `Prelude.WriteBackMemoryType bindings s 0`: these read
+  the live SMRR, MTRR and PAT registers, so they are hypotheses on the starting state, not facts
+  about the bindings,
 - that the image is in memory (`∀ address byte, (address, byte) ∈ image → s.external[address]? =
-  some byte`, keccak's `ProgramLoaded`).
+  some byte`, a statement's `ProgramLoaded`).
 
 `EntryReady.of_supported` turns these into `EntryReady code s` (all three of the library's
 assumptions). It needs two more facts:
 
-- **The decoder's LZCNT query is answered** (`hlzcnt`). Every generated decoder reads six CPUID
+- **The decoder's LZCNT query is answered** (`hlzcnt`). The decoder reads six CPUID
   features. Five follow from `SupportedIntegerMachineState` (`DecoderFeatures.of_supported`):
   MMX, SSE, SSE2 and CMPXCHG16B share CPUID leaf 1 with the SSE report of `SupportedSSE`, and
   CET_SS (leaf 7, subleaf 0) is answered whenever the LAM report of `SupportedIntegerCPU`
@@ -46,9 +46,9 @@ theorem program_spec (bindings : Machine.Bindings) (hsmrr : SMRRUnblocked bindin
 `sec.bytes.toListFrom k n` evaluates to the literal bytes by `rfl` or `decide`, and
 `CodeIn.mono` moves to any sub-list of placed code. `toListFrom` looks a chunk up for every byte,
 by walking the chunk list, so far into a large section `chunked_toListFrom_eq_read` is the cheaper
-route: `chunkedRead` looks up each chunk the bytes span once (`tools/lift` places a block's code
-this way). For an image built with `codeRange` (keccak's current `CodeMap.ofBytes` images),
-`codeLow_codeRange` and `CodeLow.append` give the bound, and `codeRange_slice_subset` restricts.
+route: `chunkedRead` looks up each chunk the bytes span once (a lifted program places a block's
+code this way). For an image built with `codeRange`, `codeLow_codeRange` and `CodeLow.append` give
+the bound, and `codeRange_slice_subset` restricts.
 -/
 
 namespace X86Proofs

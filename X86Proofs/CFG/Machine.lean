@@ -16,12 +16,11 @@ and the routine theorems they give.
   (`AtBoundary`). `machineAnyReturn boundary` is the machine whose returns may also stop off the
   boundary: a lifted function's `ret` pops whatever is on the stack. `Simulation.toMachine` and
   `Simulation.toSegment` turn a simulation by it into one by the machine or by its segments.
-- **Simulations of a program.** `MachineSimulation` and `MachineSegmentSimulation` (lean-hashes'
-  `CFGSimulation` and `CFGSegmentSimulation`) are simulations of a program by the machine and by its
-  segments, built per block (`MachineSimulation.BlockSimulation`, `MachineSimulation.of_blocks`)
-  with the runner's `Advances` and `Returns` (`Outcome.MatchedByMachine`,
-  `Outcome.MatchedBySegment`). A call inside a block is matched through the callee's summary
-  (`Summary.matchedByMachine`, `Summary.matchedBySegment`).
+- **Simulations of a program.** `MachineSimulation` and `MachineSegmentSimulation` are simulations
+  of a program by the machine and by its segments, built per block
+  (`MachineSimulation.BlockSimulation`, `MachineSimulation.of_blocks`) with the runner's `Advances`
+  and `Returns` (`Outcome.MatchedByMachine`, `Outcome.MatchedBySegment`). A call inside a block is
+  matched through the callee's summary (`Summary.matchedByMachine`, `Summary.matchedBySegment`).
 - **Routine theorems.** `RoutineReturns.of_simulation`: a simulation of `hi` by the machine at the
   boundary of a call at `initial`, an execution of `hi`, and the output relation give the unique
   execution `Prelude.UniqueExecution` asks for. `RoutineResult` bundles the Prelude-level facts a
@@ -150,7 +149,7 @@ variable {Op : Nat → Type} {Label Value Store : Type} {signature : Label → N
   {post : Output Value Store results → RamState → Prop}
 
 /-- The machine implements `program`, through `R`, and returns through `boundary` with `post` when
-the program returns (lean-hashes' `CFGSimulation`). -/
+the program returns. -/
 abbrev MachineSimulation (program : Program Op Label signature results)
     (dialect : Dialect Op Value Store) (boundary : ReturnBoundary)
     (R : CFG.State Value Store Label signature results → RamState → Prop)
@@ -158,7 +157,7 @@ abbrev MachineSimulation (program : Program Op Label signature results)
   Simulation (machine boundary) (program.sem dialect) R post
 
 /-- The machine's segments implement `program`, through `R`, and reach a state with `post` when
-the program returns (lean-hashes' `CFGSegmentSimulation`; a callee inside its caller). -/
+the program returns (a callee inside its caller). -/
 abbrev MachineSegmentSimulation (program : Program Op Label signature results)
     (dialect : Dialect Op Value Store) (boundary : ReturnBoundary)
     (R : CFG.State Value Store Label signature results → RamState → Prop)
@@ -423,10 +422,9 @@ theorem of_agreesExcept {cs : List Component} (h : MachineInvariant original reg
 
 end MachineInvariant
 
-/-- What a routine's return concludes, in the shape of lean-hashes' statement: called from
-`initial`, the runner returns with least fuel `fuel` at the unique final state `final`, a supported
-machine state whose memory outside `regions` is as in `initial`, with the direction flag clear and
-`post final`. -/
+/-- What a routine's return concludes: called from `initial`, the runner returns with least fuel
+`fuel` at the unique final state `final`, a supported machine state whose memory outside `regions`
+is as in `initial`, with the direction flag clear and `post final`. -/
 def RoutineResult (bindings : Bindings) (initial : RamState) {n : Nat}
     (regions : Vector Prelude.MemoryRegion n) (post : RamState → Prop) : Prop :=
   ∃ fuel final, Prelude.UniqueExecution initial fuel final ∧

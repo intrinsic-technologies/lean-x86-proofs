@@ -6,10 +6,9 @@ import X86Proofs.Step.Memory
 # Fields: memory facts that say what they read
 
 A layout's atoms (`Refine/Atom.lean`) state registers, loads, words, regions and read-only bytes;
-none states an arbitrary proposition about memory, so a proof that needed one (a buffer's bytes as
-a specification's array, a record's header, a callee's summary of what it wrote) left layouts.
-A **field** is such a proposition, with the bytes it
-reads:
+none states an arbitrary proposition about memory (a buffer's bytes as a specification's array, a
+record's header, a callee's summary of what it wrote). A **field** is such a proposition, with the
+bytes it reads:
 
 - `AgreeOn reads m m'`: memories `m` and `m'` agree on the bytes of `reads`, byte `i` of a region
   `r` at `BitVec.ofNat 64 (r.start + i)` (as lean-x86's `MemoryRegion.HasBytes` indexes a region:
@@ -19,9 +18,10 @@ reads:
   memory that agrees with one where it holds on those bytes. Atom `.field F` states it
   (`Refine/Atom.lean`), so that a layout, `x86_block`'s hypothesis or a contract's atoms can.
 - **Carrying a field** is reading its bytes, as a load's are read: past a write frame whose regions
-  each of its read regions lies outside (`ReadsOutside`, `Outside` per region: `Field.produce`,
-  from `AgreeOn.of_frame`), and past a store whose bytes miss each of its read regions
-  (`ReadsMiss`, `RangeApart` per region: `Field.memStore`). Both are stated per region so that a
+  each of its read regions lies outside or is empty (`ReadsOutside`, `Outside` per region:
+  `Field.produce`, from `AgreeOn.of_frame`), and past a store whose bytes miss each of its read
+  regions (`ReadsMiss`, `RangeApart` per region, which an empty one holds of:
+  `Field.memStore`). Both are stated per region so that a
   tactic decides each as it decides a load's: `x86_refine` and `x86_block`
   (`Refine/Tactic.lean`'s `fieldOn`) carry a `.field` atom so, through a block's stores and the
   write frame of a call (`FrameInfo.Returned.written`).
@@ -207,10 +207,11 @@ theorem AgreeOn.memStore_cons {reads : List MemoryRegion} {m₁ m₂ : Ram} (h :
 
 /-! ### Carrying: past a frame, past a store -/
 
-/-- Each region of `reads`, as the bytes at `BitVec.ofNat 64 r.start`, lies outside `regions`
-(`Outside`): a write frame of `regions` keeps them (`AgreeOn.of_frame`). -/
+/-- Each region of `reads`, as the bytes at `BitVec.ofNat 64 r.start`, is empty or lies outside
+`regions` (`Outside`): a write frame of `regions` keeps them (`AgreeOn.of_frame`). An empty region
+(a list that may be empty, and then anywhere) has no byte to keep, wherever it is. -/
 def ReadsOutside (regions reads : List MemoryRegion) : Prop :=
-  ∀ r ∈ reads, Outside regions (BitVec.ofNat 64 r.start) r.size
+  ∀ r ∈ reads, r.size = 0 ∨ Outside regions (BitVec.ofNat 64 r.start) r.size
 
 /-- The `n` bytes at `a` miss each region of `reads`, as addresses (`RangeApart`, a load's test): a
 store there keeps them (`AgreeOn.of_memStore`). -/
@@ -221,21 +222,34 @@ def ReadsMiss (reads : List MemoryRegion) (a : BitVec 64) (n : Nat) : Prop :=
 theorem ReadsOutside.nil (regions : List MemoryRegion) : ReadsOutside regions [] :=
   fun _ h => nomatch h
 
-/-- One region more, outside the frame's regions. -/
-theorem ReadsOutside.cons {regions rs : List MemoryRegion} {s k : Nat}
-    (h : Outside regions (BitVec.ofNat 64 s) k) (t : ReadsOutside regions rs) :
+/-- One region more, empty or outside the frame's regions. -/
+theorem ReadsOutside.cons_or_empty {regions rs : List MemoryRegion} {s k : Nat}
+    (h : k = 0 ∨ Outside regions (BitVec.ofNat 64 s) k) (t : ReadsOutside regions rs) :
     ReadsOutside regions (⟨s, k⟩ :: rs) := by
   intro r hr
   rcases List.mem_cons.mp hr with rfl | hr
   · exact h
   · exact t r hr
 
+/-- One region more, outside the frame's regions. -/
+theorem ReadsOutside.cons {regions rs : List MemoryRegion} {s k : Nat}
+    (h : Outside regions (BitVec.ofNat 64 s) k) (t : ReadsOutside regions rs) :
+    ReadsOutside regions (⟨s, k⟩ :: rs) :=
+  .cons_or_empty (.inr h) t
+
+/-- One region more at an address, `⟨b.toNat, k⟩`: empty, or its `k` bytes at `b` outside the
+frame's regions (a list that may be empty, and then anywhere: a fact `n = 0 ∨ …`). -/
+theorem ReadsOutside.cons_toNat_or_empty {regions rs : List MemoryRegion} {b : BitVec 64}
+    {k : Nat} (h : k = 0 ∨ Outside regions b k) (t : ReadsOutside regions rs) :
+    ReadsOutside regions (⟨b.toNat, k⟩ :: rs) :=
+  .cons_or_empty (by rwa [BitVec.ofNat_toNat, BitVec.setWidth_eq]) t
+
 /-- One region more at an address, `⟨b.toNat, k⟩`, its `k` bytes at `b` outside the frame's
 regions. -/
 theorem ReadsOutside.cons_toNat {regions rs : List MemoryRegion} {b : BitVec 64} {k : Nat}
     (h : Outside regions b k) (t : ReadsOutside regions rs) :
     ReadsOutside regions (⟨b.toNat, k⟩ :: rs) :=
-  .cons (by rwa [BitVec.ofNat_toNat, BitVec.setWidth_eq]) t
+  .cons_toNat_or_empty (.inr h) t
 
 /-- No region: a store misses it. -/
 theorem ReadsMiss.nil (a : BitVec 64) (n : Nat) : ReadsMiss [] a n := fun _ h => nomatch h
@@ -265,12 +279,14 @@ private theorem outside_byte {regions : List MemoryRegion} {s : BitVec 64} {k i 
   rcases h.2 r hr with h' | h' <;> omega
 
 /-- **A write frame keeps the bytes outside its regions**: the memories before and after it agree
-on `reads` when each region of `reads` lies outside the frame's regions. -/
+on `reads` when each region of `reads` is empty or lies outside the frame's regions. -/
 theorem AgreeOn.of_frame {o m : Ram} {regions reads : List MemoryRegion}
     (hf : RamWriteFrame o m regions) (h : ReadsOutside regions reads) : AgreeOn reads o m := by
   intro r hr i hi
+  rcases h r hr with h0 | ho
+  · omega
   rw [BitVec.ofNat_add]
-  exact (hf.outside _ (outside_byte (h r hr) hi)).symm
+  exact (hf.outside _ (outside_byte ho hi)).symm
 
 /-- **A store keeps the bytes it misses**: the memories before and after a store agree on `reads`
 when its bytes miss each region of `reads`. -/

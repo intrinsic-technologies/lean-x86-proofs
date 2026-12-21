@@ -3,7 +3,7 @@ import X86Proofs.Program.ReadWrite.Store
 import X86Proofs.Instructions.Mov.Operation
 
 /-!
-# Layer 2: `MOV_MEMv_GPRv_1`, `MOV_MEMv_IMMz_1`, `MOV_MEMb_IMMb_1` (stores)
+# `MOV_MEMv_GPRv_1`, `MOV_MEMv_IMMz_1`, `MOV_MEMb_IMMb_1` (stores): form theorems
 
 `mov [mem], r` (`89 /r`), `mov [mem], imm` (`C7 /0 iz`) and `mov [mem], imm8` (`C6 /0 ib`), each
 with `mod ≠ 3`: compute the address (`Effective_Address`, then `Handle_RIP_Relative_Address`),
@@ -27,7 +27,7 @@ variable {σ : Type} [PhysicalMemory σ]
   [events : Handle_Vectored_Event.Semantics σ]
 
 /--
-Layer 2 for `MOV_MEMv_GPRv_1` (`89 /r`, `mod ≠ 3`) at operand size `n` (64 or 32). In 64-bit mode,
+The form of `MOV_MEMv_GPRv_1` (`89 /r`, `mod ≠ 3`) at operand size `n` (64 or 32). In 64-bit mode,
 at address size `asz` (64, or 32 after `67`) and with no LOCK prefix: if the address computation
 returns offset `off` through segment `seg` and leaves state `t`, RIP-relative handling gives `addr`,
 whose linear address in `seg` is `lin` (`SegAccess`: `addr` for a flat segment, `base + addr` for FS
@@ -81,8 +81,8 @@ theorem mov_m_r_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t
     spec_run [Logical_Mem_Write => hwrite]
 
 /--
-Layer 2 for `MOV_MEMv_GPRv_1` at operand size 16 (`66 89 /r`, `mod ≠ 3`): as `mov_m_r_form`, the low
-16 bits of the `reg` register stored to the 2 bytes at `addr`. The generated
+The form of `MOV_MEMv_GPRv_1` at operand size 16 (`66 89 /r`, `mod ≠ 3`): as `mov_m_r_form`, the low
+16 bits of the `reg` register stored to the 2 bytes at `addr`.
 `Instructions/Mov/Generated/MR` uses it.
 -/
 theorem mov_m16_r16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ)
@@ -116,7 +116,7 @@ theorem mov_m16_r16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} 
   spec_run [Logical_Mem_Write => hwrite]
 
 /--
-Layer 2 for `MOV_MEMv_IMMz_1` (`C7 /0 id`, `mod ≠ 3`) at operand size `n` (64 or 32). As
+The form of `MOV_MEMv_IMMz_1` (`C7 /0 id`, `mod ≠ 3`) at operand size `n` (64 or 32). As
 `mov_m_r_form` (any segment: the write is at `addr`'s linear address `lin`; any address size
 `asz`), except that the
 source is the 32-bit immediate fetched at `next` (the address after the displacement; state `t`
@@ -176,7 +176,7 @@ theorem mov_m_imm32_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} 
     spec_run [Logical_Mem_Write => hwrite]
 
 /--
-Layer 2 for `MOV_MEMv_IMMz_1` at operand size 16 (`66 C7 /0 iw`): as `mov_m_imm32_form`, with a
+The form of `MOV_MEMv_IMMz_1` at operand size 16 (`66 C7 /0 iw`): as `mov_m_imm32_form`, with a
 16-bit immediate and `Next_IP` = `next + 2`.
 -/
 theorem mov_m_imm16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t u : X86.State σ)
@@ -213,7 +213,7 @@ theorem mov_m_imm16_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} 
   spec_run [Logical_Mem_Write => hwrite]
 
 /--
-Layer 2 for `MOV_MEMb_IMMb_1` (`C6 /0 ib`, `mod ≠ 3`): as `mov_m_imm32_form`, with an 8-bit
+The form of `MOV_MEMb_IMMb_1` (`C6 /0 ib`, `mod ≠ 3`): as `mov_m_imm32_form`, with an 8-bit
 immediate written to one byte and `Next_IP` = `next + 1`.
 -/
 theorem mov_m8_imm8_form [Bindings] [MemoryModel σ] [DataModel σ] {asz : Int} (s t u : X86.State σ)

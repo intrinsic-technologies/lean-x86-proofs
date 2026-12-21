@@ -6,7 +6,7 @@ import X86Proofs.Instructions.MovLoad.Decode
 import X86Proofs.Instructions.MovLoad.Form
 
 /-!
-# Layer 3: `mov r, [mem]` step theorems
+# `mov r, [mem]` step theorems
 
 `REX 8B /r` with a memory operand given by an `AddrMode` (any of its shapes: `[base + disp]`,
 `[base + index * 2^scale + disp]`, `[rip + disp32]`), the instruction `rex, 8B, am.modrm reg,
@@ -84,7 +84,7 @@ theorem mov_rex_8B_memory_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X
     hcode hlow' hdecode (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `mov r64, [mem]` (`REX.W 8B /r`, `mod ≠ 3`), for any destination of the 16 registers
+The step of `mov r64, [mem]` (`REX.W 8B /r`, `mod ≠ 3`), for any destination of the 16 registers
 and any addressing shape `am` (REX.X and REX.B as `am` needs). If the machine is ready to step,
 the instruction is at RIP below the model's limit, and the 8 bytes at `am.addrAt s (3 + am.tail.length)` can be read
 (`DataReadable`; they may cross a page), one `step` loads them into the `reg` register (extended
@@ -106,7 +106,7 @@ theorem mov_r64_m64_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.Sta
     hx hb hcode hlow hread
 
 /--
-Layer 3 for `mov r32, [mem]` (`REX 8B /r` with W = 0, `mod ≠ 3`): as `mov_r64_m64_step`, reading
+The step of `mov r32, [mem]` (`REX 8B /r` with W = 0, `mod ≠ 3`): as `mov_r64_m64_step`, reading
 4 bytes; the 32-bit value is written zero-extended.
 -/
 theorem mov_r32_m32_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State σ)

@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F 1E`: `ENDBR64`
 
 The one place that looks inside lean-x86's opcode-`1E` decoder (`Decode_Legacy_1_Opcode_1E`) and its
-form selection (`Select_Legacy_1_Opcode_1E`), architecture rule 5, for the ModRM byte `FA` after
+form selection (`Select_Legacy_1_Opcode_1E`), for the ModRM byte `FA` after
 `F3` (`F3 0F 1E FA`, ENDBR64). The selection depends on the CPUID CET_SS feature: reported, it picks
 `ENDBR64` (form 1); not reported, the reserved NOP `NOP_GPRv_GPRv_0F1E` (form 16). Both run at
 `ip + 2` (`Instructions/Endbr64`); the decoder lemma takes the feature's answer `cet`

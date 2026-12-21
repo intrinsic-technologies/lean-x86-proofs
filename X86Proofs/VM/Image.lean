@@ -12,20 +12,19 @@ address `fnAt` does not resolve, is stuck.
 - `Image.func img f` is `f`'s blocks at its placement, `Image.blockAddr img f b` the address of its
   block `b`. `Entry.func` and `Entry.addr` are the same for one entry (its entry address is its
   entry block's).
-- **Generated images.** `Image.ofList entries code` is the image of a literal list of entries:
-  `entry` looks a name up in the list (`lookupBy`), and `fnAt` an address among the entries whose
-  signature conforms to System V's (`FnSig.Conforms FnSig.abi`), so that an address resolves only
-  to a function safe to enter with the ABI's registers. Its lookups are proved by position:
+- **Images from a list of entries.** `Image.ofList entries code` is the image of a literal list of
+  entries: `entry` looks a name up in the list (`lookupBy`), and `fnAt` an address among the entries
+  whose signature conforms to System V's (`FnSig.Conforms FnSig.abi`), so that an address resolves
+  only to a function safe to enter with the ABI's registers. Its lookups are proved by position:
   `Image.ofList_entry` and `Image.ofList_fnAt` from an entry's index in the list, with the names'
   (or the conforming entries' addresses') distinctness decided once on the literal list
   (`Image.ofList.NamesNodup`, `Image.ofList.AddrsNodup`; `Image.ofList.namesNodup` and
   `Image.ofList.addrsNodup` decide them as numbers, with `decide +kernel`, in `n log n`);
   `Image.ofList_entry_eq_some` and `Image.ofList_fnAt_eq_some` say what a lookup that succeeds
-  found. No proof compares strings in a `match` (doc section 8, "Symbols are strings"). The
-  entries' signatures in a table of the keys of those that are not System V's (`FnSig.ofKeys`) are
-  proved by position, `Image.ofList.sig_ofKeys`, the table checked once against the entries. A
-  lookup deep in a long literal list may need `set_option maxRecDepth` for the elaborator to check
-  `entries[i]? = some e` by `rfl`.
+  found. No proof compares strings in a `match`. The entries' signatures in a table of the keys of
+  those that are not System V's (`FnSig.ofKeys`) are proved by position, `Image.ofList.sig_ofKeys`,
+  the table checked once against the entries. A lookup deep in a long literal list may need
+  `set_option maxRecDepth` for the elaborator to check `entries[i]? = some e` by `rfl`.
 -/
 
 namespace X86Proofs.VM
@@ -78,22 +77,32 @@ theorem Image.func_eq_some {img : Image σ} {f : Sym} {F : Func σ} (h : img.fun
   simp only [Image.func, Option.map_eq_some_iff] at h
   exact h
 
-/-! ## Generated images -/
+/-! ## Images from a list of entries -/
 
 /-- An entry may be named by an address: its signature conforms to System V's. -/
 def Entry.pointable (e : Entry σ) : Bool := decide (e.fn.sig.Conforms FnSig.abi)
 
-/-- The image of a literal list of entries and the code: a name is the first entry with it, and
-an address the first entry that conforms to System V's signature (`Entry.pointable`) and whose
-entry address it is. -/
-def Image.ofList (entries : List (Entry σ)) (code : CodeMap) : Image σ where
-  entry f := lookupBy (fun e => e.fn.name) entries f
+/-- The image of a literal list of entries, code, and optional symbol aliases `(alias, target)`
+(resolved to `target`'s entry when `alias` is not itself an entry's name): a name is the first
+entry with it (or its alias's target), and an address the first entry that conforms to System V's
+signature (`Entry.pointable`) and whose entry address it is. -/
+def Image.ofList (entries : List (Entry σ)) (code : CodeMap)
+    (aliases : List (Sym × Sym) := []) : Image σ where
+  entry f :=
+    if aliases.isEmpty then lookupBy (fun e => e.fn.name) entries f
+    else match lookupBy (fun e => e.fn.name) entries f with
+      | some e => some e
+      | none => (lookupBy Prod.fst aliases f).bind fun p => lookupBy (fun e => e.fn.name) entries p.2
   fnAt a := (lookupBy Entry.addr (entries.filter Entry.pointable) a).map fun e => e.fn.name
   code := code
 
 /-- The entries' names are distinct (decided once on a literal list). -/
 abbrev Image.ofList.NamesNodup (entries : List (Entry σ)) : Prop :=
   (entries.map fun e => e.fn.name).Nodup
+
+/-- The entries' names and the alias names are all distinct (decided once on a literal list). -/
+abbrev Image.ofList.AllNamesNodup (entries : List (Entry σ)) (aliases : List (Sym × Sym)) : Prop :=
+  ((entries.map fun e => e.fn.name) ++ aliases.map Prod.fst).Nodup
 
 /-- The entry addresses of the entries that conform to System V's signature are distinct (decided
 once on a literal list). -/
@@ -109,6 +118,20 @@ theorem Image.ofList.namesNodup
     (h : natDistinct (entries.map fun e => symKey e.fn.name) = true) :
     Image.ofList.NamesNodup entries :=
   Sym.nodup_of_keys h
+
+/-- The entries' names and alias names are all distinct if their keys are found distinct. -/
+theorem Image.ofList.allNamesNodup {aliases : List (Sym × Sym)}
+    (h : natDistinct ((entries.map fun e => symKey e.fn.name) ++ aliases.map fun p => symKey p.1) =
+      true) :
+    Image.ofList.AllNamesNodup entries aliases := by
+  have hk : (((entries.map fun e => e.fn.name) ++ aliases.map Prod.fst).map symKey).Nodup := by
+    rw [List.map_append, List.map_map, List.map_map]
+    exact nodup_of_natDistinct h
+  exact (List.pairwise_map.mp hk).imp fun hne heq => hne (congrArg symKey heq)
+
+theorem Image.ofList.AllNamesNodup.names {aliases : List (Sym × Sym)}
+    (h : Image.ofList.AllNamesNodup entries aliases) : Image.ofList.NamesNodup entries :=
+  (List.nodup_append.mp h).1
 
 /-- The entry addresses of a literal list's conforming entries are distinct if they are found
 distinct as numbers (`natDistinct`, decided once with `decide +kernel`). -/
@@ -155,43 +178,130 @@ theorem Image.ofList.sig_ofKeys (hkeys : (entries.map fun e => symKey e.fn.name)
       hkeys.sublist ((List.filter_sublist).map _)
     simp [lookupBy_of_mem (key := fun e : Entry σ => symKey e.fn.name) hnd hm]
 
-/-- The code of a generated image. -/
-@[simp] theorem Image.ofList_code : (Image.ofList entries code).code = code := rfl
+/-- The code of an image given as a list of entries. -/
+@[simp] theorem Image.ofList_code {aliases : List (Sym × Sym)} :
+    (Image.ofList entries code aliases).code = code := rfl
 
-/-- A listed entry, by its index: the entry of its name. -/
-theorem Image.ofList_entry (hnames : Image.ofList.NamesNodup entries) {i : Nat} {e : Entry σ}
-    (h : entries[i]? = some e) : (Image.ofList entries code).entry e.fn.name = some e :=
-  lookupBy_of_mem (key := fun e : Entry σ => e.fn.name) hnames (List.mem_of_getElem? h)
+/-- A listed entry, from membership: the entry of its name (with or without aliases). -/
+theorem Image.ofList_entry_of_mem {aliases : List (Sym × Sym)}
+    (hnames : Image.ofList.NamesNodup entries) {e : Entry σ} (h : e ∈ entries) :
+    (Image.ofList entries code aliases).entry e.fn.name = some e := by
+  have hl := lookupBy_of_mem (key := fun e : Entry σ => e.fn.name) hnames h
+  simp only [Image.ofList]
+  split
+  · exact hl
+  · simp [hl]
+
+/-- A listed entry, by its index: the entry of its name (with or without aliases). -/
+theorem Image.ofList_entry {aliases : List (Sym × Sym)} (hnames : Image.ofList.NamesNodup entries)
+    {i : Nat} {e : Entry σ} (h : entries[i]? = some e) :
+    (Image.ofList entries code aliases).entry e.fn.name = some e :=
+  Image.ofList_entry_of_mem hnames (List.mem_of_getElem? h)
+
+/-- A listed symbol alias, from membership: the alias's entry is its target's. -/
+theorem Image.ofList_entry_alias_of_mem {aliases : List (Sym × Sym)}
+    (hall : Image.ofList.AllNamesNodup entries aliases)
+    {a t : Sym} (hmem_a : (a, t) ∈ aliases)
+    {e : Entry σ} (hmem_e : e ∈ entries) (ht : e.fn.name = t) :
+    (Image.ofList entries code aliases).entry a = some e := by
+  obtain ⟨hnames, halias, hdisj⟩ := List.nodup_append.mp hall
+  have hne : aliases.isEmpty = false := by
+    cases aliases with
+    | nil => nomatch hmem_a
+    | cons _ _ => rfl
+  have hnot : lookupBy (fun e : Entry σ => e.fn.name) entries a = none := by
+    cases hfind : lookupBy (fun e : Entry σ => e.fn.name) entries a with
+    | none => rfl
+    | some e' =>
+      obtain ⟨hm', hn'⟩ := lookupBy_eq_some hfind
+      exact absurd hn' (hdisj e'.fn.name (List.mem_map.mpr ⟨e', hm', rfl⟩)
+        a (List.mem_map.mpr ⟨(a, t), hmem_a, rfl⟩))
+  have hl_a : lookupBy Prod.fst aliases a = some (a, t) :=
+    lookupBy_of_mem (key := Prod.fst) halias hmem_a
+  have hl_t : lookupBy (fun e : Entry σ => e.fn.name) entries t = some e := by
+    rw [← ht]
+    exact lookupBy_of_mem (key := fun e : Entry σ => e.fn.name) hnames hmem_e
+  simp only [Image.ofList, hne, Bool.false_eq_true, ↓reduceIte, hnot, hl_a, Option.bind_some, hl_t]
+
+/-- A listed symbol alias, by its index and its target's index: the alias's entry is its target's. -/
+theorem Image.ofList_entry_alias {aliases : List (Sym × Sym)}
+    (hall : Image.ofList.AllNamesNodup entries aliases)
+    {k : Nat} {a t : Sym} (ha : aliases[k]? = some (a, t))
+    {i : Nat} {e : Entry σ} (he : entries[i]? = some e) (ht : e.fn.name = t) :
+    (Image.ofList entries code aliases).entry a = some e :=
+  Image.ofList_entry_alias_of_mem hall (List.mem_of_getElem? ha) (List.mem_of_getElem? he) ht
 
 /-- A listed entry, by its index: its name's function. -/
-theorem Image.ofList_func (hnames : Image.ofList.NamesNodup entries) {i : Nat} {e : Entry σ}
-    (h : entries[i]? = some e) : (Image.ofList entries code).func e.fn.name = some e.func :=
+theorem Image.ofList_func {aliases : List (Sym × Sym)} (hnames : Image.ofList.NamesNodup entries)
+    {i : Nat} {e : Entry σ} (h : entries[i]? = some e) :
+    (Image.ofList entries code aliases).func e.fn.name = some e.func :=
   Image.func_of_entry (Image.ofList_entry hnames h)
 
 /-- A listed entry, by its index: its name's block addresses. -/
-theorem Image.ofList_blockAddr (hnames : Image.ofList.NamesNodup entries) {i : Nat} {e : Entry σ}
-    (h : entries[i]? = some e) (b : Nat) :
-    (Image.ofList entries code).blockAddr e.fn.name b = some (e.place.blockAddr e.fn.code b) :=
+theorem Image.ofList_blockAddr {aliases : List (Sym × Sym)}
+    (hnames : Image.ofList.NamesNodup entries) {i : Nat} {e : Entry σ} (h : entries[i]? = some e)
+    (b : Nat) :
+    (Image.ofList entries code aliases).blockAddr e.fn.name b =
+      some (e.place.blockAddr e.fn.code b) :=
   Image.blockAddr_of_entry (Image.ofList_entry hnames h) b
 
-/-- What a generated image's entry of a name is: a listed entry with the name. -/
+/-- What the entry of a name is in an image from a list of entries (with no aliases): a listed entry
+with the name. -/
 theorem Image.ofList_entry_eq_some {f : Sym} {e : Entry σ}
     (h : (Image.ofList entries code).entry f = some e) : e ∈ entries ∧ e.fn.name = f :=
   lookupBy_eq_some h
 
-/-- A listed entry that conforms to System V's signature, by its index: the function at its entry
-address. -/
-theorem Image.ofList_fnAt (haddrs : Image.ofList.AddrsNodup entries) {i : Nat} {e : Entry σ}
-    (h : entries[i]? = some e) (hc : e.fn.sig.Conforms FnSig.abi) :
-    (Image.ofList entries code).fnAt e.addr = some e.fn.name := by
+/-- What the entry of a name is in an image from a list of entries (with aliases): a listed entry
+whose name is `f` or that `f` aliases. -/
+theorem Image.ofList_entry_eq_some_aliases {aliases : List (Sym × Sym)} {f : Sym} {e : Entry σ}
+    (h : (Image.ofList entries code aliases).entry f = some e) :
+    e ∈ entries ∧ (e.fn.name = f ∨ (f, e.fn.name) ∈ aliases) := by
+  simp only [Image.ofList] at h
+  split at h
+  · obtain ⟨hm, hn⟩ := lookupBy_eq_some h
+    exact ⟨hm, .inl hn⟩
+  · cases h1 : lookupBy (fun e : Entry σ => e.fn.name) entries f with
+    | some e' =>
+      rw [h1] at h
+      cases h
+      obtain ⟨hm, hn⟩ := lookupBy_eq_some h1
+      exact ⟨hm, .inl hn⟩
+    | none =>
+      rw [h1] at h
+      cases h2 : lookupBy Prod.fst aliases f with
+      | none => rw [h2] at h; cases h
+      | some p =>
+        rw [h2] at h
+        simp only [Option.bind_some] at h
+        obtain ⟨hm_a, hfst⟩ := lookupBy_eq_some h2
+        obtain ⟨hm_e, hname⟩ := lookupBy_eq_some h
+        refine ⟨hm_e, .inr ?_⟩
+        rcases p with ⟨a, t⟩
+        dsimp only at hfst hname
+        rw [← hfst, hname]
+        exact hm_a
+
+/-- A listed entry that conforms to System V's signature, from membership: the function at its
+entry address. -/
+theorem Image.ofList_fnAt_of_mem {aliases : List (Sym × Sym)}
+    (haddrs : Image.ofList.AddrsNodup entries)
+    {e : Entry σ} (h : e ∈ entries) (hc : e.fn.sig.Conforms FnSig.abi) :
+    (Image.ofList entries code aliases).fnAt e.addr = some e.fn.name := by
   have hmem : e ∈ entries.filter Entry.pointable :=
-    List.mem_filter.mpr ⟨List.mem_of_getElem? h, decide_eq_true hc⟩
+    List.mem_filter.mpr ⟨h, decide_eq_true hc⟩
   simp [Image.ofList, lookupBy_of_mem (key := Entry.addr) haddrs hmem]
 
-/-- What a generated image's function at an address is: a listed entry that conforms to System V's
-signature, whose entry address it is. -/
-theorem Image.ofList_fnAt_eq_some {a : BitVec 64} {f : Sym}
-    (h : (Image.ofList entries code).fnAt a = some f) :
+/-- A listed entry that conforms to System V's signature, by its index: the function at its entry
+address. -/
+theorem Image.ofList_fnAt {aliases : List (Sym × Sym)} (haddrs : Image.ofList.AddrsNodup entries)
+    {i : Nat} {e : Entry σ} (h : entries[i]? = some e) (hc : e.fn.sig.Conforms FnSig.abi) :
+    (Image.ofList entries code aliases).fnAt e.addr = some e.fn.name :=
+  Image.ofList_fnAt_of_mem haddrs (List.mem_of_getElem? h) hc
+
+/-- What the function at an address is in an image from a list of entries: a listed entry that
+conforms to System V's signature, whose entry address it is. -/
+theorem Image.ofList_fnAt_eq_some {aliases : List (Sym × Sym)} {a : BitVec 64} {f : Sym}
+    (h : (Image.ofList entries code aliases).fnAt a = some f) :
     ∃ e ∈ entries, e.fn.name = f ∧ e.addr = a ∧ e.fn.sig.Conforms FnSig.abi := by
   simp only [Image.ofList, Option.map_eq_some_iff] at h
   obtain ⟨e, he, rfl⟩ := h
@@ -199,13 +309,19 @@ theorem Image.ofList_fnAt_eq_some {a : BitVec 64} {f : Sym}
   obtain ⟨hmem, hp⟩ := List.mem_filter.mp hmem
   exact ⟨e, hmem, rfl, haddr, of_decide_eq_true hp⟩
 
-/-- The function at an address of a generated image with distinct names is registered, its entry
-address is the address, and it conforms to System V's signature. -/
-theorem Image.ofList_fnAt_entry (hnames : Image.ofList.NamesNodup entries) {a : BitVec 64}
-    {f : Sym} (h : (Image.ofList entries code).fnAt a = some f) :
-    ∃ e, (Image.ofList entries code).entry f = some e ∧ e.addr = a ∧
+/-- The function at an address of an image from a list of entries with distinct names is
+registered, its entry address is the address, and it conforms to System V's signature. -/
+theorem Image.ofList_fnAt_entry {aliases : List (Sym × Sym)}
+    (hnames : Image.ofList.NamesNodup entries) {a : BitVec 64} {f : Sym}
+    (h : (Image.ofList entries code aliases).fnAt a = some f) :
+    ∃ e, (Image.ofList entries code aliases).entry f = some e ∧ e.addr = a ∧
       e.fn.sig.Conforms FnSig.abi := by
   obtain ⟨e, hmem, rfl, haddr, hc⟩ := Image.ofList_fnAt_eq_some h
-  exact ⟨e, lookupBy_of_mem (key := fun e : Entry σ => e.fn.name) hnames hmem, haddr, hc⟩
+  have hl := lookupBy_of_mem (key := fun e : Entry σ => e.fn.name) hnames hmem
+  refine ⟨e, ?_, haddr, hc⟩
+  simp only [Image.ofList]
+  split
+  · exact hl
+  · simp [hl]
 
 end X86Proofs.VM

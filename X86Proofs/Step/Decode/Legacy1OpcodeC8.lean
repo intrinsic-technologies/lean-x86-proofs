@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcodes `0F C8`–`0F CF`: `BSWAP r`
 
 The one place that looks inside lean-x86's opcode-`C8` decoder (`Decode_Legacy_1_Opcode_C8`) and
-its form selection (`Select_Legacy_1_Opcode_C8`), architecture rule 5. The decoders of `C9`–`CF`
+its form selection (`Select_Legacy_1_Opcode_C8`). The decoders of `C9`–`CF`
 are copies of it (equal by `rfl`), and `Decode_Legacy_1` hands each the opcode byte, so the
 dispatch `decodeLegacy1_run_of_bswapOpcode` (`Step/Escape.lean`) sends all eight to this one. In
 64-bit mode the selection always picks `BSWAP_GPRv` (`Instructions/Bswap/Generated/R`), which

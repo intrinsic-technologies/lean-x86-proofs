@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F EC`: `PADDSB`
 
 The one place that looks inside lean-x86's opcode-`EC` decoder (`Decode_Legacy_1_Opcode_EC`) and its
-form selection (`Select_Legacy_1_Opcode_EC`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_EC`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PADDSB_XMMdq_XMMdq` for `mod = 3` and `PADDSB_XMMdq_MEMdq`
 otherwise (`Instructions/Paddsb/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Paddsb/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeEC_run_of_…` lemma

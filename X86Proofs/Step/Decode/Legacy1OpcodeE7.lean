@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F E7`: `MOVNTDQ m128, xmm`, `MOVNTQ m64, mm`
 
 The one place that looks inside lean-x86's opcode-`E7` decoder (`Decode_Legacy_1_Opcode_E7`) and its
-form selection (`Select_Legacy_1_Opcode_E7`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_E7`). In 64-bit mode the selection
 picks, for `mod ≠ 3` after `66` with SSE2, `MOVNTDQ_MEMdq_XMMdq`
 (`Instructions/Movntdq/Generated/MX`), and without `66`, with MMX, the MMX form `MOVNTQ_MEMq_MMXq`
 (`Instructions/Movntq/Generated/MemM`). The `selectLegacy1OpcodeE7_run_of_…` lemmas give the form

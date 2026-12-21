@@ -47,14 +47,14 @@ them with `ReachedV` (`VM/Reach.lean`).
   instruction one iteration per step, a block with a back edge to itself); a direct jump
   `InstrLast.jmpWith` and a conditional branch `InstrLast.jccWith`, each to `InstrTail`s at its
   targets; a jump or a call at its target, `InstrTail.brWith`, `InstrTail.callWith`; and an
-  instruction the generator does not lift, `InstrLast.cut`.
+  instruction that is not lifted, `InstrLast.cut`.
 - **A block as its instructions** (`InstrsOn σ Label signature n`): each instruction's register
   map, address, code and operations, the last one's with the rest of the body; the VM's certificate
   puts them in lockstep (`VM.BlockLockstep`, `VM/Instrs.lean`).
 
-A generated certificate discharges the rules' side conditions on literals with `kernel_decide` and
-`kernel_rfl` and writes its register maps `rmap%[…]` (`Lift/Literal.lean`), so that the kernel alone
-evaluates them.
+A lifted program's certificate discharges the rules' side conditions on literals with
+`kernel_decide` and `kernel_rfl` and writes its register maps `rmap%[…]` (`Lift/Literal.lean`), so
+that the kernel alone evaluates them.
 -/
 
 namespace X86Proofs.Lift
@@ -203,13 +203,13 @@ theorem EffectPart.value_clearRep (o : EffectPart) (E : Effect) (t : X86.State �
 theorem At.to_clearRep {ρ : RegMap} {n : Nat} {regs : Values Value n} {t : X86.State σ}
     (h : At ρ regs t) : At ρ regs (clearRep t) := fun i j hj =>
   let ⟨hjn, hval⟩ := h i j hj
-  ⟨hjn, hval.trans (Reg.read_clearRep _ t).symm⟩
+  ⟨hjn, Reg.slotMatches_of_read_eq hval fun r => Reg.read_clearRep r t⟩
 
 /-- The relation at a boundary of a state with the repeat flag cleared is the state's. -/
 theorem At.of_clearRep {ρ : RegMap} {n : Nat} {regs : Values Value n} {t : X86.State σ}
     (h : At ρ regs (clearRep t)) : At ρ regs t := fun i j hj =>
   let ⟨hjn, hval⟩ := h i j hj
-  ⟨hjn, hval.trans (Reg.read_clearRep _ t)⟩
+  ⟨hjn, Reg.slotMatches_of_read_eq hval fun r => (Reg.read_clearRep r t).symm⟩
 
 /-- An instruction's effect, which reads registers and memory (`InstrFacts`), does not read the
 repeat flag. -/
@@ -696,7 +696,7 @@ omit [MemoryLayout σ] [WriteGuard σ] in
 theorem At.of_read_eq {ρ : RegMap} {regs : Values Value n} {t u : X86.State σ} (hat : At ρ regs t)
     (hregs : ∀ r : Reg, r.read u = r.read t) : At ρ regs u := fun i j hj =>
   let ⟨hjn, hval⟩ := hat i j hj
-  ⟨hjn, hval.trans (hregs _).symm⟩
+  ⟨hjn, Reg.slotMatches_of_read_eq hval hregs⟩
 
 /-- A direct jump ends the block: the machine's run of it (a branch: no write, the flags kept) to
 its target, and the rest of the block `tail` there (`rest`, an end of the block at the target). -/
@@ -766,7 +766,7 @@ theorem InstrLast.jccWith {ρ : RegMap} {p : BitVec 64} {ib : List UInt8} {L : L
       simp only [hc', Bool.false_eq_true, ↓reduceIte] at hrip'
       exact hfall _ u hrip' hat hready' hcode' nofun
 
-/-- An instruction the generator does not lift ends the block: stuck, so it asks nothing. -/
+/-- An instruction that is not lifted ends the block: stuck, so it asks nothing. -/
 theorem InstrLast.cut {ρ : RegMap} {p : BitVec 64} {ib : List UInt8} :
     InstrLast M code blockCode Reach ρ p ib
       (cutBlock p : Block (OpOn σ) Label signature Reg.count n) where
