@@ -34,9 +34,8 @@ import X86Proofs.Instructions.Ucomis.Operation
 `Core/Float.lean` states each SSE floating-point lane against a definedness predicate
 (`FpArithOk`, `FpSqrtOk`, …: lean-x86's helper returns a value, `LaneOk`), because lean-x86's
 helpers are written in a monad with runtime errors (`Runtime.assert`, `Runtime.readInitialized`,
-`require`) and the library did not prove that they never fail. The step theorems of the SSE
-floating-point forms take that predicate as a premise (`addsOk`, `sqrtsOk`, `ucomisOk`, …), on
-the operand values.
+`require`). The step theorems of the SSE floating-point forms take that predicate as a premise
+(`addsOk`, `sqrtsOk`, `ucomisOk`, …), on the operand values.
 
 The theorems below discharge those premises for every MXCSR and operand at the two SSE
 widths. The instruction's separate `MxcsrPre` premise controls delivery of SIMD exceptions.

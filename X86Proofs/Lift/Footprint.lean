@@ -5,6 +5,7 @@ import X86Proofs.Instructions.Push.Generated.M.Triple
 import X86Proofs.Lift.Lemma.Read
 import X86Proofs.Instructions.Jmp.Generated.R.Triple
 import X86Proofs.Instructions.Jmp.Generated.M.Triple
+import X86Proofs.Instructions.Push.Generated.M.Triple
 
 /-!
 # Effect footprints and instruction specs for lockstep lifting
@@ -43,8 +44,8 @@ call's or jump's by `CallPre.of_stateOf`, `CallMemPre.of_addr`, `CallMemRexPre.o
 registers and then the address's: its footprint's registers are `L ++ addrRegs am` (or
 `addrRegs am`).
 
-The footprints of the library's effects are written by `tools/lift/rules.py` into
-`X86Proofs/Lift/Generated/` when `lake build` runs (not checked in), with the tactics here:
+The footprints of the library's effects are in the modules under
+`X86Proofs/Lift/Generated/`, proved with the tactics here:
 
 - `lift_reads [defs]` proves `ReadsOnly` (or an address's agreement) by putting every read of both
   states in normal form (`Lift/Lemma/Read.lean`) after unfolding `defs`;

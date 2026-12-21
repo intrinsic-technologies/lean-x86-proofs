@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `F7`: group 3 (`TEST r/m, imm32`, `NOT`, `NEG`, `MUL`, …)
 
 The one place that looks inside lean-x86's opcode-`F7` decoder (`Decode_Legacy_0_Opcode_F7`) and its
-form selection (`Select_Legacy_0_Opcode_F7`), architecture rule 5. Several instruction folders use
+form selection (`Select_Legacy_0_Opcode_F7`). Several instruction folders use
 the opcode, each through the lemmas here. For each ModRM case the library uses — `reg = 0`
 (`TEST r, imm32`, `Instructions/Test/Generated/Imm32`), `reg = 2` (`NOT`, `Instructions/Not`) and
 `reg = 3` (`NEG`, `Instructions/Neg`) with `mod = 3`, and `reg = 0` with a memory operand
@@ -24,7 +24,7 @@ the `reg = 0` forms', so the decoder lemmas are stated with those
 (`Instructions/Test/Generated/Imm32R1`, `MImm32R1`).
 
 The `…_lock` pairs are the same cases with a LOCK prefix (`lock_prefix_present = true`),
-selecting the `<OP>_LOCK_…` form (the generated `…Lock` rows).
+selecting the `<OP>_LOCK_…` form (the `…Lock` modules).
 
 `Decode_Legacy_0`'s dispatch to this decoder is `decodeLegacy0_run_of_opcodeF7`
 (`Step/Decode/Legacy0.lean`).

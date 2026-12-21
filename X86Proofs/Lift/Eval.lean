@@ -1,10 +1,10 @@
-import X86Proofs.Instructions.Push.Generated.M.Triple
 import X86Proofs.Lift.Lockstep
 import X86Proofs.Core.TheoremWithHoles
 import X86Proofs.Lift.Lemma.Eval
 import X86Proofs.CFG.Eval
 import X86Proofs.Instructions.Jmp.Generated.R.Triple
 import X86Proofs.Instructions.Jmp.Generated.M.Triple
+import X86Proofs.Instructions.Push.Generated.M.Triple
 
 /-!
 # Step equations of the lifted IR
@@ -12,9 +12,9 @@ import X86Proofs.Instructions.Jmp.Generated.M.Triple
 A block of a lifted program evaluates by `cfg_eval` (`CFG/Eval.lean`) to its transfer in a
 word-level normal form: each value a `BitVec` expression of the block's arguments, each guard a
 condition on the store, each store a `memStore` of the one before, named by a `let`
-(`cfg_name_stores`). `tools/lift` states this for every block of at most `--step-limit` instructions
-as `block_<label>_eval`, a `theorem_by` (`Core/TheoremWithHoles.lean`) whose right side `cfg_eval`
-computes (`args` the registers' vector, `#v[⟨64, rax⟩, …, .ofBool cf, …]`):
+(`cfg_name_stores`). A lifted program states this for every block of at most a given number of
+instructions as `block_<label>_eval`, a `theorem_by` (`Core/TheoremWithHoles.lean`) whose right
+side `cfg_eval` computes (`args` the registers' vector, `#v[⟨64, rax⟩, …, .ofBool cf, …]`):
 
 ```lean
 block_l101e_eval (code : CodeMap) (rax rcx … : BitVec 64) (cf … : Bool) … (mem : Ram) :
@@ -33,10 +33,10 @@ What `cfg_eval` uses here (simp set `cfg_eval`):
   `Op.eval_cut`; an `exec` by its effect's exec lemma, else (`Op.eval_exec`, low priority) by its
   `Guard`. `dialect_eval` applies before an operation is visited (`↓`), and so does a memory
   operand's exec lemma, so that it sees the precondition as the block writes it.
-- **Effects** (`Lift/Generated/Values.lean`, written by `tools/lift/rules.py` at build time from the
-  forms table, not checked in): for each effect of the library the lifter uses, a value lemma per
-  output (`<effect>_<register>`, `<effect>_<flag>`, `<effect>_target`), stating the output in the
-  effect's reads of its instruction state (`lift_value`: the library's flag functions, such as
+- **Effects** (`Lift/Generated/Values.lean` and the modules beside it): for each
+  effect of the library that lifted programs use, a value lemma per output (`<effect>_<register>`,
+  `<effect>_<flag>`, `<effect>_target`), stating the output in the effect's reads of its
+  instruction state (`lift_value`: the library's flag functions, such as
   `(addSpec a b).snd.CF`; an effect that reads the flags, `inc`, `dec`, a shift or rotate, has its
   spec or flags function unfolded so that each flag reads only what it depends on; `imul`'s product
   and `mul`'s low half as `a * b`, `ofInt_toInt_mul`, `mulResult_fst`), and its exec lemma
@@ -165,8 +165,10 @@ theorem Op.eval_exec_push {len : Nat} {rip v : RamState → BitVec 64} :
   rw [Op.eval_exec_store fun t => by simp only [pushEffect_components]; rfl,
     applyWrites_pushEffect_external, Op.state_external]
 
-/-- A memory push reads the source before writing the slot below RSP. -/
-theorem Op.eval_exec_pushMem {am : AddrMode} {len : Nat} :
+/-- The `exec` of `push [am]` (`PushMemPre`): it returns if the eight bytes below RSP can be stored
+(`StoreOk`) and the operand's eight bytes can be read (`LoadOk`), and the store gets the loaded
+quadword below RSP. -/
+theorem Op.eval_exec_pushMem {len : Nat} {am : AddrMode} :
     Op.eval code (.exec p (PushMemPre p len am) (pushM64Effect p len am) R) args mem =
       if StoreOk code mem (pushAddr (Op.state p R args mem)) 8 p len ∧
           LoadOk mem (am.addr (Op.state p R args mem) (p + BitVec.ofNat 64 len)) 8 then
@@ -176,8 +178,10 @@ theorem Op.eval_exec_pushMem {am : AddrMode} {len : Nat} :
   rw [Op.eval_exec, propext ((guard_and (pre := PushPre p len)
       (q := fun s => MemReadable s (am.addr s (p + BitVec.ofNat 64 len)) 8)).trans
       (and_congr (guard_store_iff (Op.state_RIP R args) (Op.state_external R args)
-        (by simp only [pushM64Effect_components]; rfl)) (loadOk_iff (Op.state_external R args))))]
-  simp only [pushM64Effect, applyWrites_pushEffect_external, Operand.read_mem_external, Op.state_external]
+        (by simp only [pushM64Effect_components]; rfl))
+        (loadOk_iff (Op.state_external R args)))),
+    pushM64Effect, applyWrites_pushEffect_external, Operand.read_mem_external, Op.state_external]
+  exact ite_congr rfl (fun _ => rfl) (fun _ => rfl)
 
 /-- The `exec` of a call through `target` that pushes `v` (`CallPre`): it returns if the eight bytes
 below RSP can be stored (`StoreOk`) and the target is below 4 GiB, and the store gets `v` there. -/
@@ -323,7 +327,7 @@ attribute [cfg_eval] cutBlock
 A byte register an instruction without a REX prefix numbers by a literal (AL–BL 0–3, AH–BH 4–7,
 `Operand.byteReg`) lives in register `byteRegGpr k` (`byteRegGpr_lit<k>`), and reads as its low byte
 or its bits 8–15 (`Operand.read_byteReg_lit<k>`): what the value lemmas of the forms with such a
-register (`tools/lift/forms.py`, `BYTE`) and `cfg_eval` evaluate it with. -/
+register and `cfg_eval` evaluate it with. -/
 
 @[cfg_eval] theorem byteRegGpr_lit0 : byteRegGpr 0 = 0 := rfl
 @[cfg_eval] theorem byteRegGpr_lit1 : byteRegGpr 1 = 1 := rfl
@@ -389,13 +393,28 @@ partial def readsList? (e : Expr) : MetaM (Option (Array Expr)) := do
     if o.isAppOfArity ``EffectPart.flag 1 && rs.any isFlag then
       return some (ops.push (mkApp (mkConst ``Reg.flag) o.appArg!))
     if o.isAppOfArity ``EffectPart.flag 1 || o.isAppOfArity ``EffectPart.reg 1 ||
-        o.isAppOf ``EffectPart.target then
+        o.isAppOfArity ``EffectPart.regLow8 1 || o.isAppOf ``EffectPart.target then
       return some ops
     return none
+  | filterDrop D L =>
+    let some ds := CFG.Eval.listElements? D | return none
+    let some ls ← readsList? L | return none
+    let mut dropped : Array Nat := #[]
+    for d in ds do
+      let some ⟨_, v⟩ ← getBitVecValue? d | return none
+      dropped := dropped.push v.toNat
+    let mut out : Array Expr := #[]
+    for r in ls do
+      if r.isAppOfArity ``Reg.gpr 1 then
+        if let some ⟨_, v⟩ ← getBitVecValue? r.appArg! then
+          if dropped.contains v.toNat then continue
+      out := out.push r
+    return some out
   | _ => return none
 
 /-- The literal vector of an edge's arguments `RegMap.args ρ n` (`Fin.ofNat n k` at each position:
-the value `ρ` names, or the position itself) for a literal `ρ` of numerals. -/
+the value `ρ` names for `i`, or for low-8 GPR `Reg.count + i`, or the position itself) for a
+literal `ρ` of numerals. -/
 def regMapArgs? (e : Expr) : MetaM (Option Expr) := do
   let_expr RegMap.args ρ n inst ← e | return none
   let some pairs := CFG.Eval.listElements? ρ | return none
@@ -407,7 +426,10 @@ def regMapArgs? (e : Expr) : MetaM (Option Expr) := do
     unless map.contains i do map := map.insert i j
   let fin := mkApp (mkConst ``Fin) n
   let elems := (List.range Reg.count).toArray.map fun i =>
-    mkApp3 (mkConst ``Fin.ofNat) n inst (mkNatLit (map.getD i i))
+    let v := match map.get? i with
+      | some j => j
+      | none => if i < 16 then map.getD (Reg.count + i) i else i
+    mkApp3 (mkConst ``Fin.ofNat) n inst (mkNatLit v)
   return some (← CFG.Eval.mkVectorLiteral fin (mkNatLit Reg.count) elems)
 
 end Eval
@@ -435,9 +457,26 @@ dsimproc [cfg_eval] reduceRegMapArgs (RegMap.args _ _) := fun e => do
 
 attribute [cfg_eval] RegMap.args_entryMap
 
+/-- A low-byte output zero-extends the register's low 8 bits to 64 bits (`cfg_eval` rewrites
+the inner output with the effect's existing value lemma, then drops the old upper 56 bits via
+`setWidth_mergeGPR8` / `setWidth_mergeByteReg_*`). -/
+@[cfg_eval] theorem EffectPart.value_regLow8 {σ : Type} [PhysicalMemory σ] (r : BitVec 5)
+    (E : Effect) (t : X86.State σ) :
+    (EffectPart.regLow8 r).value E t =
+      ⟨64, (((EffectPart.reg (.gpr r)).value E t).get 8).setWidth 64⟩ := rfl
+
+@[cfg_eval] theorem setWidth_mergeByteReg_0 (v : BitVec 8) (old : BitVec 64) :
+    (mergeByteReg 0 v old).setWidth 8 = v := setWidth_mergeGPR8 v old
+@[cfg_eval] theorem setWidth_mergeByteReg_1 (v : BitVec 8) (old : BitVec 64) :
+    (mergeByteReg 1 v old).setWidth 8 = v := setWidth_mergeGPR8 v old
+@[cfg_eval] theorem setWidth_mergeByteReg_2 (v : BitVec 8) (old : BitVec 64) :
+    (mergeByteReg 2 v old).setWidth 8 = v := setWidth_mergeGPR8 v old
+@[cfg_eval] theorem setWidth_mergeByteReg_3 (v : BitVec 8) (old : BitVec 64) :
+    (mergeByteReg 3 v old).setWidth 8 = v := setWidth_mergeGPR8 v old
+
 attribute [cfg_eval] read_stateOf_cons Reg.read_write_gpr Reg.read_write_flag Reg.read_write_df
-  Value.get_mk_setWidth
-  Reg.gpr.injEq Reg.flag.injEq Reg.xmm.injEq Reg.fpr.injEq stateOf_external stateOf_RIP Value.truth_ofBool BitVec.setWidth_eq
+  Value.get_mk_setWidth setWidth_mergeGPR8
+  Reg.gpr.injEq Reg.flag.injEq stateOf_external stateOf_RIP Value.truth_ofBool BitVec.setWidth_eq
   BitVec.setWidth_setWidth_of_le eq_self_iff_true Option.getD_some Option.getD_none
 
 /-! ### Conditions -/
@@ -621,8 +660,8 @@ open Lean Meta Elab Tactic in
 `lhs` is evaluated whole into the step equations' normal form: no constant of `Eval.residues` is
 left in it (an operation `cfg_eval` has no lemma for leaves its block to `Block.eval`'s equations;
 an output with no value lemma, `EffectPart.value` of the effect at its instruction state).
-`tools/lift` writes it after `cfg_eval` in a process's step equations, so that a block it takes to
-be evaluated and is not fails to check. -/
+A lifted process's step equations use it after `cfg_eval`, so that a block taken to be evaluated
+that is not fails to check. -/
 elab "lift_evaluated" : tactic => withMainContext do
   let some (_, lhs, _) := (← instantiateMVars (← getMainTarget)).eq?
     | throwError "lift_evaluated: the goal is not an equation"

@@ -9,7 +9,8 @@ import X86Proofs.Lift.Lemma.Reg
 On the bare machine's memory (`Ram`, a map from addresses to bytes) an operation of the lifted IR
 writes bytes and never removes one: `exec`'s store is the instruction's writes applied to the store
 (`applyWrites_external_isSome`), every other operation leaves the store as it is. So a block, and a
-whole run of threads through jumps, calls and returns, keeps every byte present:
+whole run of threads through jumps, calls and returns, keeps every byte present
+:
 
 - `KeepsPresent mem mem'`: every byte present in `mem` is present in `mem'`.
 - `OpOn.eval_keepsPresent`, `Block.eval_keepsPresent` (`TransferKeepsPresent`: the store a transfer

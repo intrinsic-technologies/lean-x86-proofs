@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `69`: `IMUL r, r/m, imm32`
 
 The one place that looks inside lean-x86's opcode-`69` decoder (`Decode_Legacy_0_Opcode_69`) and
-its form selection (`Select_Legacy_0_Opcode_69`), architecture rule 5. The selection depends only
+its form selection (`Select_Legacy_0_Opcode_69`). The selection depends only
 on `mod`: the register form (`mod = 3`, `IMUL_GPRv_GPRv_IMMz`,
 `Instructions/Imul/Generated/RRImm32`) and the memory form (`IMUL_GPRv_MEMv_IMMz`,
 `Instructions/Imul/Generated/RMImm32`). For each, a `selectLegacy0Opcode69_run_of_…` lemma gives

@@ -5,11 +5,12 @@ import X86Proofs.Instructions.Endbr64.Decode
 import X86Proofs.Instructions.Endbr64.Model
 
 /-!
-# Layer 3: ENDBR64
+# ENDBR64: step theorems
 
 `endbr64_step`: on any machine whose ready states have end-branch tracking off
-(`EndBranchModel`), for any prefix list the scan covers with `F3` (`rep_prefix = 243`) and without
-LOCK, one `step` only moves RIP past `F3 0F 1E FA`, whether CPUID reports CET_SS (`ENDBR64`, with
+(`EndBranchModel`), for a prefix list `pre` of at most 12 bytes that the scan covers and that
+scans to `rep_prefix = 243` (the last of `F2`/`F3` in it is `F3`), no LOCK and no REX2, one `step`
+only moves RIP past `pre 0F 1E FA`, whether CPUID reports CET_SS (`ENDBR64`, with
 end-branch tracking off: `CR4.CET` is clear in a ready state) or not (a reserved NOP). The step
 facts are `withNextIP`'s (`Instructions/Nop/Step.lean`).
 -/
@@ -22,7 +23,8 @@ variable {σ : Type} [PhysicalMemory σ]
   [translation : Translate_Linear_To_Physical.Semantics σ]
   [events : Handle_Vectored_Event.Semantics σ]
 
-/-- Layer 3 for `ENDBR64` (`F3 0F 1E FA`, any prefix list with `F3`), on any machine with
+/-- The step of `ENDBR64` (`pre 0F 1E FA`, for a prefix list `pre` of at most 12 bytes that the
+scan covers and that scans to `rep_prefix = 243`, no LOCK and no REX2), on any machine with
 end-branch tracking off in its ready states: one `step` only moves RIP. -/
 theorem endbr64_step [Bindings] [MemoryModel σ] [EndBranchModel σ] (s : X86.State σ)
     (h : ReadyToStep s) (pre : List UInt8)

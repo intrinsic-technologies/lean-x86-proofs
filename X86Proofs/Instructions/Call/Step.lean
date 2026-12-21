@@ -4,7 +4,7 @@ import X86Proofs.Instructions.Branch.Step
 import X86Proofs.Step.MemOperand
 
 /-!
-# Layer 3: CALL and RET step theorems
+# CALL and RET step theorems
 
 | Instruction | Bytes | Step theorem | Result (`afterStep s L fun t => …`) |
 |---|---|---|---|
@@ -16,8 +16,9 @@ import X86Proofs.Step.MemOperand
 | `ret` | `C3` | `ret_step` | `retState (withNextIP t (RIP+1))` |
 
 `callFrom load t nextIP` is the state the push starts from (`Next_IP` set; for `call [mem]` after
-the pointer read's bookkeeping). The `FF /2` theorems take any prefix list the prefix scan covers
-(as the memory ALU forms do); the triples use none or one REX byte.
+the pointer read's bookkeeping). The `FF /2` theorems take a prefix list of at most 8 bytes that
+the prefix scan covers and that scans to no LOCK and no REX2 (for `call r64` also to `is_mode64`,
+for `call [mem]` also to the address size of its row); the triples use none or one REX byte.
 
 What a step preserves: `afterStep_call_rip` (RIP = target), `Operand.read_afterStep_call_rsp`
 (RSP = RSP - 8), `Operand.read_afterStep_call_mem` (the 8 bytes at the old RSP - 8 = the return
@@ -495,7 +496,7 @@ theorem StepEffect.of_pushLoad [Bindings] {pre : RamState → Prop} {p : BitVec 
   StepEffect.of_pushLoad_data v (fun s h => (hpush s h).data) hstep
 
 /-- After a step whose form reads memory and then pushes the 16-bit `v` (`PUSH word [mem]`,
-`Instructions/Push/Generated/M16`; the push starts from `callFrom true t nextIP`), RIP is
+`Instructions/Push/Generated/M`; the push starts from `callFrom true t nextIP`), RIP is
 `nextIP`. -/
 theorem afterStep_pushLoad16_rip [Bindings] {s : RamState} (h : ReadyToStep s) (length : Nat)
     (v : BitVec 16) (nextIP : BitVec 64) :
@@ -580,7 +581,7 @@ variable {σ : Type} [PhysicalMemory σ]
   [events : Handle_Vectored_Event.Semantics σ]
 
 /--
-Layer 3 for `call rel32` (`E8`, displacement `disp`), on any machine with a data and a stack model:
+The step of `call rel32` (`E8`, displacement `disp`), on any machine with a data and a stack model:
 one `step` pushes RIP + 5 and jumps to RIP + 5 + sext disp. Needs the target below the model's
 limit and the 8 bytes at RSP - 8 writable in place.
 -/
@@ -620,8 +621,9 @@ theorem call_rel32_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel �
     (legacyOpcode_of_check _ ⟨by decide, by decide⟩) hcode hlow' hdecode ((hmode 6).of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `call r64` (`pre FF /2`, `mod = 3`), for any prefix list `pre` the prefix scan covers
-(keccak: `41`, REX.B) and any register, on any machine with a data and a stack model: one `step`
+The step of `call r64` (`pre FF /2`, `mod = 3`), for a prefix list `pre` of at most 8 bytes that
+the prefix scan covers and that scans to `is_mode64`, no LOCK and no REX2 (for example `41`, REX.B)
+and any register, on any machine with a data and a stack model: one `step`
 pushes RIP + L (L = `pre.length + 2`) and jumps to the value of register `rm` (extended by REX.B).
 Needs that value below the model's limit and the 8 bytes at RSP - 8 writable in place.
 -/
@@ -660,7 +662,7 @@ theorem call_r64_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
     (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `call [mem]` (`pre FF /2`, `mod ≠ 3`) with any segment prefix (`SegAddrContext`: an
+The step of `call [mem]` (`pre FF /2`, `mod ≠ 3`) with any segment prefix (`SegAddrContext`: an
 FS or GS prefix, whose segment must be ready, or none), on any machine with a data and a stack
 model: as `call_m64_step`, the pointer read at the operand's linear address
 `segAddr ctx (am.addrAt s L)` (the return address is pushed on SS, which takes no override).
@@ -711,7 +713,7 @@ theorem call_m64_seg_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel
     (by omega) hcode hlow' hdecode (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `call [mem]` at address size 32 (a `67` prefix in `pre`), with any segment prefix, on
+The step of `call [mem]` at address size 32 (a `67` prefix in `pre`), with any segment prefix, on
 any machine with a data and a stack model: as `call_m64_seg_step`, the pointer read at
 `segAddr ctx (am.addrAt32 s L)` (`AddrMode.addr32`; the return address is still pushed at
 RSP - 8, the stack's address size being 64).
@@ -762,9 +764,10 @@ theorem call_m64_a32_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel
     (by omega) hcode hlow' hdecode (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `call [mem]` (`pre FF /2`, `mod ≠ 3`), for any prefix list `pre` the prefix scan
-covers and any addressing shape `am` (keccak: no prefix, `[rip + disp32]`), on any machine with a
-data and a stack model: one `step` reads the 8-byte pointer at `am.addrAt s L`
+The step of `call [mem]` (`pre FF /2`, `mod ≠ 3`), for a prefix list `pre` of at most 8 bytes that
+the prefix scan covers and that scans to address size 64, no LOCK and no REX2, and any addressing
+shape `am` (for example no prefix and `[rip + disp32]`), on any machine
+with a data and a stack model: one `step` reads the 8-byte pointer at `am.addrAt s L`
 (L = `pre.length + 2 + am.tail.length`), pushes RIP + L and jumps to the pointer. Needs the pointer
 readable, its value below the model's limit, and the 8 bytes at RSP - 8 writable in place
 (`call_m64_seg_step` without a segment prefix).
@@ -793,7 +796,7 @@ theorem call_m64_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
   simp only [segAddr_of_not hctx.seg] at hstep
   exact hstep
 
-/-- Layer 3 for `ret` (`C3`), on any machine with a data and a stack model: one `step` pops the 8
+/-- The step of `ret` (`C3`), on any machine with a data and a stack model: one `step` pops the 8
 bytes at RSP into RIP and sets RSP to RSP + 8. Needs them readable and their value below the
 model's limit. -/
 theorem ret_step [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (s : X86.State σ)

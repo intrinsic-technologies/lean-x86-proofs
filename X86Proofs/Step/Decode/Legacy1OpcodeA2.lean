@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F A2`: `CPUID`
 
 The one place that looks inside lean-x86's opcode-`A2` decoder (`Decode_Legacy_1_Opcode_A2`) and
-its form selection (`Select_Legacy_1_Opcode_A2`), architecture rule 5. `A2` has no ModRM byte; in
+its form selection (`Select_Legacy_1_Opcode_A2`). `A2` has no ModRM byte; in
 64-bit mode the selection always picks `CPUID` (`Instructions/Cpuid`), which the decoder runs at
 `ip + 1`. The dispatch to this decoder is `decodeLegacy1_run_of_opcodeA2` (`Step/Escape.lean`).
 -/

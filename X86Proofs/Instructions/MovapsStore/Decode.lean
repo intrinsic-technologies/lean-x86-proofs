@@ -14,7 +14,7 @@ address after it; the form fetches the SIB byte and displacement itself.
 
 - `selectLegacy1Opcode29_run_of_memory`: the form selection, and
   `decodeLegacy1Opcode29_run_of_memory`: the opcode decoder (`Step/Decode/Legacy1Opcode29.lean`,
-  which owns opcode `29`'s decoder now that other folders use it).
+  which holds opcode `29`'s decoder, as other folders use it too).
 - `decodeLegacy1_run_of_29_memory`: from the state the scan hands to `Decode_Legacy_1`, for `29` at
   offset `k` of the instruction at RIP (`k = 1` for `0F 29`, `k = 2` for `rex 0F 29`) with a
   memory ModRM.

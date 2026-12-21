@@ -5,7 +5,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F F7`: `MASKMOVDQU xmm, xmm`, `MASKMOVQ mm, mm`
 
 The one place that looks inside lean-x86's opcode-`F7` decoder (`Decode_Legacy_1_Opcode_F7`) and its
-form selection (`Select_Legacy_1_Opcode_F7`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_F7`). In 64-bit mode the selection
 picks, for `mod = 3` after `66` with SSE2, `MASKMOVDQU_XMMxub_XMMxub`
 (`Instructions/Maskmovdqu/Generated/XX`), and without `66`, with MMX, `MASKMOVQ_MMXq_MMXq`
 (`Instructions/Maskmovq/Generated/MM`). `selectLegacy1OpcodeF7_run_of_66_register` and

@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `86`: `XCHG r/m8, r8`
 
 The one place that looks inside lean-x86's opcode-`86` decoder (`Decode_Legacy_0_Opcode_86`) and its
-form selection (`Select_Legacy_0_Opcode_86`), architecture rule 5. With a register operand (`mod =
+form selection (`Select_Legacy_0_Opcode_86`). With a register operand (`mod =
 3`) the selection picks `XCHG_GPR8_GPR8` (`Instructions/Xchg/Generated/R8`). The memory forms
 (`XCHG_MEMb_GPR8_0` with LOCK, `XCHG_MEMb_GPR8_1` without, `Instructions/Xchg/Generated/M8R8Lock`
 and `M8R8`) both access memory as a locked read-modify-write (`Logical_Mem_Read` with

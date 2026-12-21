@@ -6,8 +6,8 @@ import X86Proofs.Program.ComposeAttr
 /-!
 # The stack: pushes and pops of 8 bytes at RSP
 
-Shared by PUSH and POP, and meant for CALL (push the return address, then branch) and RET (pop
-RIP). lean-x86 does a 64-bit push with `Push_Stack` and a 64-bit pop with `Pop_Stack`:
+Shared by PUSH, POP and CALL (which pushes the return address, then branches). lean-x86 does a
+64-bit push with `Push_Stack` and a 64-bit pop with `Pop_Stack`:
 
 - `pushStack_run`: `Push_Stack SS rsp CS 64 64 v` writes `v` at `rsp - 8` and returns
   `rsp - 8`. It does not go through `Logical_Mem_Write`: it builds the linear address itself
@@ -74,8 +74,8 @@ push and a pop are stated for any memory (`Operand.read_afterStep_push_mem_of_ac
 preconditions `DataPushPre p` (`DataStorePre` at `pushAddr`) and `DataPopPre p` (`DataLoadPre` at
 `stackPtr`); `StepEffect.of_push_data` and `StepExact.of_push_data`, the step of a push form with
 its effect and the memory after it, from its step theorem. `LEAVE` at 64 bits too:
-`leave_operation_data`, `leaveState` and its after-step lemmas. The 16-bit forms are still the bare
-machine's.
+`leave_operation_data`, `leaveState` and its after-step lemmas. The 16-bit forms are the bare
+machine's alone.
 
 **A push that faults**, for following a stack growth (`LinuxUserProofs/Step/Growth/`): the push
 raises what translating its address raises (`pushStack_translation_error`), and `Operations.PUSH 64`
@@ -84,7 +84,7 @@ raises what its push raises (`push_operation_error`).
 
 namespace X86Proofs
 
--- Since Lean 4.36 (`Decidable` is a `Bool` with a proof), unifying a projection of a run at
+-- With `Decidable` a `Bool` with a proof, unifying a projection of a run at
 -- reducible transparency leaves the run's checks (`assert`) unevaluated, and the `rfl` steps
 -- below fail or time out. This compatibility option unifies it at default transparency.
 set_option backward.isDefEq.lazyWhnfCore false
@@ -925,7 +925,7 @@ theorem leave_operation [Bindings] (t : RamState) (h : DataReady t)
 /-! ### Effect and triple of a push -/
 
 /-- The effect of a push of `v s` that continues at `rip s`: RSP set to RSP - 8 and the 8 bytes
-there to `v s`. (A PUSH continues at `p + len`; a CALL will continue at its target.) It has one
+there to `v s`. (A PUSH continues at `p + len`; a CALL continues at its target.) It has one
 memory write, the machine's. -/
 def pushEffect {σ : Type} (rip : X86.State σ → BitVec 64) (v : X86.State σ → BitVec 64)
     (s : X86.State σ) : Effect where

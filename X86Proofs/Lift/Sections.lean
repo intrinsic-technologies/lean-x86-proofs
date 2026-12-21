@@ -6,7 +6,7 @@ import X86Proofs.VM.Func
 /-!
 # Code in an image's sections
 
-The facts that put a function's code in the code map of an image's sections (`tools/lift`'s
+The facts that put a function's code in the code map of an image's sections (the lifter's
 `placed_<F>`, `code_b<k>`): bytes read from a section, at most a chunk of it, at the section's
 address plus their offset (`codeRange_sub_section`, decided by the kernel), and bytes longer than a
 chunk a piece at a time (`codeRange_sub_take_drop`).
@@ -14,9 +14,9 @@ chunk a piece at a time (`codeRange_sub_take_drop`).
 A long function's filled code (`FuncCode.fill`) is compared a piece at a time with the piece's own
 relocations (`codeRange_fill_sub_section`, `piecesMatch` decided by the kernel), so that the kernel
 never fills the whole code. `fill` writes each relocation's field over all of the code in turn, and
-the kernel keeps every copy: for `sha2_compress512` (57,308 bytes, 80 relocations)
-one filling would take it about 9 minutes and 125 GB, and comparing `fill`'s pieces (`take` and
-`drop` of it) fills it again for each piece. A piece at a time, its comparison takes 27 s and 9 GB.
+the kernel keeps every copy: for a function of 57,308 bytes with 80 relocations, one filling would
+take it about 9 minutes and 125 GB, and comparing `fill`'s pieces (`take` and `drop` of it) fills
+it again for each piece. A piece at a time, its comparison takes 27 s and 9 GB.
 -/
 
 namespace X86Proofs.Lift
@@ -24,7 +24,7 @@ namespace X86Proofs.Lift
 open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG X86Proofs.VM
 
 /-- `len` bytes of the section `s` from byte `off` on, at most a chunk's size, `bytes`, placed at
-`p`: code of a program whose sections `sections` hold `s` (`tools/lift` decides `h` in the kernel,
+`p`: code of a program whose sections `sections` hold `s` (the lifter decides `h` in the kernel,
 at the cost of the bytes' length and of looking up the one or two chunks they span). -/
 theorem codeRange_sub_section {sections : Prelude.ImageSections} {s : Prelude.ImageSection}
     (hs : s ∈ sections) (off len : Nat) {bytes : List UInt8} {p : BitVec 64}
@@ -160,7 +160,7 @@ theorem dropWhile_eq_drop {α : Type} (p : α → Bool) :
 
 /-- `piecesMatch` a piece at a time, the relocations `l` from the `m`-th on: the piece matches, its
 relocations are the next `n`, and the rest of the pieces match from the piece's end with the
-relocations from the `m + n`-th on (`tools/lift`'s `placed_<F>_<k>`, one theorem a piece, each
+relocations from the `m + n`-th on (the lifter's `placed_<F>_<k>`, one theorem a piece, each
 deciding one piece, so that none's work grows with the function). -/
 theorem piecesMatch_cons {d : Prelude.Bytes.Chunked} {π : Placement} {off shift shift' : Nat}
     {l : List Reloc} {m n m' : Nat} {c : List UInt8} {cs : List (List UInt8)}
@@ -176,6 +176,52 @@ theorem piecesMatch_cons {d : Prelude.Bytes.Chunked} {π : Placement} {off shift
     piecesMatch d π off (shift + c.length) _ cs) = true
   rw [h, hdrop, hshift, hrest]
   rfl
+
+/-- `piecesMatchPrefix d π off l shift shift' m m' cs`: pieces `cs` match the section from byte
+`off + shift` with relocations `l.drop m`, ending at `shift'` with relocations `l.drop m'`
+(continuation-passing form for O(n) chunked balanced proofs on very large functions). -/
+def piecesMatchPrefix (d : Prelude.Bytes.Chunked) (π : Placement) (off : Nat) (l : List Reloc)
+    (shift shift' m m' : Nat) (cs : List (List UInt8)) : Prop :=
+  ∀ tail, piecesMatch d π off shift' (l.drop m') tail = true →
+    piecesMatch d π off shift (l.drop m) (cs ++ tail) = true
+
+theorem piecesMatchPrefix_nil {d : Prelude.Bytes.Chunked} {π : Placement} {off : Nat}
+    {l : List Reloc} {shift m : Nat} :
+    piecesMatchPrefix d π off l shift shift m m [] :=
+  fun _ h => h
+
+theorem piecesMatchPrefix_single {d : Prelude.Bytes.Chunked} {π : Placement}
+    {off shift shift' : Nat} {l : List Reloc} {m n m' : Nat} {c : List UInt8}
+    (h : pieceMatch d π off shift (l.drop m) c = true)
+    (hn : ((l.drop m).takeWhile fun rl => decide (rl.offset < shift + c.length)).length = n)
+    (hm : m + n = m') (hshift : shift + c.length = shift') :
+    piecesMatchPrefix d π off l shift shift' m m' [c] :=
+  fun _ ht => piecesMatch_cons h hn hm hshift ht
+
+theorem piecesMatchPrefix_cons {d : Prelude.Bytes.Chunked} {π : Placement}
+    {off s0 s1 s2 : Nat} {l : List Reloc} {m0 m1 m2 : Nat} {c : List UInt8}
+    {cs : List (List UInt8)}
+    (h₁ : piecesMatchPrefix d π off l s0 s1 m0 m1 [c])
+    (h₂ : piecesMatchPrefix d π off l s1 s2 m1 m2 cs) :
+    piecesMatchPrefix d π off l s0 s2 m0 m2 (c :: cs) :=
+  fun tail ht => h₁ (cs ++ tail) (h₂ tail ht)
+
+theorem piecesMatchPrefix_append {d : Prelude.Bytes.Chunked} {π : Placement}
+    {off s0 s1 s2 : Nat} {l : List Reloc} {m0 m1 m2 : Nat}
+    {cs₁ cs₂ : List (List UInt8)}
+    (h₁ : piecesMatchPrefix d π off l s0 s1 m0 m1 cs₁)
+    (h₂ : piecesMatchPrefix d π off l s1 s2 m1 m2 cs₂) :
+    piecesMatchPrefix d π off l s0 s2 m0 m2 (cs₁ ++ cs₂) :=
+  fun tail ht => by rw [List.append_assoc]; exact h₁ (cs₂ ++ tail) (h₂ tail ht)
+
+theorem piecesMatchPrefix_done {d : Prelude.Bytes.Chunked} {π : Placement}
+    {off shift' : Nat} {l : List Reloc} {m' : Nat} {cs : List (List UInt8)}
+    (h : piecesMatchPrefix d π off l 0 shift' 0 m' cs)
+    (hend : (l.drop m').isEmpty = true) :
+    piecesMatch d π off 0 l cs = true := by
+  have ht := h [] hend
+  rw [List.append_nil, List.drop_zero] at ht
+  exact ht
 
 /-- Pieces that match the section's bytes: their relocations are from `shift` on, and the pieces
 with them filled in are code of the program, at the placement's base plus `shift`. -/
@@ -224,7 +270,7 @@ theorem piecesMatch_codeRange {sections : Prelude.ImageSections} {s : Prelude.Im
 
 /-- A long function's filled code is code of the program at its placement, compared with the
 section's bytes a piece at a time (`piecesMatch`, decided by the kernel): the pieces are the
-function's bytes in order (`hb`, `rfl` for `tools/lift`'s `[bytes0, bytes1, ⋯].flatten`), the code
+function's bytes in order (`hb`, `rfl` for the lifter's `[bytes0, bytes1, ⋯].flatten`), the code
 `off` bytes into the section. -/
 theorem codeRange_fill_sub_section {sections : Prelude.ImageSections} {s : Prelude.ImageSection}
     (hs : s ∈ sections) (off : Nat) {fc : FuncCode} {π : Placement}

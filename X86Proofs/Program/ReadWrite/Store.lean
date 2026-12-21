@@ -298,9 +298,7 @@ theorem ReadyToStep.afterStep_store [DataModel σ] {s : X86.State σ} (h : Ready
 
 end Model
 
-/-- `SegStorePre p codeLen r base addr len`: `StorePre` at `base + addr s` for an operand with a
-  segment override `r` (FS or GS), and the segment ready with base `base`.
-- After a store step, the written operand reads the value written. -/
+/-- After a store step, the written operand reads the value written. -/
 theorem Operand.read_afterStep_store (s : RamState) (length : Nat) {n : Nat} (hn : n % 8 = 0)
     (h64 : n ≤ 128) (a : BitVec 64) (v : BitVec n) (nextIP : BitVec 64) :
     (Operand.mem a : Operand n).read (afterStep s length fun t =>

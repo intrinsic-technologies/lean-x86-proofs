@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F 6F`: `MOVDQA`, `MOVDQU xmm, xmm/m128`, `MOVQ mm, mm/m64`
 
 The one place that looks inside lean-x86's opcode-`6F` decoder (`Decode_Legacy_1_Opcode_6F`) and its
-form selection (`Select_Legacy_1_Opcode_6F`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_6F`). In 64-bit mode the selection
 picks, for `mod ≠ 3` / `mod = 3` and with SSE2: after `F3`, `MOVDQU_XMMdq_MEMdq` /
 `MOVDQU_XMMdq_XMMdq_0F6F`; after `66` without a REP prefix, `MOVDQA_XMMdq_MEMdq` /
 `MOVDQA_XMMdq_XMMdq_0F6F` (`Instructions/{Movdqu,Movdqa}/Generated`); without a prefix, with MMX,

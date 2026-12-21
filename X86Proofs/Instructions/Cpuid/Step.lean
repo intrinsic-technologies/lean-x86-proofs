@@ -6,7 +6,7 @@ import X86Proofs.Program.ReadWrite.WritePair
 import X86Proofs.Instructions.Cpuid.Decode
 
 /-!
-# Layer 3: CPUID
+# CPUID: step theorems
 
 What a step whose form ends in `cpuidState` leaves: `afterStep_cpuid_rip`,
 `ReadyToStep.afterStep_cpuid`, `AgreesExcept.afterStep_cpuid` (only RAX, RBX, RCX, RDX and RIP
@@ -94,7 +94,7 @@ theorem ReadyToStep.afterStep_cpuid [Bindings] {s : RamState} (h : ReadyToStep s
     ReadyToStep (afterStep s length fun t => cpuidState (withNextIP t nextIP) r) :=
   h.of_agreesExcept (AgreesExcept.afterStep_cpuid s length nextIP r) h.ram.memory.tables
 
-/-- Layer 3 for `CPUID` (`0F A2`, any prefix list without LOCK): outside VMX non-root operation,
+/-- The step of `CPUID` (`0F A2`, any prefix list without LOCK): outside VMX non-root operation,
 with CPUID faulting disabled, the leaf limit clear and the processor answering `r` for leaf EAX
 and subleaf ECX, one `step` writes `r` to RAX, RBX, RCX, RDX (zero-extended) and moves RIP. -/
 theorem cpuid_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)

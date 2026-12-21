@@ -25,7 +25,7 @@ cvtdq2ps, cvtdq2pd, cvtps2dq, cvttps2dq, cvtpd2dq, cvttpd2dq), `2A` (cvtsi2ss, c
 (cvttss2si, cvttsd2si, cvtss2si, cvtsd2si), `52`, `53` (rsqrtps/ss, rcpps/ss), `AE` (ldmxcsr,
 stmxcsr), `2B` (movntps/pd), `E7` (movntdq), `C3` (movnti), `F7` (maskmovdqu, maskmovq), `77`
 (emms), the SSE2 packed-integer opcodes `60`–`6D`, `74`–`76`, `D1`–`D5`, `D8`–`E5`, `E8`–`EF`,
-`F1`–`F6`, `F8`–`FE` (`sse_bin`), `D7` (pmovmskb), `6E`, `7E` (movd/movq with a general-purpose
+`F1`–`F6`, `F8`–`FE`, `D7` (pmovmskb), `6E`, `7E` (movd/movq with a general-purpose
 register or memory; movq `F3 0F 7E`), `71`–`73` (shifts by an immediate), `70` (pshufd, pshufhw),
 `C4` (pinsrw), `C5` (pextrw), `C6` (shufps/pd) (these four may diverge: `PartialSpecM`), `82`–`87`
 and `80`–`8F` together (`decodeLegacy1_run_of_jccOpcode32`; Jcc rel32), `40`–`4F` together
@@ -34,7 +34,7 @@ SETcc), `C8`–`CF` together (`decodeLegacy1_run_of_bswapOpcode`; BSWAP), `A0`, 
 gs), `A2` (cpuid), `A3`, `AB`, `B3`, `BA`, `BB` (bit test), `A4`, `A5`, `AC`, `AD` (shld, shrd),
 `AF` (imul), `B0`, `B1` (cmpxchg), `B6`, `B7` (movzx), `BE`, `BF` (movsx), `BC`, `BD` (bit scan),
 `C0`, `C1` (xadd), `C7` (cmpxchg8b), `05` (syscall). This is the one place that looks inside
-`Decode_Legacy_1` (architecture rule 5).
+`Decode_Legacy_1`.
 -/
 
 namespace X86Proofs
@@ -43,8 +43,8 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 
 variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics σ]
 
-/-- Proof of a `decode_legacy1_XX` lemma: skip the REX2 branch, take the fetched opcode and the mode
-read, pass the invalid-opcode checks, and reduce the dispatch `match`. -/
+/-- Proof of a `decodeLegacy1_run_of_opcodeXX` lemma: skip the REX2 branch, take the fetched opcode
+and the mode read, pass the invalid-opcode checks, and reduce the dispatch `match`. -/
 local macro "decode_legacy1_dispatch" hrex2:term:max hfetch:term:max hmode:term:max : tactic => `(tactic| (
   unfold Decode_Legacy_1
   rw [ite_eq_right (fun h => Bool.false_ne_true (($hrex2).symm.trans h))]
@@ -950,8 +950,9 @@ theorem setccOpcode_ne (cc : BitVec 4) : setccOpcode cc ≠ 0x38 ∧ setccOpcode
   revert cc
   decide
 
-/-- keccak's longest NOP, `66 66 66 66 2E 0F 1F …`: the scan reaches `Decode_Legacy_1` at RIP + 6
-after 7 fetches, with operand size 16; the `2E` prefix leaves the segment alone in 64-bit mode. -/
+/-- A long NOP with four `66` prefixes and a `2E` prefix, `66 66 66 66 2E 0F 1F …`: the scan
+reaches `Decode_Legacy_1` at RIP + 6 after 7 fetches, with operand size 16; the `2E` prefix leaves
+the segment alone in 64-bit mode. -/
 example [Bindings] [Handle_Vectored_Event.Semantics σ] [MemoryModel σ] (s : X86.State σ)
     (h : ReadyToStep s) (rest : List UInt8)
     (hcode : BytesAt s s.RIP ([0x66, 0x66, 0x66, 0x66, 0x2E] ++ 0x0F :: 0x1F :: rest))

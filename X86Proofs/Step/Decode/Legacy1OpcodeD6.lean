@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F D6`: `MOVQ xmm/m64, xmm`, `MOVDQ2Q`, `MOVQ2DQ`
 
 The one place that looks inside lean-x86's opcode-`D6` decoder (`Decode_Legacy_1_Opcode_D6`) and its
-form selection (`Select_Legacy_1_Opcode_D6`), architecture rule 5. In 64-bit mode, after `66`
+form selection (`Select_Legacy_1_Opcode_D6`). In 64-bit mode, after `66`
 without a REP prefix and with SSE2, the selection picks `MOVQ_MEMq_XMMq_0FD6_1` for `mod ≠ 3` and
 `MOVQ_XMMdq_XMMq_0FD6` for `mod = 3` (`Instructions/Movq/Generated/{MX,XXRev}`); for `mod = 3` after
 `F2` it picks `MOVDQ2Q_MMXq_XMMq` and after `F3` `MOVQ2DQ_XMMdq_MMXq`, with SSE2

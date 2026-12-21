@@ -24,7 +24,7 @@ process, the signal handlers it is running:
 instructions run (`none` if `f` or `b` is not there); `Thread.enterFn` is the function's entry
 block, and `Thread.enterAt` the entry of the function `img.fnAt` names at an address.
 `Thread.transfer img f b stack tr` is where a transfer of block `b` of `f` takes the thread, the
-whole of name resolution, by the doc's table: a jump or a call to a local block, a function by
+whole of name resolution, case by case: a jump or a call to a local block, a function by
 name, or through a pointer (`.dyn`: the address is the last argument, `dynAddr`, the callee's
 arguments the first `Reg.count`, `dynArgs`); a `syscall` or a trap to the kernel
 (`.kernel args store (.block f b k stack)`); `rt_sigreturn` to the kernel, going on at the
@@ -38,7 +38,7 @@ instructions end; the block's last instruction also runs the rest of the body an
 transfer. `Thread.blockStep` runs the whole rest of the block. Both evaluate with
 `dialect img.code`.
 
-The equations of `enter`, `enterFn`, `enterAt`, `transfer` (one per case of the table), `ret`,
+The equations of `enter`, `enterFn`, `enterAt`, `transfer` (one per case), `ret`,
 `step` and `blockStep` are `@[simp]` lemmas or named lemmas below, for downstream proofs.
 -/
 
@@ -429,8 +429,8 @@ def Thread.ret (img : Image σ) : List (Frame σ) → CFG.Output Value σ Reg.co
     | none => .stuck
   | .signal _ :: _, _ => .stuck
 
-/-- Where a transfer of block `b` of function `f` takes a thread with frames `stack` (the doc's
-table): the whole of name resolution. -/
+/-- Where a transfer of block `b` of function `f` takes a thread with frames `stack` (the cases of
+the module doc): the whole of name resolution. -/
 def Thread.transfer (img : Image σ) (f : Sym) (b : Nat) (stack : List (Frame σ)) :
     CFG.Transfer Value σ Target Target.sig Reg.count → Thread.Outcome σ
   | .jump ⟨.local b', args, m⟩ => .ofOption (Thread.enter img f b' args m stack)

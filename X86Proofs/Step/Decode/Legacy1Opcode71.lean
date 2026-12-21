@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F 71`: Group 12, `PSLLW`, `PSRLW`, `PSRAW` by an immediate
 
 The one place that looks inside lean-x86's opcode-`71` decoder (`Decode_Legacy_1_Opcode_71`) and its
-form selection (`Select_Legacy_1_Opcode_71`), architecture rule 5. Group 12: the ModRM `reg` digit
+form selection (`Select_Legacy_1_Opcode_71`). Group 12: the ModRM `reg` digit
 picks the shift, on the register in ModRM `rm` (`mod = 3`) by an immediate count the form fetches
 itself. In 64-bit mode the selection picks, after `66` and with SSE2, `PSLLW_XMMdq_IMMb` for `/6`,
 `PSRLW_XMMdq_IMMb` for `/2`, `PSRAW_XMMdq_IMMb` for `/4` (`Instructions/<Op>/Generated/Imm8`).

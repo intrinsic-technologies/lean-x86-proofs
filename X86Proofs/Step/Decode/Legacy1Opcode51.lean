@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 51`: `SQRTPS`, `SQRTPD`, `SQRTSS`, `SQRTSD`
 
 The one place that looks inside lean-x86's opcode-`51` decoder (`Decode_Legacy_1_Opcode_51`) and
-its form selection (`Select_Legacy_1_Opcode_51`), architecture rule 5. For each form the library
+its form selection (`Select_Legacy_1_Opcode_51`). For each form the library
 uses, a `selectLegacy1Opcode51_run_of_…` lemma gives the form the selection picks (by the `66` and
 REP prefixes, `mod`, and the CPUID feature it requires), and a `decodeLegacy1Opcode51_run_of_…`
 lemma runs the decoder (from the ModRM fetch at `ip + 1`, `ip` the second opcode byte's address)

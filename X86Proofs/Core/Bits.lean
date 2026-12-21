@@ -13,8 +13,7 @@ Shared by the bit-test operations (BT, BTS, BTR, BTC) and the bit scans (BSF, BS
   the parity of a whole operand, as the SDM describes them (a scan up from bit 0, down from bit
   `n - 1`), and `countTrailingZeroBits_run`, `countLeadingZeroBits_run`, `isParityOdd_run`:
   lean-x86's loops (`Std.Bits.Count_Trailing_Zero_Bits`, `Count_Leading_Zero_Bits`,
-  `Is_Parity_Odd`) compute them. This is the one place that looks inside those loops
-  (architecture rule 5).
+  `Is_Parity_Odd`) compute them. This is the one place that looks inside those loops.
 - `bitStringOffset`, `calculateBitOffset_eq`: the byte offset of the operand BT, BTS, BTR, BTC
   address with a memory bit base and a register bit offset, as lean-x86's `Calculate_Bit_Offset`
   computes it (owned here).

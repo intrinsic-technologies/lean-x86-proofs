@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `8F`: group 1A (`POP r/m`)
 
 The one place that looks inside lean-x86's opcode-`8F` decoder (`Decode_Legacy_0_Opcode_8F`) and
-its form selection (`Select_Legacy_0_Opcode_8F`), architecture rule 5. For each ModRM case the
+its form selection (`Select_Legacy_0_Opcode_8F`). For each ModRM case the
 library uses — `reg = 0` with `mod = 3` (`POP r64`, `Instructions/Pop/Generated/R`) and with a
 memory operand (`POP m64`, `POP m16`, `Instructions/Pop/Generated/M`) — a
 `selectLegacy0Opcode8F_run_of_…` lemma gives the form the selection picks (it does not look at the

@@ -7,10 +7,10 @@ import X86Proofs.Instructions.Call.Triple
 
 A lifted function names instruction indices and symbols, never addresses (`VM/Func.lean`): its
 blocks (`b<k> π`) and step equations (`b<k>_eval π`) hold at every placement `π`. Its lockstep
-(`FuncInstrs`) is generated at the image's placement (`place_<F>`), whose side conditions the
+(`FuncInstrs`) is stated at the image's placement (`place_<F>`), whose side conditions the
 kernel decides on literal addresses. For a *self-contained* function (no relocation, no link, no
-symbol named: its bytes are the same wherever it is placed) `tools/lift` can instead write the
-lockstep once for every placement (`FnEmitter.generic`), `funcInstrs π ctx cm hbelow hplaced`, and
+symbol named: its bytes are the same wherever it is placed) a lifted program can instead state the
+lockstep once for every placement, `funcInstrs π ctx cm hbelow hplaced`, and
 instantiate it at each placement whose code holds the bytes: both copies of a function a binary
 has twice, or a library's function in every binary that links it. What such a
 certificate asks of the placement:
@@ -31,8 +31,8 @@ namespace X86Proofs.VM
 
 open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG X86Proofs.Lift
 
-/-- Code `fc` placed at `π` ends below 4 GiB, as the bare machine's addresses are:
-an address inside it is. -/
+/-- Code `fc` placed at `π` ends below 4 GiB, as the bare machine's addresses are
+: an address inside it is. -/
 def Placement.Below (π : Placement) (fc : FuncCode) : Prop :=
   π.base.toNat + fc.bytes.length ≤ 2 ^ 32
 

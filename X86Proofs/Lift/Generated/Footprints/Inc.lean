@@ -66,6 +66,17 @@ theorem incR8NoRexEffect_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (
       FlagFresh (σ := σ) [] (incR8NoRexEffect p len dst) f := by
   lift_fresh [incR8NoRexEffect, incSpec]
 
+theorem incMEffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (incMEffect p len 16 am) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal incMEffect_local16, by lift_reads [incMEffect, incSpec], by lift_closed, by lift_params,
+    by lift_components [incMEffect_components]⟩
+
+theorem incMEffect16_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
+    ∀ f ∈ ([.PF, .AF, .ZF, .SF, .OF] : List StatusFlag),
+      FlagFresh (σ := σ) [] (incMEffect p len 16 am) f := by
+  lift_fresh [incMEffect, incSpec]
+
 theorem incMEffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
     EffectFootprint (σ := σ) p (incMEffect p len 32 am) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
       [.flags, .rip] :=

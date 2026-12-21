@@ -2,27 +2,23 @@ import X86Proofs.Core.ReadOnly
 import X86Proofs.Core.Mode
 
 /-!
-# Walking lean-x86's generated decoder
+# Walking lean-x86's decoder
 
-Generic pieces for symbolic decode lemmas: lemmas that run lean-x86's generated decoder on a fixed
-opcode byte with the operand bits (ModRM, REX) left symbolic. The decoder levels each have one
+Generic pieces for symbolic decode lemmas: lemmas that run lean-x86's decoder on a fixed opcode
+byte with the operand bits (ModRM, REX) left symbolic. The decoder levels each have one
 owner: `Decode_Legacy_0`'s dispatch on the opcode byte is `Step/Decode/Legacy0.lean`'s,
 `Decode_Legacy_1`'s (the `0F` map) `Step/Escape.lean`'s; an opcode decoder `Decode_Legacy_0_Opcode_XX`
 that several instruction folders use is `Step/Decode/Legacy0OpcodeXX.lean`'s (likewise
 `Legacy1Opcode1F`), and one only a single folder uses is that folder's (e.g.
 `Instructions/Add/Generated/RR/Decode.lean` for `01`). These are the steps every such lemma takes:
 
-- `decoder_select`: each opcode's decoder reads 64-bit mode and the CPUID features its generated
+- `decoder_select`: each opcode's decoder reads 64-bit mode and the CPUID features its
   `Select_…` function takes (only the ones that function reads; none for the
   one-byte opcodes), then that function picks the form from them and the ModRM byte. If the
   selection does not depend on the features, their values do not matter, only that they are read
   without failing (`DecoderFeatures`).
 - `decode_modrm_form`: the whole run of a ModRM opcode decoder to one form, given its selection
   (`_lzcnt`, `_cetSS`, `_cmpxchg16b`: a selection that depends on that CPUID feature's answer).
-
-Ported from the `feat/instruction-decompilation` branch (`Decomp/Helpers/Decode.lean`), adapted
-to lean-x86 a9e7ed0, where the decoder reads the CPUID features through the CPUID binding
-instead of from state fields.
 -/
 
 namespace X86Proofs
@@ -51,8 +47,8 @@ theorem modrmReg_modrmRegs : ∀ reg rm : BitVec 3, modrmReg (modrmRegs reg rm) 
 theorem modrmRm_modrmRegs : ∀ reg rm : BitVec 3, modrmRm (modrmRegs reg rm) = rm := by decide
 
 /--
-The six CPUID features lean-x86's generated decoders read before choosing a form are answered by
-the processor's CPUID binding (with any value). The binding may fail on queries it doesn't
+The six CPUID features lean-x86's decoders read before choosing a form are answered by the
+processor's CPUID binding (with any value). The binding may fail on queries it doesn't
 support, which would make the decoder fail.
 -/
 structure DecoderFeatures [Bindings] {σ : Type} (s : X86.State σ) : Prop where

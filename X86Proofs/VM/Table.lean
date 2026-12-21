@@ -5,18 +5,18 @@ import Lean
 
 `Table α` is `NatTable` (`VM/Func.lean`) for entries of any type: a balanced tree (a Braun tree),
 entry `0` at the root, entry `2k + 1` the left subtree's entry `k`, entry `2k + 2` the right
-subtree's. A generated function's blocks, their instruction counts and their live registers are
-tables (`ir`'s `blocks`, `counts`, `live`; `tools/lift/vm_emit.py`), so that the kernel finds
+subtree's. A lifted function's blocks, their instruction counts and their live registers are
+tables (`ir`'s `blocks`, `counts`, `live`), so that the kernel finds
 block `k` in about `log₂ k` steps of `k % 2` and `k / 2` on literals, where a `match` on numerals
 compares `k` with every numeral before it: a function's certificate, a block at a time
 (`VM/Blocks.lean`), is then linear in its blocks, not quadratic.
 
 - `Table.get? t k`: entry `k`, `none` past the table; `Table.getD t k d`: `d` there.
 - `Table.bound t`: a number past every entry's position (the number of entries of a table
-  `tools/lift` writes); `Table.get?_of_bound_le`: no entry from it on, so that "no block past the
+  in a lifted program); `Table.get?_of_bound_le`: no entry from it on, so that "no block past the
   last" is one lemma, the bound computed once by the kernel.
 - `Table.map`: a function of every entry (`get?_map`, `getD_map`): a frame module's atoms are its
-  blocks' frames' (`frameAt_canonical`, `tools/lift/vm_frame.py`).
+  blocks' frames' (`frameAt_canonical`).
 - `Table.ofList`: a list's table (`get?_ofList`).
 - `Table.reduceGet?`, `Table.reduceGetD` (`simp`, and `x86_refine`'s sets): a literal table's
   entry at a literal position, read off its nodes (`(ir π).blocks 9` is `some (b9 π)` by
@@ -144,7 +144,7 @@ partial def entry? (t : Expr) (k : Nat) : MetaM (Option (Option Expr)) := do
   | _ => return none
 
 /-- `t.get? k` for a literal table and position (a numeral, or a reducible name of one, as a
-generated block's `block_0x<addr>`): its entry, or `none` past it. -/
+lifted block's `block_0x<addr>`): its entry, or `none` past it. -/
 dsimproc [simp] reduceGet? (Table.get? _ _) := fun e => do
   let_expr Table.get? α t k := e | return .continue
   let some kv ← Nat.fromExpr? (← whnfR k) | return .continue
@@ -154,8 +154,8 @@ dsimproc [simp] reduceGet? (Table.get? _ _) := fun e => do
     | some v => mkApp2 (mkConst ``Option.some [u]) α v
     | none => mkApp (mkConst ``Option.none [u]) α)
 
-/-- `t.getD k d` for a literal table and position: its entry, or `d` past it (a generated frame's
-atoms at a literal block, `frameAt b fr := (frameTable fr).getD b []`). -/
+/-- `t.getD k d` for a literal table and position: its entry, or `d` past it (a lifted
+program's frame atoms at a literal block, `frameAt b fr := (frameTable fr).getD b []`). -/
 dsimproc [simp] reduceGetD (Table.getD _ _ _) := fun e => do
   let_expr Table.getD _ t k d := e | return .continue
   let some kv ← Nat.fromExpr? (← whnfR k) | return .continue

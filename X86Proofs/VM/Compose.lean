@@ -18,10 +18,10 @@ the contracts of functions that never return. All of it is generic in the memory
   `.block f b k stack` has the frames `stack`, and with other frames there `K` allows the same
   thread with them. Such a kernel answers a callee's kernel entries under its caller's frames as it
   answers them alone. `Kernel.resuming img R` is one (`KernelInPlace.resuming`): it resumes the
-  continuation block with the registers and the store `R` allows, as a `syscall` that returns does
-  (the LinuxUser tutorial's `writeAnswer` has this form, `writeAnswer_inPlace`). A kernel that
-  allows nothing (the bare machine's, `KernelAnswer.none`) is one (`KernelInPlace.empty`,
-  `KernelInPlace.none`), and so is a union of such kernels (`KernelInPlace.or`, `.any`). A kernel
+  continuation block with the registers and the store `R` allows, as a `syscall` that returns does.
+  A kernel that allows nothing (the bare machine's, `KernelAnswer.none`) is one
+  (`KernelInPlace.empty`, `KernelInPlace.none`), and so is a union of such kernels
+  (`KernelInPlace.or`, `.any`). A kernel
   that enters a signal handler inside the callee is not: the handler's frames hold the interrupted
   thread's.
 - **Backward properties** (`Thread.Backward img K R`): a property that holds of a thread whose block
@@ -56,7 +56,8 @@ the contracts of functions that never return. All of it is generic in the memory
 
 What the machine does when the VM never returns is in `VM/Diverge.lean`: a no-return contract
 through a kernel that allows nothing and with no exit is the VM's infinite run, which the machine
-follows (`SatisfiesNoReturn.routine_diverges`); an exit reaches no machine theorem.
+follows (`SatisfiesNoReturn.routine_diverges`); an exit reaches no machine theorem
+.
 -/
 
 namespace X86Proofs.VM
@@ -266,8 +267,7 @@ theorem KernelInPlace.empty {K : CFG.Values Value Reg.count → σ → Resume σ
 
 /-- The kernel that answers a kernel entry in block `b` of `f` (a `syscall` or a trap) by
 resuming block `k` of `f`, the continuation, with its frames and with the registers and the store
-`R f b args m` allows of the entry's registers `args` and store `m`: a kernel call that returns
-(the LinuxUser tutorial's `writeAnswer` is of this form). -/
+`R f b args m` allows of the entry's registers `args` and store `m`: a kernel call that returns. -/
 def Kernel.resuming (img : Image σ)
     (R : Sym → Nat → CFG.Values Value Reg.count → σ → CFG.Values Value Reg.count → σ → Prop) :
     CFG.Values Value Reg.count → σ → Resume σ → Thread σ → Prop :=

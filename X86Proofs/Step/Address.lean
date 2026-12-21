@@ -518,7 +518,7 @@ theorem setWidth5_ne4 (j : BitVec 4) (h : j ≠ 4) : (j.setWidth 5 == 4) = false
   revert j; decide
 
 /-- Register number `b` as lean-x86's 5-bit number is RSP's exactly when `b` is 4
-(`base_uses_rsp`; the literal is at lean-x86's type `Bits 5`, as the generated code has it). -/
+(`base_uses_rsp`; the literal is at lean-x86's type `Bits 5`, as lean-x86's code has it). -/
 theorem setWidth5_beq4 (b : BitVec 4) :
     ((b.setWidth 5 : X86.Runtime.Bits 5) == (4 : X86.Runtime.Bits 5)) = (b == 4) := by
   revert b; decide

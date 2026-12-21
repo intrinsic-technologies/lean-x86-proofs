@@ -2,26 +2,25 @@ import X86Proofs.VM.Instrs
 import X86Proofs.VM.Table
 
 /-!
-# A generated function's certificate, a block at a time
+# A lifted function's certificate, a block at a time
 
 `FuncInstrs.block` asks, of every block `b` a function has, its `BlockInstrs`. A proof by cases on
 `b` elaborates each case against the function's blocks, all in one declaration: its cost grows as
-the square of the blocks (LiftTesting's S6Tail, `fn_401d40`, 133 blocks, past 200,000 heartbeats).
+the square of the blocks.
 Here it is built a block at a time instead:
 
 - `FuncInstrs.Blocks M code fc π ctx fn k certs`: blocks `k`, `k + 1`, … of `fn` are the
   instructions `certs`, in order, each in lockstep (`BlockInstrs`), and `fn` has no block past
   them. One step per block (`Blocks.cons`: the block's body, which the kernel finds by `rfl` on a
   numeral, and its certificate), or `Blocks.skip` for an absent body at an interior label. The
-  generated chain ends in
-  no block past the last (`Blocks.nil`); no proof splits on the blocks.
+  chain ends in no block past the last (`Blocks.nil`); no proof splits on the blocks.
 - `FuncInstrs.ofBlocks`: the certificate from them, a block's instructions the one listed at its
   index.
 
-A generated function's blocks are a balanced table (`ir`'s `blocks b := (blockTable π).get? b`,
+A lifted function's blocks are a balanced table (`ir`'s `blocks b := (blockTable π).get? b`,
 `VM/Table.lean`), so that the kernel finds block `k` in `log k` steps, and "no block past the last"
 is `Table.get?_eq_none`, the table's bound computed once: the chain is linear in the blocks (a
-`match` on numerals took a step per numeral before `k`, a square of the blocks in all).
+`match` on numerals takes a step per numeral before `k`, a square of the blocks in all).
 -/
 
 namespace X86Proofs.VM

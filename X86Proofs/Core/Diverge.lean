@@ -160,7 +160,7 @@ def take (ds : Nat → Decision) : Nat → List Decision
   | 0 => []
   | n + 1 => ds 0 :: take (fun i => ds (i + 1)) n
 
-/-- The first `n` decisions of a stream, as a ladder's run states them
+/-- The first `n` decisions of a stream, as `LinuxUserPrelude`'s runs state them
 (`decisionsBefore ds n = (List.range n).map ds`). -/
 theorem take_eq_map_range (ds : Nat → Decision) (n : Nat) :
     take ds n = (List.range n).map ds := by

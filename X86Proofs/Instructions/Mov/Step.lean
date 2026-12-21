@@ -5,7 +5,7 @@ import X86Proofs.Instructions.Mov.Decode
 import X86Proofs.Instructions.Mov.Form
 
 /-!
-# Layer 3: MOV step theorems
+# MOV step theorems
 
 One step theorem and one preservation theorem per encoding:
 
@@ -37,10 +37,10 @@ variable {σ : Type} [PhysicalMemory σ]
 /-! ### `89 /r` -/
 
 /--
-Layer 3 for `mov r/m64, r64` with both operands registers (`REX.W 89 /r`, `mod = 3`), for any two
+The step of `mov r/m64, r64` with both operands registers (`REX.W 89 /r`, `mod = 3`), for any two
 of the 16 registers. If the machine is ready to step and the bytes at RIP, below 4 GiB, are a REX
 prefix with W = 1, opcode `89` and a ModRM byte with `mod = 3`, then one `step` runs normally and
-its result is the layer-2 result (`writeResult` of the `reg` register into the `rm` register at
+its result is the form's result (`writeResult` of the `reg` register into the `rm` register at
 64 bits, extended by REX.R and REX.B) with `Next_IP` = RIP + 3, plus the per-step housekeeping.
 -/
 theorem mov_r64_r64_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (rex modrm : UInt8)
@@ -68,7 +68,7 @@ theorem mov_r64_r64_ready [Bindings] [MemoryModel σ] {s : X86.State σ} (h : Re
   ReadyToStep.afterStep_writeResult h 3 _ _ _
 
 /--
-Layer 3 for `mov r/m32, r32` with both operands registers (`89 /r` with no prefix, `mod = 3`),
+The step of `mov r/m32, r32` with both operands registers (`89 /r` with no prefix, `mod = 3`),
 for any two of the registers 0–7: as `mov_r64_r64_step`, at 32 bits, with `Next_IP` = RIP + 2.
 The 32-bit value is written zero-extended.
 -/
@@ -98,7 +98,7 @@ theorem mov_r32_r32_ready [Bindings] [MemoryModel σ] {s : X86.State σ} (h : Re
   ReadyToStep.afterStep_writeResult h 2 _ _ _
 
 /--
-Layer 3 for `mov r/m32, r32` with both operands registers (`REX 89 /r` with W = 0, `mod = 3`),
+The step of `mov r/m32, r32` with both operands registers (`REX 89 /r` with W = 0, `mod = 3`),
 for any two of the 16 registers: as `mov_r64_r64_step`, at 32 bits. The 32-bit value is written
 zero-extended.
 -/
@@ -129,9 +129,9 @@ theorem mov_r32_r32_rex_ready [Bindings] [MemoryModel σ] {s : X86.State σ} (h 
 /-! ### `B8+r` -/
 
 /--
-Layer 3 for `mov r32, imm32` (`B8+r imm32` with no prefix), for any of the registers 0–7. If the
+The step of `mov r32, imm32` (`B8+r imm32` with no prefix), for any of the registers 0–7. If the
 machine is ready to step and the bytes at RIP, below 4 GiB, are an opcode `B8`–`BF` and the four
-bytes of `imm`, then one `step` runs normally and its result is the layer-2 result (`writeResult`
+bytes of `imm`, then one `step` runs normally and its result is the form's result (`writeResult`
 of `imm` into register `op & 7`, zero-extended) with `Next_IP` = RIP + 5, plus the per-step
 housekeeping.
 -/
@@ -163,7 +163,7 @@ theorem mov_r32_imm32_ready [Bindings] [MemoryModel σ] {s : X86.State σ} (h : 
   ReadyToStep.afterStep_writeResult h 5 _ _ _
 
 /--
-Layer 3 for `mov r32, imm32` (`REX B8+r imm32` with W = 0), for any of the 16 registers: as
+The step of `mov r32, imm32` (`REX B8+r imm32` with W = 0), for any of the 16 registers: as
 `mov_r32_imm32_step`, with the register extended by REX.B and `Next_IP` = RIP + 6.
 -/
 theorem mov_r32_imm32_rex_step [Bindings] [MemoryModel σ] (s : X86.State σ) (h : ReadyToStep s) (rex op : UInt8)
@@ -195,7 +195,7 @@ theorem mov_r32_imm32_rex_ready [Bindings] [MemoryModel σ] {s : X86.State σ} (
   ReadyToStep.afterStep_writeResult h 6 _ _ _
 
 /--
-Layer 3 for `mov r64, imm64` (`REX.W B8+r imm64`), for any of the 16 registers: as
+The step of `mov r64, imm64` (`REX.W B8+r imm64`), for any of the 16 registers: as
 `mov_r32_imm32_step`, with an 8-byte immediate, the register extended by REX.B, the full 64-bit
 register written and `Next_IP` = RIP + 10.
 -/
@@ -230,10 +230,10 @@ theorem mov_r64_imm64_ready [Bindings] [MemoryModel σ] {s : X86.State σ} (h : 
 /-! ### `C7 /0` -/
 
 /--
-Layer 3 for `mov r/m64, imm32` with a register operand (`REX.W C7 /0 imm32`, `mod = 3`), for any
+The step of `mov r/m64, imm32` with a register operand (`REX.W C7 /0 imm32`, `mod = 3`), for any
 of the 16 registers. If the machine is ready to step and the bytes at RIP, below 4 GiB, are a REX
 prefix with W = 1, opcode `C7`, a ModRM byte with `mod = 3` and `reg = 0`, and the four bytes of
-`imm`, then one `step` runs normally and its result is the layer-2 result (`writeResult` of `imm`
+`imm`, then one `step` runs normally and its result is the form's result (`writeResult` of `imm`
 sign-extended to 64 bits into the `rm` register, extended by REX.B) with `Next_IP` = RIP + 7,
 plus the per-step housekeeping.
 -/

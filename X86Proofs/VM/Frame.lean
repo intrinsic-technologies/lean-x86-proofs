@@ -11,10 +11,9 @@ import X86Proofs.Step.FixedPartFacts
 Every contract of a System V function restates the same facts:
 where RSP is relative to the entry RSP `rsp₀`, where each callee-saved
 register's entry value is, the return address at `rsp₀`, DF clear, MXCSR and the x87 tag and
-control words as at entry, the stack the function may write. They follow from the code (the
-generator's per-function frame analyses, `tools/lift/frame.py`'s `analyze_fns`) and the ABI, so the
-generator emits them per function (in `M.Frames`, `tools/lift/vm_frame.py`), and a contract
-states only what the code computes (a `FnCore`).
+control words as at entry, the stack the function may write. They follow from the code (a
+per-function frame analysis) and the ABI, so a lifted program gives them per function
+(in `M.Frames`), and a contract states only what the code computes (a `FnCore`).
 
 - `FrameInfo`: what the analyses find about a function: its frame size, its stack bound (`none`
   for recursion or a callee's unknown bound), its save slots, preserved and clobbered registers,
@@ -29,8 +28,8 @@ states only what the code computes (a `FnCore`).
   which a return's tag must be.
 - `BlockFrame`: where the entry values are at the start of one block (`depth`, `regs`, `slots`);
   `FrameInfo.frameAtoms m bf fr` its atoms (`Refine.Atom`, `Refine/Atom.lean`) in terms of an
-  activation `fr`, `FrameInfo.atomsAt` the same for a block the analysis may not reach. The
-  generator emits per function `frameAt b fr` as literal lists, one per block (a balanced table,
+  activation `fr`, `FrameInfo.atomsAt` the same for a block the analysis may not reach. A lifted
+  program gives per function `frameAt b fr` as literal lists, one per block (a balanced table,
   `VM/Table.lean`, `frameTable fr`), and `doneAt fr`, equal to `atomsAt (blockFrame b) fr` and
   `doneAtoms fr` by `rfl` (`frameAt_canonical`, `Table.getD_map`; `doneAt_canonical`).
 - **Contracts with a frame.** `FrameInfo.withFrame m code core : FnSpec Ram` (on the image's code
@@ -39,10 +38,10 @@ states only what the code computes (a `FnCore`).
   (`FrameInfo.Called`); its `post` the return to the activation's return address, the return atoms
   (`FrameInfo.doneAtoms`), the memory as at entry outside the stack region and the core's
   footprint, and the core's `post` (`FrameInfo.Returned`).
-- **On the machine** (section 5, "Contracts on the machine"). `FrameInfo.Pre m code fr s`: the ABI
-  half of a call at machine state `s` (the registers and the memory `fr`'s, the return address at
-  `rsp₀`, below 4 GiB and outside the code, the return slot readable, the window writable with
-  room above `low`, RSP aligned, DF clear, MXCSR, the x87 tag and control words and FS `fr`'s).
+- **On the machine.** `FrameInfo.Pre m code fr s`: the ABI half of a call at machine state `s`
+  (the registers and the memory `fr`'s, the return address at `rsp₀`, below 4 GiB and outside the
+  code, the return slot readable, the window writable with room above `low`, RSP aligned, DF
+  clear, MXCSR, the x87 tag and control words and FS `fr`'s).
   `FrameInfo.Post m fr footprint t`: RIP the return address, RSP past it, the preserved registers,
   DF clear, all of MXCSR, the x87 tag and control words and FS as at entry, memory as at entry
   outside the stack region and `footprint`. `Satisfies.routine`: a contract with a frame of a
@@ -89,7 +88,7 @@ def MxcsrControlFrame.AtReturn (f : MxcsrControlFrame) (entry current : BitVec 3
   f.returns = true → mxcsrControlBits current = mxcsrControlBits entry
 
 
-/-- What the generator's frame analyses find about a function, with no address: its frame size
+/-- What a frame analysis finds about a function, with no address: its frame size
 (the largest depth below `rsp₀`), its stack bound (the frame or, over its calls, the depth there
 plus 8 plus the callee's bound; `none` when a callee's is unknown or it is recursive), the slots
 `(r, k)` where it saves callee-saved register `r` at `rsp₀ - k`, the callee-saved registers it
@@ -426,8 +425,11 @@ theorem FrameInfo.doneAtoms_regsAt {code : CodeMap} {m : FrameInfo} {fr : Activa
   rw [hfp] at hfpAtoms
   obtain ⟨h39, h50, h51, -⟩ := hfpAtoms
   have hread : ∀ r : Fin Reg.count, r.val ∈ [4, 22, 39, 50, 51] ++ m.preserved.map Fin.val →
-      values[r] = (Reg.ofIndex r).read t := fun r hr =>
-    hregs r r.isLt (hlive r hr)
+      values[r] = (Reg.ofIndex r).read t := fun r hr => by
+    have hm := (Reg.slotMatches_of_lt r.isLt).mp (hregs r.val (Nat.lt_trans r.isLt (by decide)) (hlive r hr))
+    have hsi : Reg.slotIndex r.val = r.val := by simp [Reg.slotIndex, r.isLt]
+    simp only [hsi] at hm
+    exact hm
   refine ⟨(hread 4 (List.mem_append_left _ (by decide))).symm.trans h4,
     Reg.read_df_iff.1 ((hread 22 (List.mem_append_left _ (by decide))).symm.trans h22),
     fun r hr => ?_, (hread 39 (List.mem_append_left _ (by decide))).symm.trans h39,
@@ -530,6 +532,22 @@ theorem routineResult_of_anyReturn [bindings : Bindings] {initial t : RamState} 
   obtain ⟨fuel, hunique⟩ := Returns.unique_of_boundary hb hk'
   exact ⟨fuel, t, hunique, hinv.supported, hinv.written, hinv.direction, hpost⟩
 
+theorem regsAt_regsOf (m : Nat) (s : RamState) : RegsAt m (regsOf s) s := by
+  intro i hi _
+  by_cases hilt : i < Reg.count
+  · rw [Reg.slotMatches_of_lt hilt]
+    have hsi : Reg.slotIndex i = i := by simp [Reg.slotIndex, hilt]
+    simpa only [hsi] using regsOf_get s i hilt
+  · have hrc : Reg.count = 55 := rfl
+    have hg : i - Reg.count < 16 := by omega
+    have hg_lt : i - Reg.count < Reg.count := by omega
+    have hsi : Reg.slotIndex i = i - Reg.count := by simp [Reg.slotIndex, hilt]
+    have hadd : Reg.count + (i - Reg.count) = i := by omega
+    have h : Reg.slotMatches (Reg.count + (i - Reg.count)) (regsOf s)[i - Reg.count] s :=
+      Reg.slotMatches_low8_of_eq hg (regsOf_get s (i - Reg.count) hg_lt)
+    rw [hadd] at h
+    simpa only [hsi] using h
+
 /-- `Satisfies.routine` with the fixed part the run keeps, which `Satisfies.routine_exit` states. -/
 private theorem routine_fixed [bindings : Bindings] {img : Image Ram}
     (G : Image.Instrs bareMachine img) {f : Sym} {e : Entry Ram} (he : img.entry f = some e)
@@ -554,7 +572,7 @@ private theorem routine_fixed [bindings : Bindings] {img : Image Ram}
     ⟨hpre.original, hpre.entryAtoms, hcore⟩
   have hsig := G.fnSig f e he
   have hrel : FixedRel G e.fn.sig.ret initial t initial := by
-    refine ⟨ThreadRel.enterFn he hent hrip (fun i hi _ => regsOf_get initial i hi) rfl
+    refine ⟨ThreadRel.enterFn he hent hrip (regsAt_regsOf _ initial) rfl
       ⟨hready.ready, hready.sse⟩ hready.code (.nil ?_), rfl⟩
     rw [hsig]
     exact maskLe_of_testBit fun _ h => h
@@ -679,7 +697,7 @@ theorem Satisfies.machine [Bindings] {img : Image Ram} (G : Image.Instrs bareMac
       fixedPart t = fixedPart s ∧ S.post c o := by
   obtain ⟨th, o, hent, hexec, hpost⟩ := hS c (regsOf s) s.external hpre
   have hrel : FixedRel G e.fn.sig.ret s th s := by
-    refine ⟨ThreadRel.enterFn he hent hrip (fun i hi _ => regsOf_get s i hi) rfl
+    refine ⟨ThreadRel.enterFn he hent hrip (regsAt_regsOf _ s) rfl
       ⟨hready.ready, hready.sse⟩ hready.code (.nil ?_), rfl⟩
     rw [G.fnSig f e he]
     exact maskLe_of_testBit fun _ h => h

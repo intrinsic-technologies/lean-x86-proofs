@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F C7`: group 9, `CMPXCHG8B m64`, `CMPXCHG16B m128`
 
 The one place that looks inside lean-x86's opcode-`C7` decoder (`Decode_Legacy_1_Opcode_C7`) and its
-form selection (`Select_Legacy_1_Opcode_C7`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_C7`). In 64-bit mode the selection
 depends on `mod`, the ModRM `reg` digit, REX.W and the LOCK prefix: with `mod ≠ 3` and `reg = 1`,
 REX.W clear and no LOCK it picks `CMPXCHG8B_MEMq_1` (`Instructions/Cmpxchg8b/Generated/M64`); with
 REX.W set and the CPUID CMPXCHG16B feature reported it picks `CMPXCHG16B_MEMdq`
@@ -17,7 +17,7 @@ REX.W set and the CPUID CMPXCHG16B feature reported it picks `CMPXCHG16B_MEMdq`
 the second opcode byte's address) to the call of that form at `ip + 2`.
 
 The `…_lock` pairs are the same cases with a LOCK prefix (`lock_prefix_present = true`),
-selecting the `<OP>_LOCK_…` form (the generated `…Lock` rows).
+selecting the `<OP>_LOCK_…` form (the `…Lock` modules).
 
 The dispatch to this decoder is `decodeLegacy1_run_of_opcodeC7` (`Step/Escape.lean`).
 -/

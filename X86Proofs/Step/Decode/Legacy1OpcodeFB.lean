@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F FB`: `PSUBQ`
 
 The one place that looks inside lean-x86's opcode-`FB` decoder (`Decode_Legacy_1_Opcode_FB`) and its
-form selection (`Select_Legacy_1_Opcode_FB`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_FB`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PSUBQ_XMMdq_XMMdq` for `mod = 3` and `PSUBQ_XMMdq_MEMdq` otherwise
 (`Instructions/Psubq/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Psubq/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeFB_run_of_…` lemma gives

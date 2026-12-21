@@ -1,7 +1,7 @@
 import X86Proofs.Program.ReadWrite.Stack
 
 /-!
-# Layer 2: POP r64
+# POP r64: form theorems
 
 - `pop_r_form`: `POP_GPRv_58_0` (`58+r`, the register in the opcode's low three bits,
   extended by REX.B) at 64 bits: set `Next_IP`, `Operations.POP 64` (`pop_operation`: read the 8 bytes
@@ -11,7 +11,7 @@ As for `push_r_form`, the operand size of `58+r` in 64-bit mode is 64 unless a `
 makes it 16; REX.W does not matter, so the form lemma asks for no `66` prefix only.
 
 - `pop_r16_form`: the same with a `66` prefix and REX.W clear (operand size 16): pop 2 bytes into
-  the low 16 bits of the register (`pop16_operation`), for the generated
+  the low 16 bits of the register (`pop16_operation`), for
   `Instructions/Pop/Generated/R16`.
 
 `pop_r_form` holds on any machine with a data model (`pop_operation_data`); `pop_r16_form` is the
@@ -29,7 +29,7 @@ variable {σ : Type} [PhysicalMemory σ]
   [events : Handle_Vectored_Event.Semantics σ]
 
 /--
-Layer 2 for `POP_GPRv_58_0` at 64 bits, on any machine with a data model. In 64-bit mode, with no
+The form of `POP_GPRv_58_0` at 64 bits, on any machine with a data model. In 64-bit mode, with no
 `66` and no LOCK prefix, on a state ready for data accesses whose SS is a stack segment with a flat
 null data segment and with the 8 bytes at RSP readable, the form succeeds and equals: set
 `Next_IP := ip` and pop into register `opcode[2:0]` (extended by REX.B) (`popState`).
@@ -66,7 +66,7 @@ theorem pop_r_form [Bindings] [MemoryModel σ] [DataModel σ] (t : X86.State σ)
 end Model
 
 /--
-Layer 2 for `POP_GPRv_58_0` at 16 bits (`66 58+r`, REX.W clear). As `pop_r_form`, popping the 2
+The form of `POP_GPRv_58_0` at 16 bits (`66 58+r`, REX.W clear). As `pop_r_form`, popping the 2
 bytes at RSP into the low 16 bits of the register (`popState16`).
 -/
 theorem pop_r16_form [Bindings] (t : RamState) (ip : BitVec 64) (ctx : Instruction_Context)

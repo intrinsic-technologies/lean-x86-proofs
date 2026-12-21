@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 10`: `MOVUPS`, `MOVUPD`, `MOVSS xmm, xmm/m`, `MOVSD xmm, xmm/m`
 
 The one place that looks inside lean-x86's opcode-`10` decoder (`Decode_Legacy_1_Opcode_10`) and its
-form selection (`Select_Legacy_1_Opcode_10`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_10`). In 64-bit mode the selection
 picks, for `mod ≠ 3` / `mod = 3`: without a `66` or REP prefix and with SSE, `MOVUPS_XMMps_MEMps`
 (`Instructions/Movups`, hand-written) / `MOVUPS_XMMps_XMMps_0F10`; after `66` with SSE2,
 `MOVUPD_XMMpd_MEMpd` / `MOVUPD_XMMpd_XMMpd_0F10`; after `F3` with SSE, `MOVSS_XMMdq_MEMss_1` /

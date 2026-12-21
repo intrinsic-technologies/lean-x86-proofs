@@ -15,7 +15,7 @@ address:
 Both carry over from an instruction state that has the memory operand's registers
 (`DataAlignedLoadPre.of_addr`, `DataAlignedStorePre.of_addr`), as `DataLoadPre` and `DataStorePre`
 do. An SSE effect's footprint reads its XMM registers at their full width
-(`Operand.read_xmm128_get`, which `lift_reads` takes for the SSE effects, `tools/lift/forms.py`).
+(`Operand.read_xmm128_get`, which `lift_reads` takes for the SSE effects).
 
 That SSE is enabled is not part of the guard: the lifted state cannot state it, and on a LinuxUser
 process every state ready to step has it (`LinuxUserProofs/Instructions/Sse.lean`).

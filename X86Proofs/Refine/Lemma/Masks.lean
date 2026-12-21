@@ -6,8 +6,7 @@ import X86Proofs.Refine.ArithAttr
 `omega` reads `+`, `*`, `/` and `%` by literals, not `&&&`. Lifted code masks with literals: the low
 bits (`and eax, 7`: `x &&& (2 ^ k - 1)`) and an alignment (`and rsp, -16`: `x &&& -(2 ^ k)`, as a
 number `2 ^ w - 2 ^ k`). This module states both as arithmetic and rewrites them so, in the simp
-set `refine_arith_simp` (`Refine/ArithAttr.lean`), a module of its own so that the change is easy to
-isolate.
+set `refine_arith_simp` (`Refine/ArithAttr.lean`).
 
 - **Lemmas.** `and_low`: `x &&& n = x % m` for `n + 1 = m = 2 ^ k`; `and_two_pow_sub_two_pow`:
   `x &&& (2 ^ w - 2 ^ k) = 2 ^ k * (x / 2 ^ k % 2 ^ (w - k))` for `k ≤ w` (bits `k` to `w - 1`);

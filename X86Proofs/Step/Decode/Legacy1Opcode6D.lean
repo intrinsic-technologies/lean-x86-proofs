@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 6D`: `PUNPCKHQDQ`
 
 The one place that looks inside lean-x86's opcode-`6D` decoder (`Decode_Legacy_1_Opcode_6D`) and its
-form selection (`Select_Legacy_1_Opcode_6D`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_6D`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PUNPCKHQDQ_XMMdq_XMMq` for `mod = 3` and `PUNPCKHQDQ_XMMdq_MEMdq`
 otherwise (`Instructions/Punpckhqdq/Generated/{XX,XM}`). For each, a
 `selectLegacy1Opcode6D_run_of_…` lemma gives the form the selection picks, and a

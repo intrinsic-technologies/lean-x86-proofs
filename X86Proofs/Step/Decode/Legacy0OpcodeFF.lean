@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `FF`: group 5 (`INC`/`DEC`/`CALL`/`JMP`/`PUSH r/m`)
 
 The one place that looks inside lean-x86's opcode-`FF` decoder (`Decode_Legacy_0_Opcode_FF`) and its
-form selection (`Select_Legacy_0_Opcode_FF`), architecture rule 5. Several instruction folders use
+form selection (`Select_Legacy_0_Opcode_FF`). Several instruction folders use
 the opcode, each through the lemmas here. For each ModRM case the library uses — `reg = 0` (`INC`,
 `Instructions/Inc`) and `reg = 1` (`DEC`, `Instructions/Dec`) with `mod = 3`, `reg = 2`
 (`CALL r/m64`, `Instructions/Call`) with `mod = 3` and with a memory operand, and `reg = 0` and
@@ -17,7 +17,7 @@ at `ip + 1`) to the call of that form at `ip + 2`. For a new case, add the pair 
 lemma is `decode_modrm_form`).
 
 The `…_lock` pairs are the same cases with a LOCK prefix (`lock_prefix_present = true`),
-selecting the `<OP>_LOCK_…` form (the generated `…Lock` rows).
+selecting the `<OP>_LOCK_…` form (the `…Lock` modules).
 
 `Decode_Legacy_0`'s dispatch to this decoder is `decodeLegacy0_run_of_opcodeFF`
 (`Step/Decode/Legacy0.lean`).

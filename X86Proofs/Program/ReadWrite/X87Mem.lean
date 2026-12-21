@@ -256,7 +256,7 @@ theorem ReadyToStep.of_x87Store [Bindings] {s s' : RamState} {e : Effect} (h : R
 
 /-- What FLDCW leaves from the state `t` after its load: `x87CtlOut` (`Next_IP`, `k` oracle bits
 used up, the status word `fsw`) with the control word `fcw`. -/
-def x87LdcwOut (t : RamState) (ip : BitVec 64) (k : Nat) (fcw fsw : BitVec 16) : RamState :=
+def x87LdcwOut {σ : Type} (t : X86.State σ) (ip : BitVec 64) (k : Nat) (fcw fsw : BitVec 16) : X86.State σ :=
   { x87CtlOut t ip k fsw with FP87_Control := fcw }
 
 /-- FLDCW (after its load) changes only the control word, the condition codes (and RIP). -/
@@ -452,7 +452,6 @@ theorem memStore80 (m : Ram) (a : BitVec 64) (hi : BitVec 16) (lo : BitVec 64) :
     · intro j hj he
       rw [ofNat_add_eight] at he
       exact hx' (8 + j) (by omega) he
-
 
 /-- An 80-bit value is its high 16 bits above its low 64 (as `FSTP m80fp` splits it). -/
 theorem extractLsb'_hi_append_lo (x : BitVec 80) :

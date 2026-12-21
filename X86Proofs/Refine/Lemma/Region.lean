@@ -84,7 +84,7 @@ open X86 X86.Machine X86.UserProcess X86Proofs Prelude
 variable {mem : Ram}
 
 /-- Membership in a region is in its interval: this file is where the library looks inside
-`MemoryRegion.Contains` (rule 5); other files rewrite with this. -/
+`MemoryRegion.Contains`; other files rewrite with this. -/
 theorem contains_iff {r : MemoryRegion} {x : Nat} :
     r.Contains x ↔ r.start ≤ x ∧ x < r.start + r.size := by
   unfold MemoryRegion.Contains

@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcodes `0F 40`–`0F 4F`: `CMOVcc r, r/m`
 
 The one place that looks inside lean-x86's opcode-`40` decoder (`Decode_Legacy_1_Opcode_40`) and
-its form selection (`Select_Legacy_1_Opcode_40`), architecture rule 5. The decoders of `41`–`4F`
+its form selection (`Select_Legacy_1_Opcode_40`). The decoders of `41`–`4F`
 and their forms (`CMOVNO_GPRv_GPRv`, …) are copies of these, equal by `rfl`, and
 `Decode_Legacy_1` hands each the opcode byte, whose low four bits the form takes as the condition;
 so `decodeLegacy1_run_of_cmovOpcode` (`Step/Escape.lean`) dispatches all sixteen to the `40`

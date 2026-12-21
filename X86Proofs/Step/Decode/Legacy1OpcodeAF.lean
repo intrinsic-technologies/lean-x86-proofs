@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F AF`: `IMUL r, r/m`
 
 The one place that looks inside lean-x86's opcode-`AF` decoder (`Decode_Legacy_1_Opcode_AF`) and
-its form selection (`Select_Legacy_1_Opcode_AF`), architecture rule 5. The selection depends only
+its form selection (`Select_Legacy_1_Opcode_AF`). The selection depends only
 on `mod`: the register form (`mod = 3`, `IMUL_GPRv_GPRv`, `Instructions/Imul/Generated/RR`) and the
 memory form (`IMUL_GPRv_MEMv`, `Instructions/Imul/Generated/RM`). For each, a
 `selectLegacy1OpcodeAF_run_of_…` lemma gives the form the selection picks, and a

@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F BD`: `BSR r, r/m`
 
 The one place that looks inside lean-x86's opcode-`BD` decoder (`Decode_Legacy_1_Opcode_BD`) and its
-form selection (`Select_Legacy_1_Opcode_BD`), architecture rule 5. Without a REP prefix the
+form selection (`Select_Legacy_1_Opcode_BD`). Without a REP prefix the
 selection depends only on `mod`: the register form (`mod = 3`, `BSR_GPRv_GPRv_0`,
 `Instructions/Bsr/Generated/RR`) and the memory form (`BSR_GPRv_MEMv_0`, `RM`). With `F3` it picks
 LZCNT or BSR by the CPUID LZCNT feature: with LZCNT reported, `LZCNT_GPRv_GPRv` and

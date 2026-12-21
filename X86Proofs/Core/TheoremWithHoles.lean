@@ -4,8 +4,8 @@ import Lean
 # `theorem_by`: a theorem whose statement its proof completes
 
 `theorem` elaborates its statement before its proof, so a statement with holes is an error.
-`theorem_by` is a general proof tool for a statement whose right side a tactic computes: the lifter
-(`tools/lift`), for one, states a block's step equation with its right side left for `cfg_eval` and
+`theorem_by` is a general proof tool for a statement whose right side a tactic computes: the lifter,
+for one, states a block's step equation with its right side left for `cfg_eval` and
 `rfl` (`program.runBlock … = _`), and an effect's value lemma with its right side left for
 `lift_value` (`Lift/Eval.lean`). As a `def` such a statement keeps its proof as its value, which a
 consumer that reads every definition's value (and prints terms without sharing) has to read in

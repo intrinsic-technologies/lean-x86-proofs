@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `8C`: `MOV r/m, Sreg`
 
 The one place that looks inside lean-x86's opcode-`8C` decoder (`Decode_Legacy_0_Opcode_8C`) and its
-form selection (`Select_Legacy_0_Opcode_8C`), architecture rule 5. The selection depends only on
+form selection (`Select_Legacy_0_Opcode_8C`). The selection depends only on
 `mod`: `mod = 3` picks `MOV_GPRv_SEG` (`Instructions/MovSreg/Generated/RS`), a memory operand
 `MOV_MEMw_SEG` (`Instructions/MovSreg/Generated/MS`); the forms check the ModRM `reg` field (the
 segment register) themselves. A `selectLegacy0Opcode8C_run_of_…` lemma gives the form the selection

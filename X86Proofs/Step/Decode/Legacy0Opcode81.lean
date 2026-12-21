@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `81`: group 1 with a full-size immediate (`… r/m, imm16/imm32`)
 
 The one place that looks inside lean-x86's opcode-`81` decoder (`Decode_Legacy_0_Opcode_81`) and its
-form selection (`Select_Legacy_0_Opcode_81`), architecture rule 5. Several instruction folders use
+form selection (`Select_Legacy_0_Opcode_81`). Several instruction folders use
 the opcode, each through the lemmas here. For each ModRM `reg` digit with `mod = 3` (`ADD`, `OR`,
 `ADC`, `SBB`, `AND`, `SUB`, `XOR`, `CMP` of a register; `Instructions/<Op>/Generated/Imm32`), and
 for each digit with a memory operand and no LOCK prefix (`Instructions/<Op>/Generated/MImm32`) — a
@@ -14,7 +14,7 @@ call of that form at `ip + 2` (the form fetches the immediate itself). For a new
 here (the decoder lemma is `decode_modrm_form`).
 
 The `…_lock` pairs are the same cases with a LOCK prefix (`lock_prefix_present = true`),
-selecting the `<OP>_LOCK_…` form (the generated `…Lock` rows).
+selecting the `<OP>_LOCK_…` form (the `…Lock` modules).
 
 `Decode_Legacy_0`'s dispatch to this decoder is `decodeLegacy0_run_of_opcode81`
 (`Step/Decode/Legacy0.lean`).

@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F B3`: `BTR r/m, r`
 
 The one place that looks inside lean-x86's opcode-`B3` decoder (`Decode_Legacy_1_Opcode_B3`) and its
-form selection (`Select_Legacy_1_Opcode_B3`), architecture rule 5. The library uses the register
+form selection (`Select_Legacy_1_Opcode_B3`). The library uses the register
 form (`mod = 3`, `BTR_GPRv_GPRv`, `Instructions/Btr/Generated/RR`) and the memory form (`mod ≠ 3`,
 `BTR_MEMv_GPRv`, `Instructions/Btr/Generated/MR`) and its LOCK form (`BTR_LOCK_MEMv_GPRv`,
 `MRLock`), whose register bit offset also moves the address (`bitStringOffset`). For each, a

@@ -189,6 +189,59 @@ def isTracked : Reg → Bool
   | .xmm r => r.toNat.blt 16
   | _ => true
 
+/-- A tracked register's position is below `Reg.count`. -/
+theorem index_lt_count {r : Reg} (h : r.isTracked = true) : r.index < count := by
+  cases r with
+  | gpr r => exact Nat.lt_trans (Nat.le_of_ble_eq_true h) (by decide)
+  | flag f => cases f <;> decide
+  | xmm r =>
+    have hr : r.toNat < 16 := Nat.le_of_ble_eq_true h
+    simp only [index, count]; omega
+  | fpr r =>
+    have hr : r.toNat < 8 := r.isLt
+    simp only [index, count]; omega
+  | _ => decide
+
+/-- The block-argument slot of a register-map position `i`: `i` itself for full-width positions
+(`i < count`), and `i - count` (the GPR number) for low-8-bit GPR positions (`count ≤ i < count + 16`). -/
+def slotIndex (i : Nat) : Nat :=
+  if i < count then i else i - count
+
+/-- Every valid register-map position (`i < count + 16`) maps to a block-argument slot below `count`. -/
+theorem slotIndex_lt {i : Nat} (h : i < count + 16) : slotIndex i < count := by
+  simp only [slotIndex, count] at h ⊢
+  split <;> omega
+
+/-- A register-map position `i` matches value `v` at state `t`: exact full-width equality for
+positions below `count`, and low-8-bit equality for GPR `i - count` at positions `count .. count + 15`. -/
+def slotMatches (i : Nat) (v : Value) (t : X86.State σ) : Prop :=
+  if i < count then v = (ofIndex i).read t
+  else v.get 8 = ((Operand.reg (BitVec.ofNat 5 (i - count)) : Operand 64).read t).setWidth 8
+
+theorem slotMatches_of_lt {i : Nat} (h : i < count) {v : Value} {t : X86.State σ} :
+    slotMatches i v t ↔ v = (ofIndex i).read t := by
+  simp [slotMatches, h]
+
+theorem slotMatches_of_read_eq {i : Nat} {v : Value} {t u : X86.State σ}
+    (h : slotMatches i v t) (heq : ∀ r : Reg, r.read u = r.read t) : slotMatches i v u := by
+  by_cases hi : i < count
+  · simp only [slotMatches, hi, ↓reduceIte] at h ⊢
+    exact h.trans (heq (ofIndex i)).symm
+  · simp only [slotMatches, hi, ↓reduceIte] at h ⊢
+    have hg := heq (.gpr (BitVec.ofNat 5 (i - count)))
+    simp only [Reg.read, Value.mk.injEq, heq_eq_eq, true_and] at hg
+    rw [hg]
+    exact h
+
+theorem slotMatches_low8_of_eq {g : Nat} (hg : g < 16) {v : Value} {t : X86.State σ}
+    (h : v = (ofIndex g).read t) : slotMatches (count + g) v t := by
+  have hnot : ¬ count + g < count := by omega
+  simp only [slotMatches, hnot, ↓reduceIte, Nat.add_sub_cancel_left]
+  have hof : ofIndex g = .gpr (BitVec.ofNat 5 g) := by simp [ofIndex, hg]
+  rw [hof] at h
+  rw [h]
+  rfl
+
 /-- The component of the state the register is (`AgreesExcept`, `Effect.components`). -/
 def component : Reg → Component
   | .gpr r => .reg r
@@ -289,21 +342,29 @@ def writtenValue (r : Reg) (writes : List Write) : Value :=
     | some (r', v) => if r' = r then some v else none
     | none => none).getD ⟨r.width, 0⟩
 
-/-- What an instruction's operation returns: the value its effect writes to a register, a status
-flag after it, or its next RIP. -/
+/-- What an instruction's operation returns: the value its effect writes to a register, the low 8
+bits written to a GPR (independent of its upper 56 bits), a status flag after it, or its next RIP. -/
 inductive EffectPart where
   | reg (r : Reg)
   | flag (f : StatusFlag)
   | target
+  | regLow8 (r : BitVec 5)
   deriving DecidableEq
 
 /-- Output `o` of effect `e` taken at state `t`. A flag the effect leaves undefined reads as
-false. -/
+false. A low-byte output shares a GPR argument slot on a block edge. Zero-extend it to the
+slot's width, while `Reg.slotMatches` relates only the low byte to the machine. -/
 def EffectPart.value (o : EffectPart) (e : Effect) (t : X86.State σ) : Value :=
   match o with
   | .reg r => writtenValue r e.writes
   | .flag f => .ofBool ((e.flag t f).getD false)
   | .target => ⟨64, e.rip⟩
+  | .regLow8 r => ⟨64, ((writtenValue (.gpr r) e.writes).get 8).setWidth 64⟩
+
+omit [PhysicalMemory σ] in
+theorem EffectPart.get_regLow8 (r : BitVec 5) (e : Effect) (t : X86.State σ) :
+    ((EffectPart.regLow8 r).value e t).get 8 = (writtenValue (.gpr r) e.writes).get 8 := by
+  simp [EffectPart.value, Value.get]
 
 /-- The registers of `reads` that are not status flags. -/
 def Reg.nonFlags (reads : List Reg) : List Reg := reads.filter fun r => !r.isFlag

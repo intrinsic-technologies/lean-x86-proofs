@@ -1,6 +1,7 @@
 import X86Proofs.Lift.Footprint
 import X86Proofs.Instructions.Bt.Operation
 import X86Proofs.Instructions.Btc.Generated.Imm8.Triple
+import X86Proofs.Instructions.Btc.Generated.MImm8.Triple
 import X86Proofs.Instructions.Btc.Generated.RR.Triple
 
 namespace X86Proofs.Lift
@@ -72,5 +73,38 @@ theorem btcR64Imm8Effect_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (
     ∀ f ∈ ([.CF] : List StatusFlag),
       FlagFresh (σ := σ) [] (btcR64Imm8Effect p len dst imm) f := by
   lift_fresh [btcR64Imm8Effect, btFlags]
+
+theorem btcM16Imm8Effect_footprint (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    EffectFootprint (σ := Ram) p (btcM16Imm8Effect p len am imm) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal btcM16Imm8Effect_local, by lift_reads [btcM16Imm8Effect, btFlags], by lift_closed, by lift_params,
+    by lift_components [btcM16Imm8Effect_components]⟩
+
+theorem btcM16Imm8Effect_fresh (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    ∀ f ∈ ([.CF] : List StatusFlag),
+      FlagFresh (σ := Ram) [] (btcM16Imm8Effect p len am imm) f := by
+  lift_fresh [btcM16Imm8Effect, btFlags]
+
+theorem btcM32Imm8Effect_footprint (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    EffectFootprint (σ := Ram) p (btcM32Imm8Effect p len am imm) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal btcM32Imm8Effect_local, by lift_reads [btcM32Imm8Effect, btFlags], by lift_closed, by lift_params,
+    by lift_components [btcM32Imm8Effect_components]⟩
+
+theorem btcM32Imm8Effect_fresh (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    ∀ f ∈ ([.CF] : List StatusFlag),
+      FlagFresh (σ := Ram) [] (btcM32Imm8Effect p len am imm) f := by
+  lift_fresh [btcM32Imm8Effect, btFlags]
+
+theorem btcM64Imm8Effect_footprint (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    EffectFootprint (σ := Ram) p (btcM64Imm8Effect p len am imm) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal btcM64Imm8Effect_local, by lift_reads [btcM64Imm8Effect, btFlags], by lift_closed, by lift_params,
+    by lift_components [btcM64Imm8Effect_components]⟩
+
+theorem btcM64Imm8Effect_fresh (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    ∀ f ∈ ([.CF] : List StatusFlag),
+      FlagFresh (σ := Ram) [] (btcM64Imm8Effect p len am imm) f := by
+  lift_fresh [btcM64Imm8Effect, btFlags]
 
 end X86Proofs.Lift

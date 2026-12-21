@@ -2,7 +2,7 @@ import X86Proofs.Core.Run
 import X86Proofs.Core.Operand
 
 /-!
-# Layer 2: PAUSE
+# PAUSE: form theorems
 
 `PAUSE` (`F3 90`) checks for a LOCK prefix and for VMX non-root operation (where lean-x86 does not
 model the PAUSE-exiting controls: `Unimplemented_Feature`), sets `Next_IP` and does nothing else
@@ -13,7 +13,7 @@ namespace X86Proofs
 
 open X86 X86.Helpers
 
-/-- Layer 2 for `PAUSE`: without a LOCK prefix and outside VMX non-root operation it succeeds and
+/-- The form of `PAUSE`: without a LOCK prefix and outside VMX non-root operation it succeeds and
 only sets `Next_IP`. -/
 theorem pause_form {σ : Type} [X86.Helpers.Unimplemented_Feature.Binding σ] (s : X86.State σ)
     (ip : BitVec 64) (ctx : Instruction_Context) (hlock : ctx.lock_prefix_present = false)

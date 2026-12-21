@@ -297,7 +297,7 @@ last-instruction pointer). -/
 
 /-- What FWAIT, FNCLEX and FNSTSW AX leave (before FNSTSW's write of AX) from the state `t` they
 start from: `Next_IP` := `ip`, `k` oracle bits used up, the status word `fsw`. -/
-def x87CtlOut (t : RamState) (ip : BitVec 64) (k : Nat) (fsw : BitVec 16) : RamState :=
+def x87CtlOut {σ : Type} (t : X86.State σ) (ip : BitVec 64) (k : Nat) (fsw : BitVec 16) : X86.State σ :=
   { t with Next_IP := ip, oracle := oracleSkip t.oracle k, FP87_Status := fsw }
 
 /-- What FNINIT leaves from the state `t` it starts from: `Next_IP` := `ip`, the control word

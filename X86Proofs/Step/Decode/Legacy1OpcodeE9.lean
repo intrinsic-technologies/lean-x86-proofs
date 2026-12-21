@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F E9`: `PSUBSW`
 
 The one place that looks inside lean-x86's opcode-`E9` decoder (`Decode_Legacy_1_Opcode_E9`) and its
-form selection (`Select_Legacy_1_Opcode_E9`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_E9`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PSUBSW_XMMdq_XMMdq` for `mod = 3` and `PSUBSW_XMMdq_MEMdq`
 otherwise (`Instructions/Psubsw/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Psubsw/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeE9_run_of_…` lemma

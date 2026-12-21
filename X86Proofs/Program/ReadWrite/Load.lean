@@ -5,7 +5,7 @@ import X86Proofs.Step.PrefixScan
 /-!
 # Loads: a memory read into a register
 
-Shared by the forms that read memory into a register without flags (`mov r, m`; later `movzx`):
+Shared by the forms that read memory into a register without flags (`mov r, m`, `movzx`):
 their form result is `writeResult (dataAccess t "load") (.reg r) v nextIP`, the read's
 bookkeeping (oracle bits, a `load` trace event) followed by the register write.
 

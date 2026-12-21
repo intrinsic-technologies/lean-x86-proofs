@@ -13,8 +13,8 @@ prefix scan has consumed the prefixes and `0F 10`, `Decode_Legacy_1` refetches `
 address after it; the form fetches the SIB and displacement bytes itself (`Effective_Address`).
 
 - `selectLegacy1Opcode10_run_of_memory`, `decodeLegacy1Opcode10_run_of_memory`: the form
-  selection and the opcode decoder (`Step/Decode/Legacy1Opcode10.lean`, which owns opcode `10`'s
-  decoder now that other folders use it).
+  selection and the opcode decoder (`Step/Decode/Legacy1Opcode10.lean`, which holds opcode `10`'s
+  decoder, as other folders use it too).
 - `decodeLegacy1_run_of_10_memory`: from the state the scan hands to `Decode_Legacy_1`, for `10` at
   offset `k` of the instruction at RIP (`k = 1` for `0F 10`, `k = 2` for `rex 0F 10`).
 -/
@@ -30,13 +30,15 @@ at offset `k` of the instruction and the ModRM byte after it. From the state aft
 and calls `MOVUPS_XMMps_MEMps` with RIP + `k + 2` (the address of the SIB/displacement bytes), the
 context and the ModRM fields.
 -/
-theorem decodeLegacy1_run_of_10_memory [Bindings] (s : RamState) (h : ReadyToStep s)
+theorem decodeLegacy1_run_of_10_memory {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+    (s : X86.State σ) (h : ReadyToStep s)
     (hsse : Prelude.SupportedSSE Bindings.processor s)
     (ctx : Instruction_Context) (hrex2 : ctx.rex2_prefix_present = false)
     (hosz : ctx.osz_prefix_present = false) (hrep : ctx.rep_prefix = 0) (modrm : UInt8)
     (hmod : modrmMod modrm ≠ 3) (bytes : List UInt8) (k : Nat) (hk : k + 1 < 15)
     (h10 : bytes[k]? = some 0x10) (hm : bytes[k + 1]? = some modrm)
-    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32) :
+    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ) :
     (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 k)) ctx).run
         (afterFetches (beforeFetch s) (k + 1)) =
       some ((X86.Instructions.MOVUPS_XMMps_MEMps (BitVec.add s.RIP (BitVec.ofNat 64 (k + 2))) ctx

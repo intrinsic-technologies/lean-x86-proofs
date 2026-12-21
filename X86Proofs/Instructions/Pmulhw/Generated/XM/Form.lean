@@ -7,7 +7,9 @@ namespace X86Proofs
 
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
-theorem pmulhw_xmm_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 64)
+theorem pmulhw_xmm_m_form {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ]
+    [MemoryModel σ] [DataModel σ] {asz : Int} (s t : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context) (mod : BitVec 2) (reg rm : BitVec 3) (haddr : ctx.address_size = asz)
     (hrep : ctx.rep_prefix = 0) (hlock : ctx.lock_prefix_present = false)
     (hvex : ctx.vex_prefix_present = false) (hevex : ctx.evex_prefix_present = false)
@@ -16,9 +18,10 @@ theorem pmulhw_xmm_m_form [Bindings] {asz : Int} (s t : RamState) (ip : BitVec 6
       (.ok (off, seg, next, isRip, baseUsesRsp), t))
     (hrip : Handle_RIP_Relative_Address asz isRip off next = .ok addr)
     (lin : BitVec 64) (hseg : SegAccess seg addr lin)
-    (ht : DataReady t) (hmode : In64BitMode t) (hsse : Prelude.SupportedSSE Bindings.processor t)
-    (halign : lin.toNat % 16 = 0) (hlow : lin.toNat + 16 ≤ 2^32)
-    (hmem : ∀ i, i < 16 → (t.external[lin + BitVec.ofNat 64 i]?).isSome) :
+    (ht : DataModel.DataReady t) (hmode : In64BitMode t)
+    (hsse : Prelude.SupportedSSE Bindings.processor t)
+    (halign : lin.toNat % 16 = 0) (hlow : lin.toNat + 16 ≤ memoryLimit σ)
+    (hmem : DataModel.Accessible .Memory_Read t.external lin 16) :
     (X86.Instructions.PMULHW_XMMdq_MEMdq ip ctx mod reg rm).run s =
       let dst : Operand 128 := .xmm (gprNumber ctx.rex_r4 ctx.rex_r3 reg)
       let x := (Operand.mem lin : Operand 128).read t

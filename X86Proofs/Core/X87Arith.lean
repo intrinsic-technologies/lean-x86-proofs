@@ -23,8 +23,8 @@ the library states each as lean-x86's function, evaluated at the control word FC
   of a helper by stepping through its body.
 - The lanes: `x87Arith op fcw x y` (`op`: `X87Op.add`, `sub`, `mul`, `div`; the result, whether it
   was rounded up, the six exception flags) and `x87Sqrt fcw x`, each with its definedness predicate
-  (`X87ArithOk`, `X87SqrtOk`: lean-x86 returns a value, `LaneOk`; its helpers assert, e.g., that
-  the precision control is not the reserved value 1). `x87Rndint rc x` (`FP87.Round_To_Integer`,
+  (`X87ArithOk`, `X87SqrtOk`: lean-x86 returns a value, `LaneOk`; the reserved precision control
+  value 1 can cause an external failure). `x87Rndint rc x` (`FP87.Round_To_Integer`,
   a pure function of the rounding control) with `X87RndintOk`.
 -/
 
@@ -119,6 +119,11 @@ theorem dite' {α : Type} {c : Prop} [Decidable c] {a : c → SpecM X86.Exceptio
 theorem throw' {α : Type} (e : Error X86.Exception) :
     ReadsFcw (throw e : SpecM X86.Exception RamState α) := ⟨fun _ _ => rfl⟩
 
+/-- A stopping unimplemented-feature marker reports the same failure in every state. -/
+theorem unimplemented (name : String) :
+    ReadsFcw (Unimplemented_Feature name false true : SpecM X86.Exception RamState Unit) :=
+  ⟨fun _ _ => rfl⟩
+
 theorem assert' (c : Bool) : ReadsFcw (assert c : SpecM X86.Exception RamState Unit) := by
   refine ⟨fun s _ => ?_⟩
   cases c <;> rfl
@@ -138,9 +143,9 @@ theorem pm : ReadsFcw (X86.FP87_Control.PM : SpecM X86.Exception RamState _) := 
 theorem masks : ReadsFcw (X86.FP87_Control.Exception_Masks : SpecM X86.Exception RamState _) :=
   ⟨fun _ _ => rfl⟩
 
-theorem dm_run (s : RamState) (hs : FcwMasked s.FP87_Control) :
-    (X86.FP87_Control.DM : SpecM X86.Exception RamState _).run s = (.ok 1#1, s) := by
-  have h : (X86.FP87_Control.DM : SpecM X86.Exception RamState _).run s =
+theorem dm_run {σ : Type} (s : X86.State σ) (hs : FcwMasked s.FP87_Control) :
+    (X86.FP87_Control.DM : SpecM X86.Exception (X86.State σ) _).run s = (.ok 1#1, s) := by
+  have h : (X86.FP87_Control.DM : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok (s.FP87_Control.extractLsb' 1 1), s) := by
     simp [X86.FP87_Control.DM, x86_runtime]
     rfl
@@ -159,6 +164,88 @@ theorem dm_bind {β : Type} {k : Bits 1 → SpecM X86.Exception RamState β}
 
 end ReadsFcw
 
+/-- The x87 store conversion reads the FCW and preserves the rest of either machine. -/
+abbrev FcwRuns {σ α : Type} := @ControlRuns σ α (fun s t => s.FP87_Control = t.FP87_Control)
+
+abbrev MaskedFcwRuns {σ α : Type} :=
+  @ControlRuns σ α (fun s t => s.FP87_Control = t.FP87_Control ∧ FcwMasked s.FP87_Control)
+
+namespace MaskedFcwRuns
+
+theorem run_eq {σ α : Type} {m : SpecM X86.Exception (X86.State σ) α}
+    {reference : SpecM X86.Exception RamState α} (h : MaskedFcwRuns m reference)
+    (s : X86.State σ) (hm : FcwMasked s.FP87_Control) :
+    m.run s = (fcwRun reference s.FP87_Control, s) := by
+  obtain ⟨r, hs, ht⟩ := h.same s (fcwState s.FP87_Control) ⟨rfl, hm⟩
+  simpa only [fcwRun, ht] using hs
+
+theorem of_fcw {σ α : Type} {m : SpecM X86.Exception (X86.State σ) α}
+    {reference : SpecM X86.Exception RamState α} (h : FcwRuns m reference) :
+    MaskedFcwRuns m reference :=
+  ⟨fun s t heq => h.same s t heq.1⟩
+
+theorem dm_bind {σ β : Type} {k : Bits 1 → SpecM X86.Exception (X86.State σ) β}
+    {k₀ : Bits 1 → SpecM X86.Exception RamState β}
+    (hk : MaskedFcwRuns (k 1#1) (k₀ 1#1)) :
+    MaskedFcwRuns (X86.FP87_Control.DM >>= k) (X86.FP87_Control.DM >>= k₀) := by
+  refine ⟨fun s t h => ?_⟩
+  rw [specM_run_bind, specM_run_bind, ReadsFcw.dm_run s h.2, ReadsFcw.dm_run t (h.1 ▸ h.2)]
+  exact hk.same s t h
+
+end MaskedFcwRuns
+
+namespace FcwRuns
+
+theorem pc {σ : Type} : FcwRuns (σ := σ) X86.FP87_Control.PC X86.FP87_Control.PC := by
+  refine ⟨fun s t h => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.FP87_Control.extractLsb' 8 2), t) = (Except.ok (s.FP87_Control.extractLsb' 8 2), t)
+  rw [h]
+
+theorem rc {σ : Type} : FcwRuns (σ := σ) X86.FP87_Control.RC X86.FP87_Control.RC := by
+  refine ⟨fun s t h => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.FP87_Control.extractLsb' 10 2), t) = (Except.ok (s.FP87_Control.extractLsb' 10 2), t)
+  rw [h]
+
+theorem om {σ : Type} : FcwRuns (σ := σ) X86.FP87_Control.OM X86.FP87_Control.OM := by
+  refine ⟨fun s t h => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.FP87_Control.extractLsb' 3 1), t) = (Except.ok (s.FP87_Control.extractLsb' 3 1), t)
+  rw [h]
+
+theorem um {σ : Type} : FcwRuns (σ := σ) X86.FP87_Control.UM X86.FP87_Control.UM := by
+  refine ⟨fun s t h => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.FP87_Control.extractLsb' 4 1), t) = (Except.ok (s.FP87_Control.extractLsb' 4 1), t)
+  rw [h]
+
+theorem im {σ : Type} : FcwRuns (σ := σ) X86.FP87_Control.IM X86.FP87_Control.IM := by
+  refine ⟨fun s t h => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.FP87_Control.extractLsb' 0 1), t) = (Except.ok (s.FP87_Control.extractLsb' 0 1), t)
+  rw [h]
+
+theorem zm {σ : Type} : FcwRuns (σ := σ) X86.FP87_Control.ZM X86.FP87_Control.ZM := by
+  refine ⟨fun s t h => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.FP87_Control.extractLsb' 2 1), t) = (Except.ok (s.FP87_Control.extractLsb' 2 1), t)
+  rw [h]
+
+theorem pm {σ : Type} : FcwRuns (σ := σ) X86.FP87_Control.PM X86.FP87_Control.PM := by
+  refine ⟨fun s t h => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.FP87_Control.extractLsb' 5 1), t) = (Except.ok (s.FP87_Control.extractLsb' 5 1), t)
+  rw [h]
+
+theorem masks {σ : Type} : FcwRuns (σ := σ) X86.FP87_Control.Exception_Masks X86.FP87_Control.Exception_Masks := by
+  refine ⟨fun s t h => ⟨_, rfl, ?_⟩⟩
+  change (Except.ok (t.FP87_Control.extractLsb' 0 6), t) = (Except.ok (s.FP87_Control.extractLsb' 0 6), t)
+  rw [h]
+
+theorem liftError {σ α : Type} {agree : X86.State σ → RamState → Prop}
+    (e : Except (Error X86.Exception) α) : ControlRuns agree (liftM e) (liftM e) := by
+  cases e <;> exact ⟨fun _ _ _ => ⟨_, rfl, rfl⟩⟩
+
+theorem unimplemented {σ : Type} {agree : X86.State σ → RamState → Prop} (name : String) :
+    ControlRuns agree (Unimplemented_Feature name false true) (Unimplemented_Feature name false true) :=
+  ⟨fun _ _ _ => ⟨_, rfl, rfl⟩⟩
+
+end FcwRuns
+
 open Lean Meta Elab Tactic in
 /-- One step of `reads_fcw`: as `reads_mxcsr_step`, with the FCW field reads, a branch on a closed
 condition decided, a bind of `FP87_Control.DM` continued at 1 (`ReadsFcw.dm_bind`), and the shared
@@ -168,7 +255,11 @@ elab "reads_fcw_step" : tactic => withMainContext do
   if tgt.isForall then
     evalTactic (← `(tactic| intro _))
     return
-  unless tgt.isAppOf ``ReadsFcw do throwError "reads_fcw: not a ReadsFcw goal"
+  if tgt.isAppOf ``ReadsFcw then
+    evalTactic (← `(tactic| refine ⟨MaskedFcwRuns.run_eq ?_⟩))
+    return
+  unless tgt.isAppOf ``MaskedFcwRuns || tgt.isAppOf ``FcwRuns || tgt.isAppOf ``ControlRuns do
+    throwError "reads_fcw: not a floating-point control goal"
   let some m := tgt.getAppArgs.back? | throwError "reads_fcw: unexpected goal"
   let m := m.consumeMData
   if m.isLet || m.isAppOf ``letFun || m.getAppFn.isLambda then
@@ -180,44 +271,46 @@ elab "reads_fcw_step" : tactic => withMainContext do
     let args := m.getAppArgs
     let first := args[args.size - 2]!
     if first.getAppFn.constName? == some ``X86.FP87_Control.DM then
-      run (← `(tactic| refine ReadsFcw.dm_bind ?_))
+      run (← `(tactic| refine MaskedFcwRuns.dm_bind ?_))
     else
-      run (← `(tactic| refine ReadsFcw.bind' ?_ ?_))
-  else if head == ``Pure.pure then run (← `(tactic| exact ReadsFcw.pure' _))
+      run (← `(tactic| refine ControlRuns.bind' ?_ ?_))
+  else if head == ``Pure.pure then run (← `(tactic| exact ControlRuns.pure' _))
   else if head == ``liftM then
-    run (← `(tactic| first | exact ReadsFcw.lift _ | exact ReadsFcw.lift' _))
-  else if head == ``X86.Runtime.assert then run (← `(tactic| exact ReadsFcw.assert' _))
+    run (← `(tactic| first | exact ControlRuns.lift _ | exact FcwRuns.liftError _))
+  else if head == ``X86.Runtime.assert then run (← `(tactic| exact ControlRuns.assert' _))
+  else if head == ``X86.Helpers.Unimplemented_Feature then
+    run (← `(tactic| exact FcwRuns.unimplemented _))
   else if head == ``X86.Runtime.readInitialized then
-    run (← `(tactic| exact ReadsFcw.readInitialized' _))
+    run (← `(tactic| exact ControlRuns.readInitialized' _))
   else if head == ``ite then
     let c := m.getAppArgs[1]!
     if !c.hasFVar && !c.hasMVar then
       let cs ← Term.exprToSyntax c
       run (← `(tactic| first | rw [ReadsFcw.ite_of_true (c := $cs) (by decide)] |
-        rw [ReadsFcw.ite_of_false (c := $cs) (by decide)] | refine ReadsFcw.ite' ?_ ?_))
+        rw [ReadsFcw.ite_of_false (c := $cs) (by decide)] | refine ControlRuns.ite' ?_ ?_))
     else
-      run (← `(tactic| refine ReadsFcw.ite' ?_ ?_))
-  else if head == ``dite then run (← `(tactic| refine ReadsFcw.dite' ?_ ?_))
+      run (← `(tactic| refine ControlRuns.ite' ?_ ?_))
+  else if head == ``dite then run (← `(tactic| refine ControlRuns.dite' ?_ ?_))
   else if head == ``MonadExcept.throw || head == ``throw || head == ``throwThe then
-    run (← `(tactic| exact ReadsFcw.throw' _))
-  else if head == ``X86.FP87_Control.PC then run (← `(tactic| exact ReadsFcw.pc))
-  else if head == ``X86.FP87_Control.RC then run (← `(tactic| exact ReadsFcw.rc))
-  else if head == ``X86.FP87_Control.OM then run (← `(tactic| exact ReadsFcw.om))
-  else if head == ``X86.FP87_Control.UM then run (← `(tactic| exact ReadsFcw.um))
-  else if head == ``X86.FP87_Control.IM then run (← `(tactic| exact ReadsFcw.im))
-  else if head == ``X86.FP87_Control.ZM then run (← `(tactic| exact ReadsFcw.zm))
-  else if head == ``X86.FP87_Control.PM then run (← `(tactic| exact ReadsFcw.pm))
-  else if head == ``X86.FP87_Control.Exception_Masks then run (← `(tactic| exact ReadsFcw.masks))
+    run (← `(tactic| exact ControlRuns.throw' _))
+  else if head == ``X86.FP87_Control.PC then run (← `(tactic| first | exact FcwRuns.pc | exact MaskedFcwRuns.of_fcw FcwRuns.pc))
+  else if head == ``X86.FP87_Control.RC then run (← `(tactic| first | exact FcwRuns.rc | exact MaskedFcwRuns.of_fcw FcwRuns.rc))
+  else if head == ``X86.FP87_Control.OM then run (← `(tactic| first | exact FcwRuns.om | exact MaskedFcwRuns.of_fcw FcwRuns.om))
+  else if head == ``X86.FP87_Control.UM then run (← `(tactic| first | exact FcwRuns.um | exact MaskedFcwRuns.of_fcw FcwRuns.um))
+  else if head == ``X86.FP87_Control.IM then run (← `(tactic| first | exact FcwRuns.im | exact MaskedFcwRuns.of_fcw FcwRuns.im))
+  else if head == ``X86.FP87_Control.ZM then run (← `(tactic| first | exact FcwRuns.zm | exact MaskedFcwRuns.of_fcw FcwRuns.zm))
+  else if head == ``X86.FP87_Control.PM then run (← `(tactic| first | exact FcwRuns.pm | exact MaskedFcwRuns.of_fcw FcwRuns.pm))
+  else if head == ``X86.FP87_Control.Exception_Masks then run (← `(tactic| first | exact FcwRuns.masks | exact MaskedFcwRuns.of_fcw FcwRuns.masks))
   else if head == ``X86.Helpers.Emulate_FP87_Result then
-    run (← `(tactic| exact $(mkIdent `X86Proofs.emulateFP87Result_reads) _ _ _ _ _ _ _))
+    run (← `(tactic| exact $(mkIdent `X86Proofs.emulateFP87Result_runs) _ _ _ _ _ _ _))
   else if head == ``X86.Helpers.Emulate_FP87_Add then
-    run (← `(tactic| exact $(mkIdent `X86Proofs.emulateFP87Add_reads) _ _ _))
+    run (← `(tactic| exact $(mkIdent `X86Proofs.emulateFP87Add_runs) _ _ _))
   else if head == ``X86.Helpers.Emulate_FMUL then
-    run (← `(tactic| exact $(mkIdent `X86Proofs.emulateFMUL_reads) _ _))
+    run (← `(tactic| exact $(mkIdent `X86Proofs.emulateFMUL_runs) _ _))
   else if head == ``X86.Helpers.Emulate_FDIV then
-    run (← `(tactic| exact $(mkIdent `X86Proofs.emulateFDIV_reads) _ _))
+    run (← `(tactic| exact $(mkIdent `X86Proofs.emulateFDIV_runs) _ _))
   else if head == ``X86.Helpers.Emulate_FSQRT then
-    run (← `(tactic| exact $(mkIdent `X86Proofs.emulateFSQRT_reads) _))
+    run (← `(tactic| exact $(mkIdent `X86Proofs.emulateFSQRT_runs) _))
   else if (← isMatcherApp m) then run (← `(tactic| split))
   else if head != .anonymous then run (← `(tactic| unfold $(mkIdent head):ident))
   else if m.getAppFn.isProj then
@@ -228,52 +321,93 @@ elab "reads_fcw_step" : tactic => withMainContext do
 /-- Prove `ReadsFcw m` for a lean-x86 x87 float helper `m`. -/
 macro "reads_fcw" : tactic => `(tactic| repeat' reads_fcw_step)
 
+theorem emulateFP87Result_runs {σ : Type} (magnitude denominator exponent leading : Int) (sign : Bits 1)
+    (precision : Int) (rc : Bits 2) :
+    MaskedFcwRuns (σ := σ) (Emulate_FP87_Result magnitude denominator exponent leading sign precision rc) (Emulate_FP87_Result magnitude denominator exponent leading sign precision rc) := by
+  unfold Emulate_FP87_Result
+  reads_fcw
+
 theorem emulateFP87Result_reads (magnitude denominator exponent leading : Int) (sign : Bits 1)
     (precision : Int) (rc : Bits 2) :
     ReadsFcw (Emulate_FP87_Result magnitude denominator exponent leading sign precision rc :
       SpecM X86.Exception RamState _) := by
-  unfold Emulate_FP87_Result
+  exact ⟨MaskedFcwRuns.run_eq (emulateFP87Result_runs magnitude denominator exponent leading sign precision rc)⟩
+
+theorem emulateFP87Add_runs {σ : Type} (x y : BitVec 80) (sub : Bool) :
+    MaskedFcwRuns (σ := σ) (Emulate_FP87_Add x y sub) (Emulate_FP87_Add x y sub) := by
+  unfold Emulate_FP87_Add
   reads_fcw
 
 theorem emulateFP87Add_reads (x y : BitVec 80) (sub : Bool) :
     ReadsFcw (Emulate_FP87_Add x y sub : SpecM X86.Exception RamState _) := by
-  unfold Emulate_FP87_Add
+  exact ⟨MaskedFcwRuns.run_eq (emulateFP87Add_runs x y sub)⟩
+
+theorem emulateFMUL_runs {σ : Type} (x y : BitVec 80) :
+    MaskedFcwRuns (σ := σ) (Emulate_FMUL x y) (Emulate_FMUL x y) := by
+  unfold Emulate_FMUL
   reads_fcw
 
 theorem emulateFMUL_reads (x y : BitVec 80) :
     ReadsFcw (Emulate_FMUL x y : SpecM X86.Exception RamState _) := by
-  unfold Emulate_FMUL
+  exact ⟨MaskedFcwRuns.run_eq (emulateFMUL_runs x y)⟩
+
+theorem emulateFDIV_runs {σ : Type} (x y : BitVec 80) :
+    MaskedFcwRuns (σ := σ) (Emulate_FDIV x y) (Emulate_FDIV x y) := by
+  unfold Emulate_FDIV
   reads_fcw
 
 theorem emulateFDIV_reads (x y : BitVec 80) :
     ReadsFcw (Emulate_FDIV x y : SpecM X86.Exception RamState _) := by
-  unfold Emulate_FDIV
+  exact ⟨MaskedFcwRuns.run_eq (emulateFDIV_runs x y)⟩
+
+theorem emulateFSQRT_runs {σ : Type} (x : BitVec 80) :
+    MaskedFcwRuns (σ := σ) (Emulate_FSQRT x) (Emulate_FSQRT x) := by
+  unfold Emulate_FSQRT
   reads_fcw
 
 theorem emulateFSQRT_reads (x : BitVec 80) :
     ReadsFcw (Emulate_FSQRT x : SpecM X86.Exception RamState _) := by
-  unfold Emulate_FSQRT
+  exact ⟨MaskedFcwRuns.run_eq (emulateFSQRT_runs x)⟩
+
+theorem fp87Add_runs {σ : Type} (x y : BitVec 80) :
+    MaskedFcwRuns (σ := σ) (FP87.Add x y false) (FP87.Add x y false) := by
   reads_fcw
 
 theorem fp87Add_reads (x y : BitVec 80) :
     ReadsFcw (FP87.Add x y false : SpecM X86.Exception RamState _) := by
+  exact ⟨MaskedFcwRuns.run_eq (fp87Add_runs x y)⟩
+
+theorem fp87Subtract_runs {σ : Type} (x y : BitVec 80) :
+    MaskedFcwRuns (σ := σ) (FP87.Subtract x y false false) (FP87.Subtract x y false false) := by
   reads_fcw
 
 theorem fp87Subtract_reads (x y : BitVec 80) :
     ReadsFcw (FP87.Subtract x y false false : SpecM X86.Exception RamState _) := by
+  exact ⟨MaskedFcwRuns.run_eq (fp87Subtract_runs x y)⟩
+
+theorem fp87Multiply_runs {σ : Type} (x y : BitVec 80) :
+    MaskedFcwRuns (σ := σ) (FP87.Multiply x y false) (FP87.Multiply x y false) := by
   reads_fcw
 
 theorem fp87Multiply_reads (x y : BitVec 80) :
     ReadsFcw (FP87.Multiply x y false : SpecM X86.Exception RamState _) := by
+  exact ⟨MaskedFcwRuns.run_eq (fp87Multiply_runs x y)⟩
+
+theorem fp87Divide_runs {σ : Type} (x y : BitVec 80) :
+    MaskedFcwRuns (σ := σ) (FP87.Divide x y false false) (FP87.Divide x y false false) := by
   reads_fcw
 
 theorem fp87Divide_reads (x y : BitVec 80) :
     ReadsFcw (FP87.Divide x y false false : SpecM X86.Exception RamState _) := by
+  exact ⟨MaskedFcwRuns.run_eq (fp87Divide_runs x y)⟩
+
+theorem fp87Sqrt_runs {σ : Type} (x : BitVec 80) :
+    MaskedFcwRuns (σ := σ) (FP87.Sqrt x) (FP87.Sqrt x) := by
   reads_fcw
 
 theorem fp87Sqrt_reads (x : BitVec 80) :
     ReadsFcw (FP87.Sqrt x : SpecM X86.Exception RamState _) := by
-  reads_fcw
+  exact ⟨MaskedFcwRuns.run_eq (fp87Sqrt_runs x)⟩
 
 /-! ### The lanes -/
 
@@ -287,13 +421,20 @@ inductive X87Op where
 
 /-- lean-x86's helper for `op` (`FP87.Add`, `FP87.Subtract`, `FP87.Multiply`, `FP87.Divide`), as
 the arithmetic forms call it: `x op y` (no operand known denormal). -/
-def x87OpM (op : X87Op) (x y : BitVec 80) :
-    SpecM X86.Exception RamState (BitVec 80 × Bool × BitVec 6) :=
+def x87OpM {σ : Type} (op : X87Op) (x y : BitVec 80) :
+    SpecM X86.Exception (X86.State σ) (BitVec 80 × Bool × BitVec 6) :=
   match op with
   | .add => FP87.Add x y false
   | .sub => FP87.Subtract x y false false
   | .mul => FP87.Multiply x y false
   | .div => FP87.Divide x y false false
+
+theorem x87OpM_runs {σ : Type} (op : X87Op) (x y : BitVec 80) : MaskedFcwRuns (σ := σ) (x87OpM op x y) (x87OpM op x y) := by
+  cases op
+  · exact fp87Add_runs x y
+  · exact fp87Subtract_runs x y
+  · exact fp87Multiply_runs x y
+  · exact fp87Divide_runs x y
 
 theorem x87OpM_reads (op : X87Op) (x y : BitVec 80) : ReadsFcw (x87OpM op x y) := by
   cases op
@@ -310,10 +451,10 @@ def x87Arith (op : X87Op) (fcw : BitVec 16) (x y : BitVec 80) : BitVec 80 × Boo
 def X87ArithOk (op : X87Op) (fcw : BitVec 16) (x y : BitVec 80) : Prop :=
   LaneOk (fcwRun (x87OpM op x y) fcw)
 
-theorem x87OpM_run (op : X87Op) (x y : BitVec 80) (s : RamState)
+theorem x87OpM_run {σ : Type} (op : X87Op) (x y : BitVec 80) (s : X86.State σ)
     (hm : FcwMasked s.FP87_Control) (hok : X87ArithOk op s.FP87_Control x y) :
     (x87OpM op x y).run s = (.ok (x87Arith op s.FP87_Control x y), s) := by
-  rw [(x87OpM_reads op x y).run_eq s hm]
+  rw [MaskedFcwRuns.run_eq (x87OpM_runs op x y) s hm]
   exact congrArg (fun r => (r, s)) hok.eq
 
 /-- The square root of `x` at FCW `fcw`: the result, whether it was rounded up, the flags. -/

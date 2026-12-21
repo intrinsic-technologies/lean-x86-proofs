@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `C7`: group 11 (`MOV r/m, imm32`)
 
 The one place that looks inside lean-x86's opcode-`C7` decoder (`Decode_Legacy_0_Opcode_C7`) and its
-form selection (`Select_Legacy_0_Opcode_C7`), architecture rule 5. Several instruction folders use
+form selection (`Select_Legacy_0_Opcode_C7`). Several instruction folders use
 the opcode, each through the lemmas here. For each ModRM case the library uses — `reg = 0` with `mod
 = 3` (`Instructions/Mov`) and with a memory operand (`Instructions/MovStore`) — a
 `selectLegacy0OpcodeC7_run_of_…` lemma gives the form the selection picks, and a

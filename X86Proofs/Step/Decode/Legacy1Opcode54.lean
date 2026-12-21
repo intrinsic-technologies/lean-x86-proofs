@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 54`: `ANDPS`, `ANDPD`
 
 The one place that looks inside lean-x86's opcode-`54` decoder (`Decode_Legacy_1_Opcode_54`) and its
-form selection (`Select_Legacy_1_Opcode_54`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_54`). In 64-bit mode the selection
 picks, without `66` and with SSE, `ANDPS_XMMxud_XMMxud` for `mod = 3` and `ANDPS_XMMxud_MEMxud`
 otherwise (`Instructions/Andps/Generated/{XX,XM}`); after `66` and with SSE2, `ANDPD_XMMxuq_XMMxuq`
 for `mod = 3` and `ANDPD_XMMxuq_MEMxuq` otherwise (`Instructions/Andpd/Generated/{XX,XM}`). For

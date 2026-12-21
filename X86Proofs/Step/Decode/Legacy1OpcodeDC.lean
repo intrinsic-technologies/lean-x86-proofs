@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F DC`: `PADDUSB`
 
 The one place that looks inside lean-x86's opcode-`DC` decoder (`Decode_Legacy_1_Opcode_DC`) and its
-form selection (`Select_Legacy_1_Opcode_DC`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_DC`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PADDUSB_XMMdq_XMMdq` for `mod = 3` and `PADDUSB_XMMdq_MEMdq`
 otherwise (`Instructions/Paddusb/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Paddusb/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeDC_run_of_…` lemma

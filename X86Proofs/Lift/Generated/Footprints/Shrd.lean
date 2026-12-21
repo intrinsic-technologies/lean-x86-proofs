@@ -54,6 +54,17 @@ theorem shrdR64R64ClEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec
   ⟨.ofLocal shrdR64R64ClEffect_local, by lift_reads [shrdR64R64ClEffect, shrdR64R64Effect, shrdFlags], by lift_closed, by lift_params,
     by lift_components [shrdR64R64ClEffect_components]⟩
 
+theorem shrdM16R16Effect_footprint (p : BitVec 64) (len : Nat) (am : AddrMode) (src : BitVec 5) (c : Nat) :
+    EffectFootprint (σ := Ram) p (shrdM16R16Effect p len am src c) (([.gpr src, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal shrdM16R16Effect_local, by lift_reads [shrdM16R16Effect, shrdFlags], by lift_closed, by lift_params,
+    by lift_components [shrdM16R16Effect_components]⟩
+
+theorem shrdM16R16Effect_fresh (p : BitVec 64) (len : Nat) (am : AddrMode) (src : BitVec 5) (c : Nat) (hc : c ≠ 0) :
+    ∀ f ∈ ([.CF, .PF, .ZF, .SF, .OF] : List StatusFlag),
+      FlagFresh (σ := Ram) [] (shrdM16R16Effect p len am src c) f := by
+  lift_fresh [shrdM16R16Effect, shrdFlags]
+
 theorem shrdM32R32Effect_footprint (p : BitVec 64) (len : Nat) (am : AddrMode) (src : BitVec 5) (c : Nat) :
     EffectFootprint (σ := Ram) p (shrdM32R32Effect p len am src c) (([.gpr src, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
       [.flags, .rip] :=

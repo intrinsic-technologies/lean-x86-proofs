@@ -6,7 +6,7 @@ import X86Proofs.Instructions.Movs.Form
 import X86Proofs.Step.StringModel
 
 /-!
-# Layer 3: `movsb` step theorem and preservation
+# `movsb` step theorem and preservation
 
 `movsb_step` on the bare machine; `movsb_step_data` on any machine with a data and a string model
 (`StringModel`: ES can carry a data access), the byte read and the byte written accessible.
@@ -21,7 +21,7 @@ def movsbAfter {σ : Type} [PhysicalMemory σ] (s : X86.State σ) : X86.State σ
   afterStep s 1 fun t => movsSpec 8 { t with Next_IP := BitVec.add s.RIP 1#64 }
 
 /--
-Layer 3 for `movsb` (`A4`, no prefix). If the machine is ready to step, the direction flag is
+The step of `movsb` (`A4`, no prefix). If the machine is ready to step, the direction flag is
 clear, the byte `A4` is at RIP below 4 GiB, and the bytes at RSI and RDI lie below 4 GiB and are
 present in RAM, one `step` runs normally: it copies the byte at RSI to RDI, advances RSI and RDI
 by one, sets `Next_IP` = RIP + 1 and does the per-step housekeeping (`movsbAfter`).
@@ -45,7 +45,7 @@ theorem movsb_step [Bindings] (s : RamState) (h : ReadyToStep s)
       hlow hdecode (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `movsb` (`A4`, no prefix) on any machine with a data model and a string model: as
+The step of `movsb` (`A4`, no prefix) on any machine with a data model and a string model: as
 `movsb_step`, if the byte at RSI can be read and the byte at RDI written in place
 (`DataReadable`, `DataWritable`; below the model's limit), one `step` runs normally to
 `movsbAfter s`.
@@ -74,7 +74,7 @@ theorem movsb_step_data {σ : Type} [PhysicalMemory σ] [Bindings]
 
 @[simp] theorem movsbAfter_rip [Bindings] {s : RamState} (h : ReadyToStep s) :
     (movsbAfter s).RIP = BitVec.add s.RIP 1#64 := by
-  simp [movsbAfter, afterStep, finishStep, movsSpec, Operand.write, dataAccess, afterFetches,
+  simp [movsbAfter, afterStep, finishStep, movsSpec, movsStrideSpec, Operand.write, dataAccess, afterFetches,
     beforeFetch, resetStepFields, h.ready.repeatClear, h.ready.msr]
 
 theorem movsbAfter_external (s : RamState) :
@@ -83,7 +83,7 @@ theorem movsbAfter_external (s : RamState) :
 
 theorem movsbAfter_gpr (s : RamState) :
     (movsbAfter s).GPR = Vector.set (Vector.set s.GPR 6 (s.GPR[6] + 1)) 7 (s.GPR[7] + 1) := by
-  simp [movsbAfter, afterStep, finishStep, movsSpec, Operand.write, Operand.read, dataAccess,
+  simp [movsbAfter, afterStep, finishStep, movsSpec, movsStrideSpec, Operand.write, Operand.read, dataAccess,
     afterFetches, beforeFetch, resetStepFields, gprIndex, mergeGPR_64]
   rfl
 
@@ -160,7 +160,7 @@ theorem AgreesExcept.movsb (s : RamState) :
     apply memStore_getElem?_of_ne
     intro i hi he
     exact hx (.mem (rdi.read s) 1) (by simp) ⟨i, by omega, he.symm⟩
-  · simp only [fixedPart, X86Proofs.movsbAfter, afterStep, finishStep, movsSpec, Operand.write,
+  · simp only [fixedPart, X86Proofs.movsbAfter, afterStep, finishStep, movsSpec, movsStrideSpec, Operand.write,
       dataAccess, afterFetches, beforeFetch, resetStepFields]
   · rw [movsbAfter_external]
     exact memStore_isSome _ _ _ x hx

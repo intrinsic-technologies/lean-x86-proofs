@@ -139,4 +139,25 @@ theorem addr_stateOf_addrRegs (am : AddrMode) {p : BitVec 64} {mem : σ}
     am.addr (stateOf p (entriesOf (addrRegs am) s) mem) q = am.addr s q :=
   addr_stateOf am s (fun _ h => h) q
 
+/-! ### All ones
+
+`or r, -1` sets its register to all ones whatever it held (`x ||| -1 = -1`): with these and
+`BitVec.or_allOnes`, the lifter's `<effect>_ones_footprint` reads nothing and its value lemmas are
+constants. -/
+
+theorem _root_.BitVec.signExtend_allOnes_of_pos {n : Nat} (hn : 0 < n) (w : Nat) :
+    (BitVec.allOnes n).signExtend w = BitVec.allOnes w := by
+  ext i hi
+  simp [BitVec.getElem_signExtend, BitVec.msb_allOnes hn]
+
+theorem _root_.BitVec.signExtend_0xff (w : Nat) :
+    (0xff : BitVec 8).signExtend w = BitVec.allOnes w := by
+  rw [show (0xff : BitVec 8) = BitVec.allOnes 8 by decide,
+    BitVec.signExtend_allOnes_of_pos (by decide)]
+
+theorem _root_.BitVec.signExtend_0xffffffff (w : Nat) :
+    (0xffffffff : BitVec 32).signExtend w = BitVec.allOnes w := by
+  rw [show (0xffffffff : BitVec 32) = BitVec.allOnes 32 by decide,
+    BitVec.signExtend_allOnes_of_pos (by decide)]
+
 end X86Proofs.Lift

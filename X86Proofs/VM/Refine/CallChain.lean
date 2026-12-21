@@ -7,7 +7,7 @@ import X86Proofs.VM.ReadOnlyData
 A caller proved with `x86_block` and `x86_call` (`VM/Refine/XBlock.lean`, `XCall.lean`) carries its
 atoms through its own blocks, and through a call only its frame at the continuation
 (`FrameInfo.Returned.resume`) and what the callee's core says. A caller of several functions in
-turn needs more at its later calls (`sha256Digest`):
+turn needs more at its later calls:
 
 - **The image's bytes** (`ReadOnlyIn`), which a call through a pointer slot reads
   (`call [rip + d]`, `Slot.LinkedAt.memLoad`). Every execution keeps them

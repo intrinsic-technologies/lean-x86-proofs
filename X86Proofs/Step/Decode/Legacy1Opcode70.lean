@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F 70`: `PSHUFD`, `PSHUFHW`, `PSHUFLW`, `PSHUFW`
 
 The one place that looks inside lean-x86's opcode-`70` decoder (`Decode_Legacy_1_Opcode_70`) and its
-form selection (`Select_Legacy_1_Opcode_70`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_70`). In 64-bit mode the selection
 picks `PSHUFD_XMMdq_XMMdq_IMMb` for `mod = 3` and `PSHUFD_XMMdq_MEMdq_IMMb` otherwise after `66`
 without `F2`/`F3`, `PSHUFHW_XMMdq_XMMdq_IMMb` and `PSHUFHW_XMMdq_MEMdq_IMMb` after `F3`, and
 `PSHUFLW_XMMdq_XMMdq_IMMb` and `PSHUFLW_XMMdq_MEMdq_IMMb` after `F2`, with SSE2

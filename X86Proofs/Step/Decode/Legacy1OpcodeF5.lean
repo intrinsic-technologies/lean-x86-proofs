@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F F5`: `PMADDWD`
 
 The one place that looks inside lean-x86's opcode-`F5` decoder (`Decode_Legacy_1_Opcode_F5`) and its
-form selection (`Select_Legacy_1_Opcode_F5`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_F5`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PMADDWD_XMMdq_XMMdq` for `mod = 3` and `PMADDWD_XMMdq_MEMdq`
 otherwise (`Instructions/Pmaddwd/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Pmaddwd/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeF5_run_of_…` lemma

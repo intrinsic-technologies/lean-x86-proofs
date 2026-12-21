@@ -68,11 +68,25 @@ theorem orR32Imm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64
   ⟨.ofLocal orR32Imm8Effect_local, by lift_reads [orR32Imm8Effect], by lift_closed, by lift_params,
     by lift_components [orR32Imm8Effect_components]⟩
 
+/-- `orR32Imm8Effect` with all ones (`or eax, -1`, `x ||| -1 = -1`) reads nothing. -/
+theorem orR32Imm8Effect_ones_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) :
+    EffectFootprint (σ := σ) p (orR32Imm8Effect p len dst 0xff) [] []
+      [.reg dst, .flags, .rip] :=
+  ⟨.ofLocal orR32Imm8Effect_local, by lift_reads [orR32Imm8Effect, BitVec.signExtend_0xff, BitVec.or_allOnes],
+    by lift_closed, by lift_params, by lift_components [orR32Imm8Effect_components]⟩
+
 theorem orR64Imm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (dst : BitVec 5) (imm : BitVec 8) :
     EffectFootprint (σ := σ) p (orR64Imm8Effect p dst imm) ([.gpr dst]) []
       [.reg dst, .flags, .rip] :=
   ⟨.ofLocal orR64Imm8Effect_local, by lift_reads [orR64Imm8Effect], by lift_closed, by lift_params,
     by lift_components [orR64Imm8Effect_components]⟩
+
+/-- `orR64Imm8Effect` with all ones (`or eax, -1`, `x ||| -1 = -1`) reads nothing. -/
+theorem orR64Imm8Effect_ones_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (dst : BitVec 5) :
+    EffectFootprint (σ := σ) p (orR64Imm8Effect p dst 0xff) [] []
+      [.reg dst, .flags, .rip] :=
+  ⟨.ofLocal orR64Imm8Effect_local, by lift_reads [orR64Imm8Effect, BitVec.signExtend_0xff, BitVec.or_allOnes],
+    by lift_closed, by lift_params, by lift_components [orR64Imm8Effect_components]⟩
 
 theorem orR16Imm16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 16) :
     EffectFootprint (σ := σ) p (orR16Imm16Effect p len dst imm) ([.gpr dst]) []
@@ -86,11 +100,25 @@ theorem orR32Imm32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 6
   ⟨.ofLocal orR32Imm32Effect_local, by lift_reads [orR32Imm32Effect], by lift_closed, by lift_params,
     by lift_components [orR32Imm32Effect_components]⟩
 
+/-- `orR32Imm32Effect` with all ones (`or eax, -1`, `x ||| -1 = -1`) reads nothing. -/
+theorem orR32Imm32Effect_ones_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) :
+    EffectFootprint (σ := σ) p (orR32Imm32Effect p len dst 0xffffffff) [] []
+      [.reg dst, .flags, .rip] :=
+  ⟨.ofLocal orR32Imm32Effect_local, by lift_reads [orR32Imm32Effect, BitVec.signExtend_0xffffffff, BitVec.or_allOnes],
+    by lift_closed, by lift_params, by lift_components [orR32Imm32Effect_components]⟩
+
 theorem orR64Imm32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (dst : BitVec 5) (imm : BitVec 32) :
     EffectFootprint (σ := σ) p (orR64Imm32Effect p dst imm) ([.gpr dst]) []
       [.reg dst, .flags, .rip] :=
   ⟨.ofLocal orR64Imm32Effect_local, by lift_reads [orR64Imm32Effect], by lift_closed, by lift_params,
     by lift_components [orR64Imm32Effect_components]⟩
+
+/-- `orR64Imm32Effect` with all ones (`or eax, -1`, `x ||| -1 = -1`) reads nothing. -/
+theorem orR64Imm32Effect_ones_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (dst : BitVec 5) :
+    EffectFootprint (σ := σ) p (orR64Imm32Effect p dst 0xffffffff) [] []
+      [.reg dst, .flags, .rip] :=
+  ⟨.ofLocal orR64Imm32Effect_local, by lift_reads [orR64Imm32Effect, BitVec.signExtend_0xffffffff, BitVec.or_allOnes],
+    by lift_closed, by lift_params, by lift_components [orR64Imm32Effect_components]⟩
 
 theorem orR8Imm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (imm : BitVec 8) :
     EffectFootprint (σ := σ) p (orR8Imm8Effect p len dst imm) ([.gpr dst]) []
@@ -122,11 +150,31 @@ theorem orEaxImm32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 6
   ⟨.ofLocal orEaxImm32Effect_local, by lift_reads [orEaxImm32Effect], by lift_closed, by lift_params,
     by lift_components [orEaxImm32Effect_components]⟩
 
+/-- `orEaxImm32Effect` with all ones (`or eax, -1`, `x ||| -1 = -1`) reads nothing. -/
+theorem orEaxImm32Effect_ones_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) :
+    EffectFootprint (σ := σ) p (orEaxImm32Effect p 0xffffffff) [] []
+      [.reg 0, .flags, .rip] :=
+  ⟨.ofLocal orEaxImm32Effect_local, by lift_reads [orEaxImm32Effect, BitVec.signExtend_0xffffffff, BitVec.or_allOnes],
+    by lift_closed, by lift_params, by lift_components [orEaxImm32Effect_components]⟩
+
 theorem orRaxImm32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (imm : BitVec 32) :
     EffectFootprint (σ := σ) p (orRaxImm32Effect p imm) ([.gpr 0]) []
       [.reg 0, .flags, .rip] :=
   ⟨.ofLocal orRaxImm32Effect_local, by lift_reads [orRaxImm32Effect], by lift_closed, by lift_params,
     by lift_components [orRaxImm32Effect_components]⟩
+
+/-- `orRaxImm32Effect` with all ones (`or eax, -1`, `x ||| -1 = -1`) reads nothing. -/
+theorem orRaxImm32Effect_ones_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) :
+    EffectFootprint (σ := σ) p (orRaxImm32Effect p 0xffffffff) [] []
+      [.reg 0, .flags, .rip] :=
+  ⟨.ofLocal orRaxImm32Effect_local, by lift_reads [orRaxImm32Effect, BitVec.signExtend_0xffffffff, BitVec.or_allOnes],
+    by lift_closed, by lift_params, by lift_components [orRaxImm32Effect_components]⟩
+
+theorem orR16M16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (orR16M16Effect p len dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []
+      [.reg dst, .flags, .rip] :=
+  ⟨.ofLocal orR16M16Effect_local, by lift_reads [orR16M16Effect], by lift_closed, by lift_params,
+    by lift_components [orR16M16Effect_components]⟩
 
 theorem orR32M32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (orR32M32Effect p len dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []
@@ -151,6 +199,12 @@ theorem orR8M8NoRexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 
       [.reg (byteRegGpr dst), .flags, .rip] :=
   ⟨.ofLocal orR8M8NoRexEffect_local, by lift_reads [orR8M8NoRexEffect], by lift_closed, by lift_params,
     by lift_components [orR8M8NoRexEffect_components]⟩
+
+theorem orMREffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (orMREffect p len 16 src am) (([.gpr src] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal orMREffect_local16, by lift_reads [orMREffect], by lift_closed, by lift_params,
+    by lift_components [orMREffect_components]⟩
 
 theorem orMREffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (orMREffect p len 32 src am) (([.gpr src] : List Reg) ++ addrRegs am) []
@@ -182,6 +236,12 @@ theorem orM8Imm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64)
   ⟨.ofLocal orM8Imm8Effect_local, by lift_reads [orM8Imm8Effect], by lift_closed, by lift_params,
     by lift_components [orM8Imm8Effect_components]⟩
 
+theorem orMImm8Effect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    EffectFootprint (σ := σ) p (orMImm8Effect p len 16 am imm) (addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal orMImm8Effect_local16, by lift_reads [orMImm8Effect], by lift_closed, by lift_params,
+    by lift_components [orMImm8Effect_components]⟩
+
 theorem orMImm8Effect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
     EffectFootprint (σ := σ) p (orMImm8Effect p len 32 am imm) (addrRegs am) []
       [.flags, .rip] :=
@@ -193,6 +253,12 @@ theorem orMImm8Effect64_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64
       [.flags, .rip] :=
   ⟨.ofLocal orMImm8Effect_local64, by lift_reads [orMImm8Effect], by lift_closed, by lift_params,
     by lift_components [orMImm8Effect_components]⟩
+
+theorem orM16Imm16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) :
+    EffectFootprint (σ := σ) p (orM16Imm16Effect p len am imm) (addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal orM16Imm16Effect_local, by lift_reads [orM16Imm16Effect], by lift_closed, by lift_params,
+    by lift_components [orM16Imm16Effect_components]⟩
 
 theorem orMImm32Effect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 32) :
     EffectFootprint (σ := σ) p (orMImm32Effect p len 32 am imm) (addrRegs am) []

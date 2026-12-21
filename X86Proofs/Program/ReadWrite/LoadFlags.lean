@@ -7,7 +7,7 @@ import X86Proofs.Program.Effect
 # Loads with flags: a memory read, then `writeOutputs` to a register
 
 For the forms that read a memory operand and combine it with a register into a register and the
-status flags (`xor r, m`; later `add r, m`, …): their form result is
+status flags (`xor r, m`, `add r, m`, …): their form result is
 `writeOutputs (dataAccess t "load") (.reg r) out oracleUsed nextIP`, the read's bookkeeping followed
 by the write-back. The step facts are those of `writeOutputs` (`Step/AfterStep.lean`,
 `Program/Agrees.lean`) with the load's bookkeeping in front:

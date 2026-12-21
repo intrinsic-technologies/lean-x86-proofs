@@ -128,8 +128,8 @@ structure Effect where
   writes : List Write := []
   flags : Option StatusFlagsOutcome := none
 
-/-- The components an effect may change, its write footprint (architecture.md §3): the written
-locations, the flags (if written) and RIP. -/
+/-- The components an effect may change, its write footprint: the written locations, the flags (if
+written) and RIP. -/
 def Effect.components (e : Effect) : List Component :=
   e.writes.map Write.component ++
     (match e.flags with
@@ -284,7 +284,7 @@ theorem applyWrites_external_congr {σ : Type} [PhysicalMemory σ] {t t' : X86.S
     cases dst <;> simp only [Write.apply, Operand.write] <;> rw [h]
 
 /-- A step with effect `e` writes memory exactly as `e` says: from a ready state `s` with `code`
-in memory and `pre`, the state one generated step goes on to has the memory of `s` with `e`'s
+in memory and `pre`, the state one step goes on to has the memory of `s` with `e`'s
 writes applied in order, by the machine's own byte writes. `StepEffect` gives that memory's bytes;
 this is the memory itself. -/
 def StepExact {σ : Type} [PhysicalMemory σ] [Bindings]

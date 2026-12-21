@@ -6,6 +6,6 @@ import X86Proofs.UserProofs.Memcpy.Lifted.Frames
 /-!
 # `memcpy`, lifted and frozen
 
-The modules of `memcpy`'s frozen lift (`tools/userproofs`): its definitions, step equations,
+The modules of `memcpy`'s frozen lift: its definitions, step equations,
 certificate at every placement and frame.
 -/

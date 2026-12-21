@@ -38,7 +38,7 @@ A byte window of length `len ≤ 2 ^ 64` has distinct 64-bit addresses for all o
 even when the window wraps through address zero. The bare-machine region guards
 (`Refine.Readable` and `Refine.Writable`) require `base.toNat + len ≤ 2 ^ 32`, so their windows
 stay below 4 GiB. The proofs use the byte lemmas in `Lift/Rep.lean` (`memCopy_getElem?_inside`,
-…) for the two opaque operations (`tools/lint/unfold_opaque.py`).
+…) for the two opaque operations, which they do not unfold.
 -/
 
 namespace X86Proofs

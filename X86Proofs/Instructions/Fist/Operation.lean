@@ -21,10 +21,10 @@ open X86 X86.Machine X86.Helpers X86.Runtime
 /-- The exception flags FIST reports from its conversion's `ex`: those of `ex` but DE (bit 1). -/
 def fistFlags (ex : BitVec 6) : BitVec 6 := setSlice ex 1 1 0
 
-theorem fist_operation (s : RamState) (x : BitVec 80) (N : Nat) (hN : N = 16 ∨ N = 32 ∨ N = 64)
+theorem fist_operation {σ : Type} (s : X86.State σ) (x : BitVec 80) (N : Nat) (hN : N = 16 ∨ N = 32 ∨ N = 64)
     (h0 : ftwTag s.FP87_Tag_Word (fswTop s.FP87_Status) ≠ 3)
     (hm : FcwMasked s.FP87_Control) (hok : X87ToIntOk (fcwRC s.FP87_Control) N x) :
-    (X86.Instructions.Operations.FIST x N : SpecM X86.Exception RamState _).run s =
+    (X86.Instructions.Operations.FIST x N : SpecM X86.Exception (X86.State σ) _).run s =
       (.ok ((x87ToInt (fcwRC s.FP87_Control) N x).1, true,
         x87ReportFsw s.FP87_Status
           (if (x87ToInt (fcwRC s.FP87_Control) N x).2.1 = true then 1 else 0)

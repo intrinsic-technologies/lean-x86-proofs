@@ -779,6 +779,21 @@ structure DataStosPre (p : BitVec 64) (len : Nat) (s : X86.State σ) : Prop wher
   df : DirectionFlagClear s.RFLAGS
   write : DataWritable s (rdi.read s) len
 
+/-- What `movs` of `len` bytes at `p` needs on any machine with a data model besides
+`ReadyToStep` for either direction (`DF = 0` or `DF = 1`): RIP = `p`, the source (at RSI)
+readable and the destination (at RDI) writable in place. -/
+structure DataMovsDirPre (p : BitVec 64) (len : Nat) (s : X86.State σ) : Prop where
+  rip : s.RIP = p
+  read : DataReadable s (rsi.read s) len
+  write : DataWritable s (rdi.read s) len
+
+/-- What one iteration of `rep movs` of `len` bytes at `p` with RCX ≠ 0 needs on any machine with
+a data model besides `ReadyMidRep` for either direction (`DF = 0` or `DF = 1`): `DataMovsDirPre`
+and RCX ≠ 0. -/
+structure DataRepMovsDirPre (p : BitVec 64) (len : Nat) (s : X86.State σ) : Prop
+    extends DataMovsDirPre p len s where
+  rcx : rcx.read s ≠ 0
+
 /-- What one iteration of `rep movs` of `len` bytes at `p` with RCX ≠ 0 needs on any machine with
 a data model besides `ReadyMidRep`: `DataMovsPre` and RCX ≠ 0. -/
 structure DataRepMovsPre (p : BitVec 64) (len : Nat) (s : X86.State σ) : Prop

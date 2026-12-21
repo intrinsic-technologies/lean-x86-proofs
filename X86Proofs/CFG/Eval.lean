@@ -52,7 +52,7 @@ rest:
 (`Eval.lookupBlock`): it unfolds the program, `match`es and the definitions tagged `@[cfg_block]`
 (a group's blocks, `Label.G<k>.block`), and stops at a definition that is a block (`b_<label>`), so
 a step costs its own block, never the program's other blocks. A block definition is unfolded only
-if it is `@[cfg_block]` (a lifted block of at most `--step-limit` instructions), `@[cfg_eval]` or
+if it is `@[cfg_block]` (a lifted block, of bounded length), `@[cfg_eval]` or
 in `defs`; otherwise the step is left as `Block.eval dialect b_<label> arguments store`. `simp`
 itself never unfolds the program or a block definition.
 
@@ -150,9 +150,9 @@ def vectorLiteral? (e : Expr) : MetaM (Option Expr) := do
   return some (← mkVectorLiteral α n elems)
 
 /-- The value of an index into a vector, if it is a closed natural number: `%3` (`⟨3, _⟩`), a
-numeral of `Fin n` (`3`, modulo `n`), `Fin.ofNat n 3`, `Fin.last n`, `3`, or arithmetic on literals (`⟨16 + 3, _⟩`,
-a value of a block shape that numbers its scope from its parameter, as `callRipBlock` does;
-left unread, each value after it would repeat the vector it is read from). -/
+numeral of `Fin n` (`3`, modulo `n`), `Fin.ofNat n 3`, `Fin.last n`, `3`, or arithmetic on
+literals (`⟨16 + 3, _⟩`, a value of a block shape that numbers its scope from its parameter; left
+unread, each value after it would repeat the vector it is read from). -/
 def indexValue? (i : Expr) : MetaM (Option Nat) := do
   let i ← instantiateMVars i
   match_expr i with
@@ -244,7 +244,7 @@ namespace Eval
 
 /-- `e` reduced at its head, unfolding only reducible definitions, instances, `match`es, the
 definitions in the simp set (`@[cfg_eval]`, `defs`, the step's location) and those tagged
-`@[cfg_block]` (a lifted block of at most `--step-limit` instructions, a group's blocks). -/
+`@[cfg_block]` (a lifted block, of bounded length, or a group's blocks). -/
 def whnfEval (e : Expr) : SimpM Expr := do
   let thms ← Simp.getSimpTheorems
   let env ← getEnv
@@ -566,6 +566,35 @@ def evalTerminator (common : Array Expr) (F : Facts) (k : Nat) (n t store : Expr
       let some (_, hg) ← F.option k args[5]! | pure none
       let g := (← inferType hg).appArg!
       pure (some (mkAppN (mkConst ``Terminator.eval_ret) (pre ++ #[args[4]!, args[5]!, a, g, h, hg])))
+    else if t.isAppOfArity ``Terminator.switch 6 then
+      -- case by case from the last (`Terminator.switchCases_cons`), each key's value read
+      let args := t.getAppArgs
+      let some j ← indexValue? args[4]! | pure none
+      let (F₀, hx) ← F.read k j
+      let x := F.values[j]!
+      let mut F := F₀
+      let mut cells : Array (Expr × Expr) := #[]
+      let mut l ← whnfEval args[5]!
+      while l.isAppOfArity ``List.cons 3 do
+        let rest ← whnfEval l.appArg!
+        cells := cells.push (l.appFn!.appArg!, rest)
+        l := rest
+      if !l.isAppOfArity ``List.nil 1 then return none
+      let mut h := mkAppN (mkConst ``Terminator.switchCases_nil) (pre ++ #[x])
+      let mut T := (← inferType h).appArg!
+      for (c, rest) in cells.reverse do
+        let_expr Prod.mk _ _ key edge := ← whnfEval c | return none
+        let some i ← indexValue? key | return none
+        let some (target, arguments) ← edgeFields? edge | return none
+        let (F', hk) ← F.read k i
+        let some (F'', a, ha) ← F'.selectOf k arguments | return none
+        F := F''
+        h := mkAppN (mkConst ``Terminator.switchCases_cons)
+          (pre ++ #[x, F.values[i]!, key, target, arguments, a, rest, T, hk, ha, h])
+        let some (_, _, rhs) := (← inferType h).eq? | return none
+        T := rhs
+      pure (some (mkAppN (mkConst ``Terminator.eval_switch_cases)
+        (pre ++ #[args[4]!, args[5]!, x, T, hx, h])))
     else pure none
   let some pf := pf? | return none
   let some (_, _, rhs) := (← inferType pf).eq? | return none
@@ -787,7 +816,7 @@ elab_rules : tactic
       Nat.reduceLeDiff, Nat.reduceEqDiff, BitVec.reduceEq, BitVec.reduceNe, BitVec.reduceToNat,
       BitVec.reduceSignExtend, BitVec.reduceSetWidth, $ls,*])
     let { ctx, simprocs, .. } ← mkSimpContext stx (eraseLocal := false)
-    -- a block of 200 instructions (`--step-limit`) takes more `simp` steps than the default 100,000;
+    -- a lifted block of up to 200 instructions takes more `simp` steps than the default 100,000;
     -- a literal a simproc computes is a numeral (`216`), as literals are written, not `216#64`
     let ctx ← ctx.setConfig { ctx.config with maxSteps := 10000000, bitVecOfNat := false }
     withLocation (expandOptLocation (mkOptionalNode loc))

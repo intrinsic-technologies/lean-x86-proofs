@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `DF`: x87 `m16int`/`m64int` loads and stores, FFREEP, FNSTSW AX, FUCOMIP, FCOMIP
 
 The one place that looks inside lean-x86's opcode-`DF` decoder (`Decode_Legacy_0_Opcode_DF`) and its
-form selection (`Select_Legacy_0_Opcode_DF`), architecture rule 5. The decoder is total (`SpecM`)
+form selection (`Select_Legacy_0_Opcode_DF`). The decoder is total (`SpecM`)
 and passes the opcode byte to the x87 forms (for FOP). For each register form
 (`mod = 3`) the library uses, a `selectLegacy0OpcodeDF_run_of_r<reg>[_rm<rm>]_register` lemma gives
 the form the selection picks, and a `decodeLegacy0OpcodeDF_run_of_…` lemma runs the decoder (from

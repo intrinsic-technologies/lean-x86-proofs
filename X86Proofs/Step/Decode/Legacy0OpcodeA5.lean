@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `A5`: `MOVSW`, `MOVSD`, `MOVSQ` and their REP forms
 
 The one place that looks inside lean-x86's opcode-`A5` decoder (`Decode_Legacy_0_Opcode_A5`) and its
-form selection (`Select_Legacy_0_Opcode_A5`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_0_Opcode_A5`). In 64-bit mode the selection
 picks the form by the operand size (REX.W, else `66`) and the REP prefix: `MOVSQ`, `MOVSW_2`,
 `MOVSD_2` without one (`Instructions/Movs/Generated/Str`), `REP_MOVSQ_0` (`Instructions/Movs`;
 its `_seg` chain `Instructions/Movs/Generated/Rep`, through the aliases `…_run_of_rep_movsq`),
@@ -40,15 +40,15 @@ theorem decodeLegacy0OpcodeA5_run_of_rep_rexW [Bindings] (s : X86.State σ) (ip 
   refine (specM_bind_run (liftM (Std.Bits.Add_int (n := 64) ip 1)) _ (s := s) rfl).trans ?_
   exact specM_bind_pure_unit_run _ s
 
-/-- `selectLegacy0OpcodeA5_run_of_rep_rexW` with the hypotheses in the `rep_string` family's
-order (`hw`, then `hrep`). -/
+/-- `selectLegacy0OpcodeA5_run_of_rep_rexW` with the hypotheses in the order the `REP MOVSQ`
+proofs use (`hw`, then `hrep`). -/
 theorem selectLegacy0OpcodeA5_run_of_rep_movsq (context : Instruction_Context)
     (hw : context.rex_w = 1) (hrep : context.rep_prefix = 243) :
     Select_Legacy_0_Opcode_A5 context true 0 = .ok 6 :=
   selectLegacy0OpcodeA5_run_of_rep_rexW context hrep hw
 
-/-- `decodeLegacy0OpcodeA5_run_of_rep_rexW` with the hypotheses in the `rep_string` family's order
-(`hw`, then `hrep`). -/
+/-- `decodeLegacy0OpcodeA5_run_of_rep_rexW` with the hypotheses in the order the `REP MOVSQ`
+proofs use (`hw`, then `hrep`). -/
 theorem decodeLegacy0OpcodeA5_run_of_rep_movsq [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (hw : context.rex_w = 1) (hrep : context.rep_prefix = 243)
     (hmode : In64BitMode s) (hf : DecoderFeatures s) :

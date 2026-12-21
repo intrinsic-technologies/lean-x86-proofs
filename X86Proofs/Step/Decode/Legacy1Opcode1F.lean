@@ -4,11 +4,14 @@ import X86Proofs.Step.Decode
 # Opcode `0F 1F`: `NOP r/m` (the multi-byte NOP)
 
 The one place that looks inside lean-x86's opcode-`0F 1F` decoder (`Decode_Legacy_1_Opcode_1F`) and
-its form selection (`Select_Legacy_1_Opcode_1F`), architecture rule 5. For each ModRM case the
+its form selection (`Select_Legacy_1_Opcode_1F`). For each ModRM case the
 library uses — `reg = 0` with `mod = 3` (`Instructions/Nop`) and with a memory operand
 (`Instructions/NopMem`) — a `selectLegacy1Opcode1F_run_of_…` lemma gives the form the selection
 picks, and a `decodeLegacy1Opcode1F_run_of_…` lemma runs the decoder (from the ModRM fetch at `ip +
 1`, `ip` the second opcode byte's address) to the call of that form at `ip + 2`.
+
+The decoder selects these forms for every `reg` field. The library's `/0` lemmas take an `hreg`
+argument all the same, for their callers.
 
 `Decode_Legacy_1`'s dispatch to this decoder is `decodeLegacy1_run_of_opcode1F`
 (`Step/Escape.lean`).
@@ -23,10 +26,11 @@ variable {σ : Type} [PhysicalMemory σ] [Translate_Linear_To_Physical.Semantics
 /-- With `mod = 3` and `reg = 0` in 64-bit mode, opcode `0F 1F`'s form selection picks form 1,
 `NOP_GPRv_0F1F`. -/
 theorem selectLegacy1Opcode1F_run_of_nop_register (context : Instruction_Context)
-    (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) (hreg : modrm.extractLsb' 3 3 = 0#3) :
-    Select_Legacy_1_Opcode_1F context true modrm = .ok 1 := by
+    (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 = 3#2) :
+    (hreg : modrm.extractLsb' 3 3 = 0#3) → Select_Legacy_1_Opcode_1F context true modrm = .ok 1 := by
+  intro _
   simp [Select_Legacy_1_Opcode_1F, x86_runtime, pure,
-    Except.pure, hmod, hreg, HAnd.hAnd, AndOp.and, strictAnd]
+    Except.pure, hmod, HAnd.hAnd, AndOp.and, strictAnd]
 
 /--
 The opcode-`0F 1F` decoder with a register ModRM and `reg = 0`. If fetching the byte after the
@@ -47,10 +51,11 @@ theorem decodeLegacy1Opcode1F_run_of_nop_register [Bindings] (s t : X86.State σ
 /-- With `mod ≠ 3` and `reg = 0` in 64-bit mode, opcode `0F 1F`'s form selection picks form 2,
 `NOP_MEMv_0F1F`. -/
 theorem selectLegacy1Opcode1F_run_of_nop_memory (context : Instruction_Context)
-    (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) (hreg : modrm.extractLsb' 3 3 = 0#3) :
-    Select_Legacy_1_Opcode_1F context true modrm = .ok 2 := by
+    (modrm : BitVec 8) (hmod : modrm.extractLsb' 6 2 ≠ 3#2) :
+    (hreg : modrm.extractLsb' 3 3 = 0#3) → Select_Legacy_1_Opcode_1F context true modrm = .ok 2 := by
+  intro _
   simp [Select_Legacy_1_Opcode_1F, x86_runtime, pure,
-    Except.pure, hmod, hreg, HAnd.hAnd, AndOp.and, strictAnd]
+    Except.pure, hmod, HAnd.hAnd, AndOp.and, strictAnd]
 
 /--
 The opcode-`0F 1F` decoder with a memory ModRM and `reg = 0`. If fetching the byte after the

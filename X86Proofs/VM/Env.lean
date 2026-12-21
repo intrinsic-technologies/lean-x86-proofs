@@ -18,7 +18,7 @@ placed in. A `VmEnvironmentFragment σ` lists them:
   `target`'s address);
 - `constants`: read-only bytes it reads at a symbol (`Constant`).
 
-Three predicates say that an image gives them:
+Four predicates say that an image gives them:
 
 - `Holds Γ img π`: each callee satisfies its contract in `img`, at the theorem's placement `π`
   (what a theorem takes as `henv`);
@@ -26,21 +26,20 @@ Three predicates say that an image gives them:
   assumption, its contract through the kernel (`LinuxUserProofs.VM.SatisfiesCalls`), in place of
   `Satisfies` (`Callee.holds`; what a theorem of a function calling one takes as `henv`). For a
   fragment without a deployment obligation or a kernel callee, it is `Holds`
-  (`holdsCalls_iff_holds`). `Holds`, its
-  `get` and its weakening `mono` are unchanged;
+  (`holdsCalls_iff_holds`);
 - `Sigs Γ ctx`: the function's view of the signatures is the fragment's (what a certificate takes);
 - `Linked Γ π code`: the callees below 4 GiB, each slot holding its target's address in the code
   map, each constant's bytes there (`hlinked`).
 
 `AllOf` is a plain `def` by structural recursion with a trailing `True` (`AllOf [p, q] = p ∧ q ∧
 True`), so that `obtain ⟨h₁, h₂, -⟩ := henv` and `henv.1` destructure a fragment of a literal list
-and `⟨h₁, h₂, trivial⟩` builds one (`X86ProofsTest/VM/Env.lean`). `List.map` hides the
+and `⟨h₁, h₂, trivial⟩` builds one. `List.map` hides the
 list from instance search, so `Sigs`, `CalleesBelow` and `Linked` are decided through `decAllOfMap`.
 
 `shape` is the fragment without its specs and sources (`EnvShape`, with decidable equality): what
 a function's code fixes, and what `@[vm_env]` compares with the function's frozen fragment.
 
-**Ranked callees** (plan R10; recursion, `VM/Ranked.lean`). A callee on the function's own
+**Ranked callees** (recursion, `VM/Ranked.lean`). A callee on the function's own
 recursion (the function itself, or one that reaches it again) cannot be assumed whole: its
 contract is the one being proved. It is `ranked`, with the `rank` of its contract's contexts, and
 a theorem assumes it only below the current rank: `HoldsBelow Γ img π n` gives a ranked callee's

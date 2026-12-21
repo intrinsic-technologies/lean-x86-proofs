@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `A4`: `MOVSB`, `REP MOVSB` (`F3` and `F2`)
 
 The one place that looks inside lean-x86's opcode-`A4` decoder (`Decode_Legacy_0_Opcode_A4`) and its
-form selection (`Select_Legacy_0_Opcode_A4`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_0_Opcode_A4`). In 64-bit mode the selection
 picks `MOVSB` without a REP prefix (`Instructions/Movs`) and `REP_MOVSB_0` after `F3`
 (`Instructions/Movs/Generated/Rep`), and `REP_MOVSB_1` after `F2` (the same operation;
 `Instructions/Movs/Generated/RepF2`). For each form, a `selectLegacy0OpcodeA4_run_of_…` lemma gives
@@ -76,13 +76,13 @@ theorem decodeLegacy0OpcodeA4_run_of_rep_movsb_f2 [Bindings] (s : X86.State σ) 
   refine (specM_bind_run (liftM (Std.Bits.Add_int (n := 64) ip 1)) _ (s := s) rfl).trans ?_
   exact specM_bind_pure_unit_run _ s
 
-/-- `selectLegacy0OpcodeA4_run_of_noRep` under the name the `string` family uses for MOVSB. -/
+/-- `selectLegacy0OpcodeA4_run_of_noRep` under the name the MOVSB proofs use. -/
 theorem selectLegacy0OpcodeA4_run_of_movsb (context : Instruction_Context)
     (hrep : context.rep_prefix = 0) :
     Select_Legacy_0_Opcode_A4 context true 0 = .ok 3 :=
   selectLegacy0OpcodeA4_run_of_noRep context hrep
 
-/-- `decodeLegacy0OpcodeA4_run_of_noRep` under the name the `string` family uses for MOVSB. -/
+/-- `decodeLegacy0OpcodeA4_run_of_noRep` under the name the MOVSB proofs use. -/
 theorem decodeLegacy0OpcodeA4_run_of_movsb [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (context : Instruction_Context) (hrep : context.rep_prefix = 0)
     (hmode : In64BitMode s) (hf : DecoderFeatures s) :

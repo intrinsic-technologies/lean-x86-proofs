@@ -53,7 +53,7 @@ Step wrapper for a REX + legacy-opcode instruction. Under `ReadyToStep s`, with
 `rex :: op :: rest` at RIP and below the memory model's limit: if the legacy decoder, run at RIP + 1 from the state after the
 prefix scan, returns normally with state `t` in 64-bit mode, then `step s` runs normally and its
 result is `finishStep (finishDecoded effectiveRepeat t)`. The decoder premise stays raw;
-the result includes the generated REP completion cleanup (`finishDecoded`).
+the result includes the REP completion cleanup (`finishDecoded`).
 -/
 theorem step_rex_legacy0
     (s t : X86.State σ) (h : ReadyToStep s) (rex op : UInt8) (rest : List UInt8)

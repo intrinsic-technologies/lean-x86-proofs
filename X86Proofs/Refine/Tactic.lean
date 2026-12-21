@@ -6,6 +6,14 @@ import X86Proofs.Refine.Lemma.Words
 import X86Proofs.Refine.Lemma.Placed
 import X86Proofs.Refine.Lemma.CopyFill
 import X86Proofs.Lift.Generated.Values
+import X86Proofs.Refine.Sep.Ram
+import X86Proofs.Refine.Rust
+import X86Proofs.Native
+import X86Proofs.Refine.Lemma.Native
+import X86Proofs.Native.Mem
+import X86Proofs.Native.Uir
+import X86Proofs.Refine.Lemma.Rotate
+import X86Proofs.Refine.Lemma.InRegion
 
 /-!
 # `x86_refine`'s shared parts: the normal form, the guards, the atoms
@@ -49,8 +57,9 @@ stack).
 The run's steps are applied as terms (`applyLemma`), not elaborated: a guard's instance is the
 goal's, which a `refine` would synthesize again on the guard and its whole store.
 
-**Side goals.** A load or a store apart from another: two offsets of one base by evaluation
-(`RangeApart.of_offsets`); two addresses inside two regions (the hypotheses of `readable` and
+**Side goals.** A load or a store apart from another: two offsets of one base (through sums and
+differences) by reflection (`Sep.reflect?`, `Refine/Sep/`, one kernel evaluation); two addresses
+inside two regions (the hypotheses of `readable` and
 `writable` atoms) by their offsets, once the regions are apart (`RangeApart.of_regions`, the
 regions' apartness proved once per pair); else `refine_arith`, which is `bv_omega` on the hypotheses
 that share an atom with the goal, transitively. A store apart from its own instruction: from a
@@ -66,6 +75,16 @@ each within `x86_refine.closeHeartbeats` (`closeLast`). A branch is dropped when
 the normal form, contradicts what is known: without arithmetic first (`decidedFalse?`: decided
 false, its negation known, another literal known for the same term), else by `refine_arith`.
 
+**The engines `rust` and `native`** (`set_option x86_refine.engine "native"`, or
+`X86_REFINE_ENGINE=native`; `Refine/Rust.lean`). An atom's equation that `rfl` does not close is
+aligned part by part (`alignClose`, guided by the native library's fingerprints of every subterm:
+congruence, an operation's identity, swapped operands, an associative-commutative chain rearranged
+on its skeleton, rotates both ways; only small differing pairs closed on their own, a large
+equation left at once rather than given to the whole-equation closers); under `native` the proof
+term is built natively first (`bv_align`), with the other steps done there too. Arithmetic is
+`refine_arith` as under the default engine. A target's atoms are put in normal form by one `simp`,
+and a frame's store inside a region by its offset (`inRegionsByBase?`).
+
 `refine_ext` and `refine_post` are extension points: further closers for guards and atoms, and a
 last normalization pass. What `x86_refine` cannot close is left as the goal of the atom or guard.
 `set_option trace.x86_refine true` traces the steps with their heartbeats (`traced`).
@@ -73,9 +92,9 @@ The user's `lemmas` are correspondence lemmas (pure facts about values) and UIR 
 unfold.
 -/
 
-/-- How many blocks `x86_refine` runs a function at most from a label before it leaves the run as a
-goal (`set_option x86_refine.runDepth 80 in`). A long block cut into pieces
-(`tools/lift/cfg.py`, `split_blocks`) is as many blocks: Sha2's compression loops are 37 and 33. -/
+/-- How many blocks `x86_refine` runs a function at most from a label: it fails if the run
+reaches this limit before its target (`set_option x86_refine.runDepth 80 in`). Each piece of a
+block that the lifter cuts counts as a block toward this limit. -/
 register_option x86_refine.runDepth : Nat := {
   defValue := 48
   descr := "how many blocks `x86_refine` runs a function at most from a label"
@@ -114,6 +133,14 @@ register_option x86_refine.closeHeartbeats : Nat := {
   defValue := 2000
   descr := "heartbeats (thousands) one attempt of the final closer's default `rfl` or \
     `contradiction` may take, 0 for no bound"
+}
+
+/-- Heartbeats (thousands) of `refine_arith`'s first attempt under the engines `rust` and `native`,
+on the hypotheses about the goal's own atoms (`focusedOmega`'s `direct`). -/
+register_option x86_refine.directArithHeartbeats : Nat := {
+  defValue := 5000
+  descr := "heartbeats (thousands) of refine_arith's first attempt, on the hypotheses about the \
+    goal's own atoms, under the engines rust and native"
 }
 
 /-- How many paths a run of `x86_refine` from a label may split into, for one transfer of the UIR
@@ -230,9 +257,90 @@ def traced {m : Type → Type} [Monad m] [MonadTrace m] [MonadRef m] [AddMessage
     (msg : Except Lean.Exception α → m MessageData) (x : m α) : m α := do
   unless ← isTracingEnabledFor `x86_refine do return ← x
   let start ← IO.getNumHeartbeats
+  let t0 ← IO.monoMsNow
   withTraceNode `x86_refine (fun r => do
     let used := ((← IO.getNumHeartbeats) - start) / 1000
-    return m!"{← msg r} ({used} heartbeats)") x
+    let ms := (← IO.monoMsNow) - t0
+    let md ← msg r
+    -- also to `X86TAC_DEBUG`'s file, at once: a run that is killed shows the steps it finished
+    let line ← (do return (← md.format).pretty : IO String).toBaseIO
+    if let .ok l := line then
+      let _ ← (Rust.debug s!"{l} ({used} heartbeats, {ms} ms)").toBaseIO
+    return m!"{md} ({used} heartbeats, {ms} ms)") x
+
+/-! ### Lemmas with a repeated variable
+
+`simp` matches a lemma whose left side repeats a variable (`eq_self : (a = a) = True`, which every
+`simp only` holds; `ite_self`, `x ^^^ x = 0`, `x - x = 0`, `x &&& x = x`) by assigning the variable
+at its first occurrence and unifying the two terms at the second. On a long block these are large
+and different (a guard's rest against `.stuck`, the two operands of an `xor`, the UIR's value
+against the function's): the assignment checks the whole term, and the unifier compares the two
+level by level, unfolding what it can, at every such node.
+`fastSelf` takes these lemmas out of a simp set and puts simprocs in their place that apply one
+where the two terms are the same term, or are small enough to unify. -/
+
+/-- Whether `a` and `b` are the same term, or small terms that unify, with no metavariable of the
+goal assigned (as `simp` matches a lemma: a layout's parameter still to be solved, `?m` in a fact
+`?m = n`, is not `n` because the fact would then read `n = n`). -/
+def sameFast (a b : Expr) : MetaM Bool := do
+  if a == b then return true
+  if a.approxDepth > 8 || b.approxDepth > 8 then return false
+  withNewMCtxDepth (isDefEq a b)
+
+/-- A step by the lemma `lem` at `args`, its right side read off its statement. -/
+def selfStep (lem : Name) (args : Array (Option Expr)) : MetaM Simp.Step := do
+  try
+    let p ← mkAppOptM lem args
+    let some (_, _, rhs) := (← inferType p).eq? | return .continue
+    return .visit { expr := rhs, proof? := p }
+  catch _ => return .continue
+
+/-- `eq_self` where the sides are the same term (`sameFast`). -/
+simproc_decl eqSelfFast (@Eq _ _ _) := fun e => do
+  let_expr Eq _ a b := e | return .continue
+  if ← sameFast a b then selfStep ``eq_self #[none, a] else return .continue
+
+/-- `ite_self` where the branches are the same term. -/
+simproc_decl iteSelfFast (ite _ _ _) := fun e => do
+  let_expr ite _ c d a b := e | return .continue
+  if ← sameFast a b then selfStep ``ite_self #[none, c, d, a] else return .continue
+
+/-- `xor_self_lit` where the operands are the same term. -/
+simproc_decl xorSelfFast (_ ^^^ _) := fun e => do
+  let_expr HXor.hXor t _ _ _ a b := e | return .continue
+  unless t.isAppOfArity ``BitVec 1 do return .continue
+  if ← sameFast a b then selfStep ``xor_self_lit #[none, a] else return .continue
+
+/-- `sub_self_lit` where the operands are the same term. -/
+simproc_decl subSelfFast (_ - _) := fun e => do
+  let_expr HSub.hSub t _ _ _ a b := e | return .continue
+  unless t.isAppOfArity ``BitVec 1 do return .continue
+  if ← sameFast a b then selfStep ``sub_self_lit #[none, a] else return .continue
+
+/-- `BitVec.and_self` where the operands are the same term. -/
+simproc_decl andSelfFast (_ &&& _) := fun e => do
+  let_expr HAnd.hAnd t _ _ _ a b := e | return .continue
+  unless t.isAppOfArity ``BitVec 1 do return .continue
+  if ← sameFast a b then selfStep ``BitVec.and_self #[none, a] else return .continue
+
+/-- The simp set `(ctx, procs)` with its lemmas of a repeated variable replaced by their simprocs
+(`eqSelfFast`, …; `eq_self_iff_true` by `eq_self`'s). -/
+def fastSelf (ctx : Simp.Context) (procs : Simp.SimprocsArray) :
+    MetaM (Simp.Context × Simp.SimprocsArray) := do
+  let table : Array (Name × Name) := #[(``eq_self, ``eqSelfFast), (``eq_self_iff_true, ``eqSelfFast),
+    (``ite_self, ``iteSelfFast), (``xor_self_lit, ``xorSelfFast), (``sub_self_lit, ``subSelfFast),
+    (``BitVec.and_self, ``andSelfFast)]
+  let mut thms := ctx.simpTheorems
+  let mut extra : Simp.Simprocs := {}
+  let mut added : Array Name := #[]
+  for (lem, proc) in table do
+    unless thms.any (·.isLemma (.decl lem)) do continue
+    thms := thms.map (·.eraseCore (.decl lem))
+    unless added.contains proc do
+      extra ← extra.add proc true
+      added := added.push proc
+  if added.isEmpty then return (ctx, procs)
+  return (ctx.setSimpTheorems thms, procs.push extra)
 
 /-- Run `tac` on `g` alone, returning the goals it leaves. -/
 def runOn (g : MVarId) (tac : TacticM Unit) : TacticM (List MVarId) := do
@@ -279,6 +387,17 @@ def applyLemma (g : MVarId) (n : Name) : MetaM (List MVarId) := g.withContext do
       m.mvarId!.setKind .syntheticOpaque
       out := out ++ [m.mvarId!]
   return out
+
+/-- The conjuncts of the goal `g` as goals (`repeat' refine And.intro ?_ ?_`, without elaborating
+`And.intro` against the goal at each of them), tagged as `refine` tags them. -/
+partial def splitAnd (g : MVarId) : MetaM (List MVarId) := g.withContext do
+  let ty ← whnfR (← instantiateMVars (← g.getType))
+  let_expr And a b := ty | return [g]
+  let tag ← g.getTag
+  let ga ← mkFreshExprSyntheticOpaqueMVar a (tag ++ `refine_1)
+  let gb ← mkFreshExprSyntheticOpaqueMVar b (tag ++ `refine_2)
+  g.assign (mkApp4 (mkConst ``And.intro) a b ga gb)
+  return (← splitAnd ga.mvarId!) ++ (← splitAnd gb.mvarId!)
 
 /-- Assign `g` the proof `p?`, if any; whether it did. -/
 def assignProof (g : MVarId) (p? : Option Expr) : MetaM Bool := do
@@ -395,6 +514,40 @@ structure Shared where
   normCache : IO.Ref (Array FVarId × Option Simp.Context)
   proofs : IO.Ref (Std.HashMap Expr (Expr × Array FVarId))
   stores : IO.Ref (Std.HashMap Expr (Simp.Result × Array FVarId))
+  /-- Whether the engine is `rust` or `native` (`X86Proofs/Refine/Rust.lean`): an atom's equation
+  aligned by the library's fingerprints, a target's atoms in one normal form, a frame's store
+  inside a region by its offset. -/
+  engine : Bool := false
+  /-- Whether an atom's equation is aligned natively first (`Rust.native`, `bv_align`: the proof
+  term built by the native library on the goal's own objects). -/
+  native : Bool := false
+  /-- The native memory model's session (`X86Proofs/Native/Mem.lean`), once made. -/
+  mem : IO.Ref (Option NativeMem.Session)
+  /-- The normal form's results so far (`simp`'s cache, of the atoms' shared normal forms,
+  `normGoal`'s `reuse`), with the free variables of their proofs: used again while those are in
+  context and the normal form's hypotheses are the same (`normContext`). The targets of one block
+  (each side of its last branch) hold the same values. -/
+  normSimp : IO.Ref (Option (Simp.Cache × Simp.CongrCache × CollectFVars.State))
+  /-- The guards closed so far, by their propositions, with the free variables of all their proofs
+  (collected as they are recorded: each proof's new subterms visited once): a block's guards are
+  met again on each branch of the UIR's block, in a context that differs by the branch's
+  condition, and are closed there by the proofs recorded, while those variables are in context. -/
+  guards : IO.Ref (Std.HashMap Expr Expr × CollectFVars.State)
+  /-- The values of closed addresses (`closedBv?`: a load's from a read-only section) and the
+  read-only sections read (`sectionLit?`), by their terms: `Meta`'s own cache of the evaluations is
+  dropped at each `restore`, and a block reads a table at dozens of addresses, each for its guard
+  and for its load. -/
+  closed : IO.Ref (Std.HashMap Expr (Option (Nat × Expr)))
+  sections : IO.Ref (Std.HashMap Expr (Option (Nat × Nat × Nat × Nat × Array Nat)))
+  /-- A native tactic's obligations that were not proved: not tried again (`closeNativeObligation`). -/
+  unproved : IO.Ref (Std.HashSet Expr)
+  /-- The proofs recorded in `proofs`, by their terms, with their free variables: a proof that
+  holds another (a region carried one more store) has that one's variables without walking it. -/
+  byProof : IO.Ref (Std.HashMap Expr (Array FVarId))
+  /-- The lengths of functions' code bytes counted so far (`codeLength?`), by term: kept for one
+  tactic, never across declarations, since a definition of the same name may be another one
+  later in the same process (an edited file). -/
+  codeLengths : IO.Ref (Std.HashMap Expr Nat)
 
 /-- A state for one tactic, with the user's `lemmas`. -/
 def Shared.new (lemmas : SimpArgs) : TacticM Shared := do
@@ -405,31 +558,89 @@ def Shared.new (lemmas : SimpArgs) : TacticM Shared := do
     [bitvec_to_nat, refine_arith_simp, toInt_eq_biased, decide_eq_true_eq,
       decide_eq_false_iff_not]))
     (eraseLocal := false)
+  -- `↓reduceGetElemFin`, `↓reduceGetElem`: a vector literal read at a literal index before its
+  -- elements are visited. Where `x86_block` stops the registers are a literal of their values, and
+  -- a goal that reads one would otherwise have all of them put in the normal form
   let norm ← mkSimpContext (← `(tactic|
     simp (config := { bitVecOfNat := false, maxSteps := 10000000, failIfUnchanged := false })
       only [refine_layout, refine_norm, Lift.reduceAddOffset, Lift.reduceSubOffset,
+    ↓reduceGetElemFin, ↓reduceGetElem,
     Lift.reduceAddNeg, Lift.reduceSubNeg, BitVec.reduceAdd, BitVec.reduceSub, BitVec.reduceMul,
     BitVec.reduceAnd, BitVec.reduceOr, BitVec.reduceXOr, BitVec.reduceToNat, BitVec.reduceSetWidth,
-    BitVec.reduceOfNat, Nat.reduceDiv,
+    BitVec.reduceOfNat, Nat.reduceDiv, ↓reduceIte, BitVec.reduceEq, BitVec.reduceNe,
     add_zero_lit, sub_zero_lit, BitVec.setWidth_eq, Value.get_mk_setWidth,
     Bool.not_true, Bool.not_false, not_true_eq_false, not_false_eq_true, Classical.not_not,
     $lemmas,*])) (eraseLocal := false)
   let layout ← mkSimpContext (← `(tactic| simp -failIfUnchanged only [refine_layout,
-    Option.some.injEq])) (eraseLocal := false)
+    Option.some.injEq, ↓reduceIte, BitVec.reduceEq, BitVec.reduceNe])) (eraseLocal := false)
   let words ← mkSimpContext (← `(tactic|
     simp (config := { bitVecOfNat := false, failIfUnchanged := false }) only [wordAddr,
       Nat.reduceDiv, Nat.reduceMul, Nat.one_mul, BitVec.reduceOfNat, add_zero_lit,
-      Lift.reduceAddOffset, Lift.reduceSubOffset]))
+      Lift.reduceAddOffset, Lift.reduceSubOffset, Vector.getElem_mk, List.getElem_toArray,
+      List.getElem_cons_zero, List.getElem_cons_succ]))
     (eraseLocal := false)
   let resume ← mkSimpContext (← `(tactic| simp -failIfUnchanged only [StackFrame.resume, cfg_eval,
     refine_layout, decide_eq_true_eq])) (eraseLocal := false)
+  let (normCtx, normProcs) ← fastSelf norm.ctx norm.simprocs
+  let layout' ← fastSelf layout.ctx layout.simprocs
+  -- the native normal form's tables are one tactic's
+  if (← Rust.enabled) && (← Rust.native) then
+    discard <| Native.rewrite "bv_norm_reset" (mkConst ``True)
   return { lemmas, arith := arith.ctx, arithProcs := arith.simprocs, bv := bv.ctx,
-           bvProcs := bv.simprocs, norm := norm.ctx, normProcs := norm.simprocs,
-           layout := (layout.ctx, layout.simprocs), words := (words.ctx, words.simprocs),
+           bvProcs := bv.simprocs, norm := normCtx, normProcs := normProcs,
+           layout := layout', words := (words.ctx, words.simprocs),
            resume := (resume.ctx, resume.simprocs), normCache := ← IO.mkRef (#[], none),
-           proofs := ← IO.mkRef {}, stores := ← IO.mkRef {} }
+           proofs := ← IO.mkRef {}, stores := ← IO.mkRef {}, engine := ← Rust.enabled,
+           native := (← Rust.enabled) && (← Rust.native),
+           mem := ← IO.mkRef none, normSimp := ← IO.mkRef none, guards := ← IO.mkRef ({}, {}),
+           closed := ← IO.mkRef {}, sections := ← IO.mkRef {}, unproved := ← IO.mkRef {},
+           byProof := ← IO.mkRef {}, codeLengths := ← IO.mkRef {} }
 
-/-- The proof of `ty` recorded, if its free variables are in context; else `prove`'s, recorded. -/
+/-- The proofs recorded (`known`) among the arguments of the application `e`, to `depth` levels of
+arguments: where a proof that holds another holds it (a lemma's hypothesis, or that of a lemma
+applied to it). -/
+partial def knownArgs (known : Std.HashMap Expr (Array FVarId)) (e : Expr) (depth : Nat)
+    (acc : Array (Expr × Array FVarId)) : Array (Expr × Array FVarId) := Id.run do
+  let mut acc := acc
+  for a in e.getAppArgs do
+    unless a.hasFVar && a.isApp do continue
+    match known[a]? with
+    | some fs => acc := acc.push (a, fs)
+    | none => if depth > 0 then acc := knownArgs known a (depth - 1) acc
+  return acc
+
+/-- The free variables of the proof `p` that decide where it may be used again, for `cached`:
+those of `p` outside the terms of `skip` (terms of the proposition it proves, whose variables are
+in context wherever the proposition is asked) and outside the proofs already recorded that it is
+built from (`knownArgs`, whose variables are added as recorded). So the proof that a region or a
+section holds after one more store is read in a few steps: its store, its address and its value
+are the proposition's, and the proof for the store before is recorded; walked whole, each of a
+block's hundreds of stores costs the size of all the values stored before it. -/
+def proofFVars (known : Std.HashMap Expr (Array FVarId)) (skip : Array Expr) (p : Expr) :
+    Array FVarId := Id.run do
+  let subs := knownArgs known p 3 #[]
+  let mut visited : ExprSet := {}
+  for e in skip do visited := visited.insert e
+  for (e, _) in subs do visited := visited.insert e
+  let st := CollectFVars.main p { visitedExpr := visited }
+  let mut out := st.fvarIds
+  for (_, fs) in subs do
+    for f in fs do
+      unless out.contains f do out := out.push f
+  return out
+
+/-- The stores among a proposition's arguments, with each one's memory, address and value: terms
+of the proposition, which `proofFVars` does not walk. -/
+def storeTerms (ty : Expr) : Array Expr := Id.run do
+  let mut out : Array Expr := #[]
+  for a in ty.getAppArgs do
+    if a.isAppOfArity ``memStore 6 then
+      out := out.push a |>.push (a.getArg! 2) |>.push (a.getArg! 3) |>.push (a.getArg! 5)
+  return out
+
+/-- The proof of `ty` recorded, if its free variables are in context; else `prove`'s, recorded
+(its free variables by `proofFVars`: those of `ty`'s own stores are in context wherever `ty` is
+asked). -/
 def cached (S : Shared) (ty : Expr) (prove : MetaM (Option Expr)) : MetaM (Option Expr) := do
   let ty ← instantiateMVars ty
   let lctx ← getLCtx
@@ -438,8 +649,9 @@ def cached (S : Shared) (ty : Expr) (prove : MetaM (Option Expr)) : MetaM (Optio
   let some p ← prove | return none
   let p ← instantiateMVars p
   unless p.hasMVar do
-    let fvs := ((CollectFVars.main p) {}).fvarIds
+    let fvs := proofFVars (← S.byProof.get) (storeTerms ty) p
     S.proofs.modify (·.insert ty (p, fvs))
+    S.byProof.modify (·.insert p fvs)
   return some p
 
 /-! ### Arithmetic -/
@@ -449,8 +661,12 @@ for atoms. -/
 def arithArgs? (e : Expr) : Option (List Nat) :=
   match e.getAppFn.constName? with
   | some ``HAdd.hAdd | some ``HSub.hSub | some ``HMul.hMul | some ``HDiv.hDiv
-  | some ``HMod.hMod | some ``HPow.hPow | some ``HShiftLeft.hShiftLeft | some ``HAnd.hAnd =>
+  | some ``HMod.hMod | some ``HPow.hPow | some ``HShiftLeft.hShiftLeft | some ``HAnd.hAnd
+  | some ``HShiftRight.hShiftRight =>
     some [4, 5]
+  -- a value's low bits, or bits from a position (a byte register, `test sil, 1`): about the value
+  | some ``BitVec.setWidth => some [2]
+  | some ``BitVec.extractLsb' => some [3]
   | some ``LE.le | some ``LT.lt | some ``GE.ge | some ``GT.gt | some ``min | some ``max => some [2, 3]
   | some ``Eq | some ``Ne => some [1, 2]
   | some ``Or | some ``And | some ``Iff => some [0, 1]
@@ -480,8 +696,13 @@ partial def arithAtoms (e : Expr) (acc : Array Expr := #[]) : MetaM (Array Expr)
 
 /-- `bv_omega` on the hypotheses that share an atom with the goal (or with `extra`), transitively,
 the others cleared: a block's context holds facts about every address and value, most of them about
-others, and each disjunction among them doubles `omega`'s cases. -/
-def focusedOmega (S : Shared) (g : MVarId) (extra : Array Expr := #[]) : MetaM Bool := do
+others, and each disjunction among them doubles `omega`'s cases. `direct`: only the hypotheses that
+share an atom with the goal itself, and no condition of a branch (`hc`, the UIR's `hu`): a smaller
+problem, and a proof that holds in the context of every target of the block, where the transitive
+set's proof names the branch's condition whether or not it needs it (so that the normal form's
+results, which hold such proofs, are not reused by the block's other target: `Shared.normSimp`). -/
+def focusedOmega (S : Shared) (g : MVarId) (extra : Array Expr := #[]) (direct := false) :
+    MetaM Bool := do
   let s ← saveState
   try
     g.withContext do
@@ -496,6 +717,7 @@ def focusedOmega (S : Shared) (g : MVarId) (extra : Array Expr := #[]) : MetaM B
         let t ← instantiateMVars d.type
         unless ← isProp t do continue
         props := props.push d.fvarId
+        if direct && (d.userName == `hc || d.userName == `hu) then continue
         if (arithArgs? t).isSome then facts := facts.push (d.fvarId, ← arithAtoms t)
       let mut keep : Std.HashSet FVarId := {}
       let mut changed := true
@@ -504,8 +726,9 @@ def focusedOmega (S : Shared) (g : MVarId) (extra : Array Expr := #[]) : MetaM B
         for (f, as) in facts do
           if keep.contains f || !as.any atoms.contains then continue
           keep := keep.insert f
-          changed := true
-          for a in as do atoms := atoms.insert a
+          unless direct do
+            changed := true
+            for a in as do atoms := atoms.insert a
       let g ← g.tryClearMany (props.filter (!keep.contains ·))
       let kept ← g.withContext do
         return (← getLCtx).foldl (init := #[]) fun acc d =>
@@ -538,20 +761,62 @@ def withAttemptBudget (x : MetaM Bool) (opt : Lean.Option Nat := x86_refine.arit
       s.restore
       return false
 
+/-- `withAttemptBudget` for a tactic: `x` within `opt`'s heartbeats, `false` (the state restored)
+past them. -/
+def withAttemptBudgetT (x : TacticM Bool) (opt : Lean.Option Nat := x86_refine.arithHeartbeats) :
+    TacticM Bool := do
+  let budget := opt.get (← getOptions) * 1000
+  if budget == 0 then return ← x
+  let c ← readThe Core.Context
+  let used := (← IO.getNumHeartbeats) - c.initHeartbeats
+  if c.maxHeartbeats != 0 && c.maxHeartbeats - used ≤ budget then return ← x
+  let s ← saveState
+  tryCatchRuntimeEx
+    (withCurrHeartbeats (withTheReader Core.Context ({ · with maxHeartbeats := budget }) x))
+    fun ex => do
+      unless ex.isMaxHeartbeat do throw ex
+      s.restore
+      return false
+
 /-- `refine_arith`: the goal's regions unfolded and the user's lemmas rewritten, then
-`focusedOmega`, within `x86_refine.arithHeartbeats` (`withAttemptBudget`). -/
-def closeArith (S : Shared) (g : MVarId) (extra : Array Expr := #[]) : MetaM Bool :=
+`focusedOmega`, within `x86_refine.arithHeartbeats` (`withAttemptBudget`). Under the engines `rust`
+and `native`, first on the hypotheses about the goal's own atoms (`focusedOmega`'s `direct`, within
+`x86_refine.directArithHeartbeats`): on a long block the transitive set is most of the context. -/
+def closeArithCore (S : Shared) (g : MVarId) (extra : Array Expr := #[]) : MetaM Bool :=
   withAttemptBudget do
   let s ← saveState
   try
     let (r, _) ← simpTarget g S.arith S.arithProcs
     let some g := r | return true
-    if ← focusedOmega S g extra then return true
+    if S.engine then
+      -- first on the hypotheses about the goal's own atoms, without the branches' conditions
+      let s1 ← saveState
+      if ← Rust.timed "arith: direct omega"
+          (withAttemptBudget (focusedOmega S g extra (direct := true))
+            (opt := x86_refine.directArithHeartbeats)) then
+        return true
+      s1.restore
+    if ← Rust.timed "arith: focused omega" (focusedOmega S g extra) then return true
     s.restore
     return false
   catch _ =>
     s.restore
     return false
+
+@[inherit_doc closeArithCore]
+def closeArith (S : Shared) (g : MVarId) (extra : Array Expr := #[]) : MetaM Bool := do
+  unless Rust.timing do return ← closeArithCore S g extra
+  -- under `X86TAC_DEBUG`: each arithmetic goal with its time (they are what a slow run is made of)
+  let ty ← instantiateMVars (← g.getType)
+  let t0 ← IO.monoMsNow
+  let r ← closeArithCore S g extra
+  let ms := (← IO.monoMsNow) - t0
+  if ms ≥ 20 then
+    let shown ← g.withContext do
+      if ty.approxDepth > 40 then pure "(a large goal)" else
+        try pure (((← ppExpr ty).pretty 200).take 300).toString catch _ => pure "?"
+    Rust.debug s!"  arith: {ms} ms, {if r then "closed" else "not closed"}: {shown}"
+  return r
 
 /-- A proof of the proposition `p` by `closeArith`. -/
 def proveArith (S : Shared) (p : Expr) : MetaM (Option Expr) := do
@@ -569,10 +834,7 @@ def decideClosed? (p : Expr) : MetaM (Option Expr) := do
 
 /-! ### Addresses and regions -/
 
-/-- The value of a 64-bit literal. -/
-def bvLit? (e : Expr) : MetaM (Option Nat) := do
-  let some ⟨n, v⟩ ← getBitVecValue? e | return none
-  return if n == 64 then some v.toNat else none
+open X86Proofs.Refine.Sep (bvLit?)
 
 /-- An address as a base plus a literal offset: `eq : a = base + off` (`addr_self`, `addr_sub`,
 `addr_lit`, or `rfl`), and the offset's value. -/
@@ -653,25 +915,90 @@ def apartProp (r s : Region) : MetaM Expr := do
   let sn ← toNatE s.start
   return mkOr (← mkLe' (← mkAdd' rn r.lenE) sn) (← mkLe' (← mkAdd' sn s.lenE) rn)
 
-/-- A proof of `RangeApart a n b k`: two offsets of one base by evaluation; two addresses inside two
-regions by their offsets, once the regions are apart (proved once per pair, `cached`). -/
+/-- The summands of a 64-bit sum `a + b + c`, from the left. -/
+partial def addSummands (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
+  if e.isAppOfArity ``HAdd.hAdd 6 then (addSummands e.appFn!.appArg! acc).push e.appArg!
+  else acc.push e
+
+/-- The `n` bytes at `a` inside a region of the context whose start is a part of `a`'s sum
+(`a = start + c`, the region's offset 0): `(ha : a = start + c, hr : start = start + 0, the
+proposition `(c - 0).toNat + n ≤ len` and its proof by arithmetic, the region)`. For an address
+that `regionOf?` does not place (a store at `rcx + 2 i + 1` inside `rcx`'s buffer of run-time
+length). -/
+def regionAround? (S : Shared) (rs : Array Region) (a n : Expr) :
+    MetaM (Option (Expr × Expr × Expr × Expr × Region)) := do
+  let ts := addSummands a
+  for r in rs do
+    let ps := addSummands r.start
+    unless ps.size < ts.size && ps == ts.extract 0 ps.size do continue
+    -- `a = start + c`, `c` the rest of the sum, by associativity a summand at a time:
+    -- `p + t = (start + c) + t = start + (c + t)`
+    let mut c := ts[ps.size]!
+    let mut ha ← mkEqRefl (← mkAdd' r.start c)
+    for t in ts.extract (ps.size + 1) ts.size do
+      let f ← withLocalDeclD `x (← inferType a) fun x => do mkLambdaFVars #[x] (← mkAdd' x t)
+      ha ← mkEqTrans (← mkCongrArg f ha) (← mkAppM ``BitVec.add_assoc #[r.start, c, t])
+      c ← mkAdd' c t
+    let hac ← mkExpectedTypeHint ha (← mkEq a (← mkAdd' r.start c))
+    let hr ← mkAppM ``addr_self #[r.start]
+    let some hr0 := (← inferType hr).eq? | continue
+    let inside ← mkLe' (← mkAdd' (← subToNat c hr0.2.2.appArg!) n) r.lenE
+    let some hin ← cached S inside (proveArith S inside) | continue
+    return some (hac, hr, inside, hin, r)
+  return none
+
+/-- A proof of `RangeApart a n b k`: two offsets of one base by reflection (`Sep.reflect?`, which
+reads no hypothesis for them); two addresses inside two regions by their offsets, once the regions
+are apart (proved once per pair, `cached`); an address that is an offset of a region's start not
+known as a literal (`regionAround?`), inside it by arithmetic. -/
 def apartProof? (S : Shared) (a n b k : Expr) : MetaM (Option Expr) := do
+  let g ← mkFreshExprMVar (mkApp4 (mkConst ``RangeApart) a n b k)
+  if ← Sep.reflect? Sep.ramInfo g.mvarId! (context := false) then
+    return some (← instantiateMVars g)
   let some nv ← (evalNat n).run | return none
-  let some kv ← (evalNat k).run | return none
   let fa ← addrOf a
   let fb ← addrOf b
-  if fa.base == fb.base then
-    unless nv ≤ dist fb.val fa.val && kv ≤ dist fa.val fb.val do return none
-    let h ← mkDecideProof (mkAnd (← mkLe' n (← subToNat fb.off fa.off))
-      (← mkLe' k (← subToNat fa.off fb.off)))
-    return some (← mkAppM ``RangeApart.of_offsets #[fa.eq, fb.eq, h])
+  let some kv ← (evalNat k).run
+    | -- `b`'s bytes are of a length that is not a literal (a buffer's `w / 8 * xs.length`, which a
+      -- field reads whole): inside a region of that base whose length is not a literal either,
+      -- by arithmetic, once per region (recorded); the two regions apart, once per pair; `a`'s
+      -- bytes inside theirs by the offsets. So a field is carried through a block's stores with
+      -- two arithmetic facts in all, not three per store.
+      if fa.base == fb.base then return none
+      let rs ← regions
+      -- `a`'s region: of its base, of a literal length, by the offsets; else one whose start is
+      -- a part of `a`'s sum, by arithmetic
+      let around ← match regionOf? rs fa nv with
+        | some ra => do
+          let inA ← insideProp fa ra n
+          pure (some (fa.eq, ra.addr.eq, inA, ← mkDecideProof inA, ra))
+        | none => regionAround? S rs a n
+      let some (ha, hr, inA, hinA, ra) := around | return none
+      for rb in rs do
+        unless rb.addr.base == fb.base && rb.len.isNone do continue
+        let inB ← insideProp fb rb k
+        let some hinB ← cached S inB (proveArith S inB) | continue
+        let some hap ← cached S (← apartProp ra rb) do proveArith S (← apartProp ra rb) | continue
+        let hin := mkApp4 (mkConst ``And.intro) inA inB hinA hinB
+        return some (← mkAppM ``RangeApart.of_regions
+          #[ha, hr, fb.eq, rb.addr.eq, ra.low, rb.low, hap, hin])
+      return none
+  if fa.base == fb.base then return none
   let rs ← regions
-  let some ra := regionOf? rs fa nv | return none
-  let some rb := regionOf? rs fb kv | return none
+  -- each address's region: of its base, of a literal length, by the offsets; else one whose
+  -- start is a part of the address's sum, by arithmetic (`regionAround?`)
+  let place (x : Expr) (fx : Addr) (len : Nat) (lenE : Expr) :
+      MetaM (Option (Expr × Expr × Expr × Expr × Region)) := do
+    match regionOf? rs fx len with
+    | some r =>
+      let p ← insideProp fx r lenE
+      return some (fx.eq, r.addr.eq, p, ← mkDecideProof p, r)
+    | none => regionAround? S rs x lenE
+  let some (ha, hr, inA, hinA, ra) ← place a fa nv n | return none
+  let some (hb, hs, inB, hinB, rb) ← place b fb kv k | return none
   let some hap ← cached S (← apartProp ra rb) do proveArith S (← apartProp ra rb) | return none
-  let hin ← mkDecideProof (mkAnd (← insideProp fa ra n) (← insideProp fb rb k))
-  return some (← mkAppM ``RangeApart.of_regions
-    #[fa.eq, ra.addr.eq, fb.eq, rb.addr.eq, ra.low, rb.low, hap, hin])
+  let hin := mkApp4 (mkConst ``And.intro) inA inB hinA hinB
+  return some (← mkAppM ``RangeApart.of_regions #[ha, hr, hb, hs, ra.low, rb.low, hap, hin])
 
 /-- A proof of a side goal of the normal form (`store_disch`): a closed proposition by evaluation
 (a closed comparison that fails it, such as a widening's `64 ≤ 32`, at once), two ranges apart
@@ -686,18 +1013,28 @@ def dischargeProp (S : Shared) (p : Expr) : MetaM (Option Expr) := do
     if p.isAppOfArity ``RangeApart 4 then
       let args := p.getAppArgs
       if let some h ← apartProof? S args[0]! args[1]! args[2]! args[3]! then return some h
-      let mut f := mkAppN (mkConst ``RangeApart.of_toNat) #[args[0]!, args[2]!, args[1]!, args[3]!]
-      let mut ty ← inferType f
-      for _ in [0:3] do
-        let .forallE _ q b _ := ty | return none
-        let some h ← cached S q (proveArith S q) | return none
-        f := mkApp f h
-        ty := b.instantiate1 h
-      return some f
+      -- as numbers: apart (`RangeApart.of_toNat`), else, when a length is not a positive literal,
+      -- one of them empty or apart (a buffer that may be empty and then anywhere, a fact
+      -- `n = 0 ∨ …`: `RangeApart.of_toNat_or_empty`)
+      let byLemma (lem : Name) : MetaM (Option Expr) := do
+        let mut f := mkAppN (mkConst lem) #[args[0]!, args[2]!, args[1]!, args[3]!]
+        let mut ty ← inferType f
+        for _ in [0:3] do
+          let .forallE _ q b _ := ty | return none
+          let some h ← cached S q (proveArith S q) | return none
+          f := mkApp f h
+          ty := b.instantiate1 h
+        return some f
+      if let some h ← byLemma ``RangeApart.of_toNat then return some h
+      let positive (e : Expr) : MetaM Bool := do
+        return match ← (evalNat e).run with | some v => v ≠ 0 | none => false
+      if (← positive args[1]!) && (← positive args[3]!) then return none
+      return ← byLemma ``RangeApart.of_toNat_or_empty
     proveArith S p
 
 /-- `dischargeProp` as `simp`'s discharger. -/
-def discharger (S : Shared) : Simp.Discharge := fun e => dischargeProp S e
+def discharger (S : Shared) : Simp.Discharge := fun e =>
+  Rust.timed "norm: side goal" (dischargeProp S e)
 
 /-! ### Regions through stores and frames -/
 
@@ -742,8 +1079,12 @@ def partOf? (S : Shared) (m a n : Expr) (writable : Bool) : MetaM (Option Part) 
       if let some h ← regionOn S r m then
         return some (.offsets r h fa (← mkDecideProof (← insideProp fa r n)))
   let an ← toNatE a
+  -- the regions whose length is not a literal first (a buffer of a run-time length, which a
+  -- part at a pointer inside it is found in by arithmetic alone); one of a literal length and of
+  -- the address's base would have been found by the offsets
   let (same, other) := rs.partition (·.addr.base == fa.base)
-  for r in same ++ other do
+  let (lits, terms) := (same ++ other).partition (·.len.isSome)
+  for r in terms ++ lits do
     unless r.writable || !writable do continue
     let bn ← toNatE r.start
     let t₁ ← mkLe' bn an
@@ -780,24 +1121,137 @@ def listLength? (e : Expr) : MetaM (Option Nat) := do
     | _ => return none
   return none
 
-/-- The length of a function's code bytes (`FuncCode.bytes fc`), by term, as `listLength?` counts
-it: once per function in a file, whatever the stores and labels. -/
-initialize codeLengths : IO.Ref (Std.HashMap Expr Nat) ← IO.mkRef {}
+/-- The constant a function's code is: `fc` itself, or the field it is of a structure literal
+behind a definition (`F.fn.code`, with `F.fn := ⟨name, F.code, …⟩`: `F.code`). -/
+partial def codeConst? (fc : Expr) : MetaM (Option Name) := do
+  if let .const c [] := fc then return some c
+  let .const p _ := fc.getAppFn | return none
+  let some info ← getProjectionFnInfo? p | return none
+  unless fc.getAppNumArgs == info.numParams + 1 do return none
+  let s := fc.appArg!
+  let s ← whnfCore ((← unfoldDefinition? s).getD s)
+  unless s.isAppOf info.ctorName && s.getAppNumArgs > info.numParams + info.i do return none
+  codeConst? (s.getArg! (info.numParams + info.i))
+
+/-- The lifter's count of a function's code bytes: for `fc` the constant `F.code` (or `F.fn.code`,
+`codeConst?`), the theorem `F.code_length : F.code.bytes.length = n` the lifter writes next to
+it, `n` a numeral. `n` and a proof of `n ≤ fc.bytes.length`, which costs
+the kernel nothing: the bytes were counted when the lifted module was checked. Where `fc` is not
+the constant itself the proof is under `id` at the statement about `fc`, so that the kernel
+unfolds `fc` to the constant once, not at each use. -/
+def liftedCodeLength? (fc bytes : Expr) : MetaM (Option (Nat × Expr)) := do
+  let some c ← codeConst? fc | return none
+  let name := c.appendAfter "_length"
+  let some info := (← getEnv).find? name | return none
+  unless info.levelParams.isEmpty do return none
+  let_expr Eq _ len n := info.type | return none
+  let some v := n.nat? | return none
+  let_expr List.length _ bs := len | return none
+  let_expr X86Proofs.VM.FuncCode.bytes fc' := bs | return none
+  unless fc' == mkConst c do return none
+  let h := mkApp3 (mkConst ``Nat.le_of_eq) n len
+    (mkApp4 (mkConst ``Eq.symm [1]) (mkConst ``Nat) len n (mkConst name))
+  if fc == fc' then return some (v, h)
+  let ty ← mkLe' n (← mkAppM ``List.length #[bytes])
+  return some (v, mkApp2 (mkConst ``id [0]) ty h)
 
 /-- `n ≤ fc.bytes.length`, `n` the length of the function's code bytes (a literal list): `n` and
-the proof, decided by the kernel once per proof (`cached`). -/
+the proof. From the lifter's theorem `code_length` where there is one (`liftedCodeLength?`: the
+kernel counted the bytes once, in the lifted module); else decided by the kernel once per proof
+(`cached`: a function whose lifted module states no length, or code written by hand), its
+length counted once per tactic (`Shared.codeLengths`). -/
 def codeLength? (S : Shared) (fc : Expr) : MetaM (Option (Nat × Expr)) := do
   let fc ← instantiateMVars fc
   let bytes ← mkAppM ``X86Proofs.VM.FuncCode.bytes #[fc]
-  let n ← match (← codeLengths.get)[fc]? with
+  if let some r ← liftedCodeLength? fc bytes then return some r
+  let n ← match (← S.codeLengths.get)[fc]? with
     | some n => pure n
     | none =>
       let some n ← listLength? bytes | return none
-      codeLengths.modify (·.insert fc n)
+      S.codeLengths.modify (·.insert fc n)
       pure n
   let ty ← mkLe' (mkNatLit n) (← mkAppM ``List.length #[bytes])
   let some h ← cached S ty (some <$> mkDecideProof ty) | return none
   return some (n, h)
+
+/-- `NativeMem.RegionsApart r l₁ s l₂` where one of the two regions lies inside a region of the
+context whose length is not a literal (a block of a buffer, at a pointer that is a term, inside the
+buffer) that is apart from the other: the block inside the buffer (two bounds) and the buffer apart
+from the other region, each by `refine_arith` and recorded. The second is the fact a field over
+the buffer is carried through the block's stores by (`apartProof?`), so it is proved once; and
+each is far easier than the two regions' apartness at once. -/
+def apartThrough? (S : Shared) (ty : Expr) : MetaM (Option Expr) := do
+  unless ty.isAppOfArity ``X86Proofs.Refine.NativeMem.RegionsApart 4 do return none
+  let (r, l₁, s, l₂) := (ty.getArg! 0, ty.getArg! 1, ty.getArg! 2, ty.getArg! 3)
+  let rs := (← regions).filter (·.len.isNone)
+  let rn ← toNatE r
+  let sn ← toNatE s
+  for R in rs do
+    let Rn ← toNatE R.start
+    -- `(x, l)` inside `R`
+    let inside (xn l : Expr) : MetaM (Option (Expr × Expr)) := do
+      let t₁ ← mkLe' Rn xn
+      let some h₁ ← cached S t₁ (proveArith S t₁) | return none
+      let t₂ ← mkLe' (← mkAdd' xn l) (← mkAdd' Rn R.lenE)
+      let some h₂ ← cached S t₂ (proveArith S t₂) | return none
+      return some (h₁, h₂)
+    -- `s`'s region inside `R`, `r`'s apart from `R`
+    if let some (h₁, h₂) ← inside sn l₂ then
+      let ap := mkOr (← mkLe' (← mkAdd' rn l₁) Rn) (← mkLe' (← mkAdd' Rn R.lenE) rn)
+      if let some hap ← cached S ap (proveArith S ap) then
+        return some (mkAppN (mkConst ``X86Proofs.Refine.NativeMem.regionsApart_of_inside)
+          #[r, l₁, s, l₂, R.start, R.lenE, hap, h₁, h₂])
+    -- `r`'s region inside `R`, `s`'s apart from `R`
+    if let some (h₁, h₂) ← inside rn l₁ then
+      let ap := mkOr (← mkLe' (← mkAdd' sn l₂) Rn) (← mkLe' (← mkAdd' Rn R.lenE) sn)
+      if let some hap ← cached S ap (proveArith S ap) then
+        let h := mkAppN (mkConst ``X86Proofs.Refine.NativeMem.regionsApart_of_inside)
+          #[s, l₂, r, l₁, R.start, R.lenE, hap, h₁, h₂]
+        return some (mkAppN (mkConst ``X86Proofs.Refine.NativeMem.regionsApart_symm) #[s, l₂, r, l₁, h])
+  return none
+
+/-- An obligation a native memory tactic leaves (two regions apart, `NativeMem.RegionsApart`): an
+assumption or `omega` (`NativeMem.closeObligation`), else `refine_arith` on the proposition (a
+region at a pointer that is a term, `rsi + (i <<< 7)`, is apart from the stack by bit-vector
+arithmetic); recorded, proved or not, so that the loads of a block ask once. -/
+def closeNativeObligation (S : Shared) (m : MVarId) : MetaM Bool := m.withContext do
+  let ty ← instantiateMVars (← m.getType)
+  if (← S.unproved.get).contains ty then return false
+  let p? ← cached S ty do
+    let g ← mkFreshExprMVar ty
+    if ← NativeMem.closeObligation g.mvarId! then return some (← instantiateMVars g)
+    if let some p ← apartThrough? S ty then return some p
+    let ty' ← whnfR ty
+    let some p ← cached S ty' (proveArith S ty') | return none
+    return some (← mkExpectedTypeHint p ty)
+  match p? with
+  | some p =>
+    m.assign p
+    return true
+  | none =>
+    S.unproved.modify (·.insert ty)
+    return false
+
+/-- The native memory model's session in the current context (`S.native` only): made on first use,
+moved to this context after. -/
+def memSession (S : Shared) : MetaM (Option NativeMem.Session) := do
+  unless S.native do return none
+  match ← S.mem.get with
+  | some sess =>
+    let sess ← sess.inContext
+    S.mem.set (some sess)
+    return some sess
+  | none =>
+    -- the code's length, which a store's apartness from its instruction needs: given as a fact,
+    -- so that the native guard does not have the kernel count the bytes
+    let mut facts := #[]
+    for d in ← getLCtx do
+      let t := (← instantiateMVars d.type).consumeMData
+      if t.isAppOfArity ``X86Proofs.VM.FuncCode.Placed 3 then
+        if let some (_, h) ← codeLength? S (t.getArg! 0) then facts := facts.push h
+    let sess? ← NativeMem.Session.new (close := closeNativeObligation S) (facts := facts)
+    S.mem.set sess?
+    return sess?
 
 /-- The address `p` as the base of placement `π` plus a literal `off` (`off` and
 `p = π.base + BitVec.ofNat 64 off`): instruction `j`'s address `π.pc fc j`, its offset read off
@@ -987,27 +1441,60 @@ partial def readOnlyOn (S : Shared) (s m : Expr) : MetaM (Option Expr) := do
     let some hw ← writablePart? S inner a (mkNatLit (nv / 8)) | return none
     return some (← mkAppM ``ReadOnlyAt.memStore #[h, v, hw])
 
+/-- `Eq.refl true`: the proof of a `Bool` side condition the kernel evaluates. -/
+def reflTrue : Expr := mkApp2 (mkConst ``Eq.refl [Level.one]) (mkConst ``Bool) (mkConst ``Bool.true)
+
+/-- The value `v` of a closed 64-bit term `e` and a proof of `e = BitVec.ofNat 64 v`, recorded
+(`Shared.closed`): a sum's from its terms' (`NativeMem.closed_add`), any other term's by
+evaluation (`closedBv?`, the proof by `decide`). A load's address through a relocation is
+`pc + len + sext (rel32 …)` at its guard and `literal + sext (rel32 …)` in the normal form: its
+terms are evaluated once, here (some milliseconds for a relocation's field) and by the kernel. -/
+partial def closedAddr? (S : Shared) (e : Expr) : MetaM (Option (Nat × Expr)) := do
+  let e ← instantiateMVars e
+  if e.hasFVar || e.hasMVar then return none
+  if let some r := (← S.closed.get)[e]? then return r
+  let ofNat (v : Nat) := mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) (mkNatLit v)
+  let r ← do
+    if e.isAppOfArity ``HAdd.hAdd 6 && (e.getArg! 0).isAppOfArity ``BitVec 1 &&
+        (← bvLit? e).isNone then
+      let (x, y) := (e.appFn!.appArg!, e.appArg!)
+      match ← closedAddr? S x, ← closedAddr? S y with
+      | some (xv, hx), some (yv, hy) =>
+        let v := (xv + yv) % 2 ^ 64
+        pure (some (v, mkAppN (mkConst ``X86Proofs.Refine.NativeMem.closed_add)
+          #[x, y, mkNatLit xv, mkNatLit yv, mkNatLit v, hx, hy, reflTrue]))
+      | _, _ => pure none
+    else
+      match ← closedBv? e with
+      | some v => pure (some (v, ← mkDecideProof (← mkEq e (ofNat v))))
+      | none => pure none
+  S.closed.modify (·.insert e r)
+  return r
+
+/-- `sectionLit?`, recorded (`Shared.sections`). -/
+def sectionOf? (S : Shared) (s : Expr) : MetaM (Option (Nat × Nat × Nat × Nat × Array Nat)) := do
+  if s.hasFVar || s.hasMVar then return ← sectionLit? s
+  if let some r := (← S.sections.get)[s]? then return r
+  let r ← sectionLit? s
+  S.sections.modify (·.insert s r)
+  return r
+
 /-- A load's guard `LoadOk m a n` inside a section a `readOnly` atom names (its address a closed
-term), the atom carried to `m` (`readOnlyOn`): `ReadOnlyAt.loadOk`, the bounds decided. -/
+term), the atom carried to `m` (`readOnlyOn`): `NativeMem.readOnly_loadOk`, from the address's
+value (`closedFact?`), the bounds in one evaluation on numbers. -/
 def readOnlyLoadOk? (S : Shared) (m a n : Expr) : MetaM (Option Expr) := do
   let some nv ← (evalNat n).run | return none
   let hyps ← hypsWithHead ``ReadOnlyAt
   if hyps.isEmpty then return none
-  let some av ← closedBv? a | return none
+  let some (av, ha) ← closedAddr? S a | return none
   for d in hyps do
-    let s := (← instantiateMVars d.type).getArg! 0
-    let some (addr, size, chunkSize, _, _) ← sectionLit? s | continue
+    let t ← instantiateMVars d.type
+    let s := t.getArg! 0
+    let some (addr, size, chunkSize, _, _) ← sectionOf? S s | continue
     unless addr ≤ av && av + nv ≤ addr + size && nv ≤ chunkSize && av + nv ≤ 2 ^ 32 do continue
     let some h ← readOnlyOn S s m | continue
-    let offE := mkNatLit (av - addr)
-    let bytes ← mkAppM ``ImageSection.bytes #[s]
-    let hc ← mkDecideProof (← mkLe' n (← mkAppM ``Prelude.Bytes.Chunked.chunkSize #[bytes]))
-    let hle ← mkDecideProof
-      (← mkLe' (← mkAdd' offE n) (← mkAppM ``Prelude.Bytes.Chunked.size #[bytes]))
-    let ha ← mkDecideProof (← mkEq (← mkAdd' (← mkAppM ``ImageSection.address #[s])
-      (mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) offE)) a)
-    let hlow ← mkDecideProof (← mkLe' (← mkAdd' (← toNatE a) n) (mkNatLit (2 ^ 32)))
-    return some (← mkAppM ``ReadOnlyAt.loadOk #[h, offE, hc, hle, ha, hlow])
+    return some (mkAppN (mkConst ``X86Proofs.Refine.NativeMem.readOnly_loadOk)
+      #[s, t.getArg! 1, m, h, a, mkNatLit av, mkNatLit (av - addr), n, ha, reflTrue])
   return none
 
 /-- The byte at index `i` of chunked bytes (`Prelude.Bytes.Chunked.get?`). -/
@@ -1022,13 +1509,14 @@ def readOnlyLoad? (S : Shared) (m b w : Expr) (wv : Nat) : MetaM (Option (Expr �
   if wv == 0 || wv % 8 != 0 then return none
   let hyps ← hypsWithHead ``ReadOnlyAt
   if hyps.isEmpty then return none
-  let some bv ← closedBv? b | return none
+  let some (bv, hb) ← closedAddr? S b | return none
   let mut seen : Array Expr := #[]
   for d in hyps do
-    let s := (← instantiateMVars d.type).getArg! 0
+    let t ← instantiateMVars d.type
+    let s := t.getArg! 0
     if seen.contains s then continue
     seen := seen.push s
-    let some (addr, size, chunkSize, base, chunks) ← sectionLit? s | continue
+    let some (addr, size, chunkSize, base, chunks) ← sectionOf? S s | continue
     unless addr ≤ bv && bv + wv / 8 ≤ addr + size && wv / 8 ≤ chunkSize do continue
     let some h ← readOnlyOn S s m | continue
     let off := bv - addr
@@ -1038,17 +1526,9 @@ def readOnlyLoad? (S : Shared) (m b w : Expr) (wv : Nat) : MetaM (Option (Expr �
     -- normal form turns into a cast)
     let vE := mkApp3 (mkConst ``OfNat.ofNat [Level.zero]) (mkApp (mkConst ``BitVec) w)
       (mkRawNatLit v) (mkApp2 (mkConst ``BitVec.instOfNat) w (mkRawNatLit v))
-    let offE := mkNatLit off
-    let bytes ← mkAppM ``ImageSection.bytes #[s]
-    let w8 ← mkAppM ``HDiv.hDiv #[w, mkNatLit 8]
-    let read ← mkAppM ``chunkedRead #[bytes, offE, w8]
-    let hv ← mkDecideProof (← mkEq (← mkAppM ``bytesMatch #[read, vE]) (mkConst ``Bool.true))
-    let hc ← mkDecideProof (← mkLe' w8 (← mkAppM ``Prelude.Bytes.Chunked.chunkSize #[bytes]))
-    let hle ← mkDecideProof
-      (← mkLe' (← mkAdd' offE w8) (← mkAppM ``Prelude.Bytes.Chunked.size #[bytes]))
-    let ha ← mkDecideProof (← mkEq (← mkAdd' (← mkAppM ``ImageSection.address #[s])
-      (mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) offE)) b)
-    let q ← mkAppM ``ReadOnlyAt.memLoad #[h, offE, ← mkAppM ``bytesMatch_spec #[hv], hc, hle, ha]
+    -- the section's bytes compared and the bounds checked by the kernel, in one evaluation
+    let q := mkAppN (mkConst ``X86Proofs.Refine.NativeMem.readOnly_memLoad)
+      #[s, t.getArg! 1, m, h, b, mkNatLit bv, mkNatLit off, w, vE, hb, reflTrue]
     return some (vE, q)
   return none
 
@@ -1058,6 +1538,31 @@ A `.field F` atom (`Refine/Field.lean`) is carried as a load of its read regions
 a store whose bytes miss each of them (`RangeApart`, by `dischargeProp`: offsets of one base, two
 regions apart, else arithmetic), past a write frame whose regions each lies outside (`Outside`, by
 `dischargeProp`, else `refine_regions`). -/
+
+/-- The number of elements of a closed list (a table's), its cells' heads by evaluation. -/
+def closedListLength? (l : Expr) : MetaM (Option Nat) := do
+  if l.hasFVar || l.hasMVar then return none
+  let mut cur := l
+  let mut n := 0
+  for _ in [0:100000] do
+    let c ← withDefault (whnf cur)
+    match_expr c with
+    | List.nil _ => return some n
+    | List.cons _ _ t =>
+      n := n + 1
+      cur := t
+    | _ => return none
+  return none
+
+/-- The value of a number term with the lengths of closed lists in it evaluated (`64 / 8 *
+RC.length`, a table's bytes, which `evalNat` and `whnf` do not reduce). -/
+def evalNatWithLengths? (e : Expr) : MetaM (Option Nat) := do
+  let e' ← Meta.transform e (post := fun x => do
+    if x.isAppOfArity ``List.length 2 && !x.hasFVar && !x.hasMVar then
+      if let some n ← closedListLength? x.appArg! then return .done (mkNatLit n)
+    return .continue)
+  if e' == e then return none
+  (evalNat e').run
 
 /-- The read regions of a field `F` (`Field.reads F` unfolded to a literal list), each as its start,
 its size (a literal where it evaluates to one) and, for a region `⟨b.toNat, k⟩`, the address `b`. -/
@@ -1074,7 +1579,10 @@ def fieldReads? (F : Expr) : MetaM (Option (Array (Expr × Expr × Option Expr))
       let k := r.getArg! 1
       let k ← match ← (evalNat k).run with
         | some v => pure (mkNatLit v)
-        | none => pure ((← closedNat? k).map mkNatLit |>.getD k)
+        | none =>
+          match ← closedNat? k with
+          | some v => pure (mkNatLit v)
+          | none => pure ((← evalNatWithLengths? k).map mkNatLit |>.getD k)
       out := out.push (s, k, if s.isAppOfArity ``BitVec.toNat 2 then some s.appArg! else none)
       l ← whnfD (l.getArg! 2)
     return none
@@ -1087,7 +1595,8 @@ def readsMissProof? (S : Shared) (regs : Array (Expr × Expr × Option Expr)) (a
   let mut p ← mkAppM ``ReadsMiss.nil #[a, nE]
   for (s, k, b?) in regs.reverse do
     let b := b?.getD (mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) s)
-    let some h ← dischargeProp S (mkApp4 (mkConst ``RangeApart) a nE b k) | return none
+    let some h ← Rust.timed "field: a store apart from its reads"
+      (dischargeProp S (mkApp4 (mkConst ``RangeApart) a nE b k)) | return none
     p ← mkAppM (if b?.isSome then ``ReadsMiss.cons_toNat else ``ReadsMiss.cons) #[h, p]
   return some p
 
@@ -1104,14 +1613,23 @@ def outsideProof? (S : Shared) (ty : Expr) : TacticM (Option Expr) := do
   return some p
 
 /-- `ReadsOutside regions reads` for the field's read regions `regs` (`fieldReads?`): each outside
-the frame's `regions` (`outsideProof?`). -/
+the frame's `regions` (`outsideProof?`), else, of a length that is not a positive literal, empty or
+outside them (a list that may be empty, and then anywhere: a fact `n = 0 ∨ …`), by
+`dischargeProp`. -/
 def readsOutsideProof? (S : Shared) (regs : Array (Expr × Expr × Option Expr)) (regions : Expr) :
     TacticM (Option Expr) := do
   let mut p ← mkAppM ``ReadsOutside.nil #[regions]
   for (s, k, b?) in regs.reverse do
     let b := b?.getD (mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) s)
-    let some h ← outsideProof? S (mkApp3 (mkConst ``Outside) regions b k) | return none
-    p ← mkAppM (if b?.isSome then ``ReadsOutside.cons_toNat else ``ReadsOutside.cons) #[h, p]
+    let out := mkApp3 (mkConst ``Outside) regions b k
+    if let some h ← outsideProof? S out then
+      p ← mkAppM (if b?.isSome then ``ReadsOutside.cons_toNat else ``ReadsOutside.cons) #[h, p]
+      continue
+    if let some v ← (evalNat k).run then
+      if v ≠ 0 then return none
+    let some h ← dischargeProp S (mkOr (← mkEq k (mkNatLit 0)) out) | return none
+    p ← mkAppM (if b?.isSome then ``ReadsOutside.cons_toNat_or_empty
+      else ``ReadsOutside.cons_or_empty) #[h, p]
   return some p
 
 /-- `F.holds m` (a `.field F` atom) on the store `m`: a hypothesis on `m` itself (an atom of the
@@ -1122,29 +1640,56 @@ whose regions they lie outside (`Field.produce`); recorded. A field is
 recognized by its head `Field.holds`: one written as a structure instance reduces to its
 proposition, which is then an ordinary fact. -/
 partial def fieldOn (S : Shared) (F m : Expr) : TacticM (Option Expr) := do
-  for d in ← hypsWithHead ``Field.holds do
-    let t ← instantiateMVars d.type
-    unless t.isAppOfArity ``Field.holds 2 && t.getArg! 1 == m do continue
-    if ← withReducible (isDefEq (t.getArg! 0) F) then return some d.toExpr
-  let ty := mkApp2 (mkConst ``Field.holds) F m
-  if let some (p, fvs) := (← S.proofs.get)[ty]? then
-    if fvs.all (← getLCtx).contains then return some p
+  let holdsTy (m : Expr) := mkApp2 (mkConst ``Field.holds) F m
+  -- a hypothesis on `m`, or the proof recorded
+  let known (m : Expr) : TacticM (Option Expr) := do
+    for d in ← hypsWithHead ``Field.holds do
+      let t ← instantiateMVars d.type
+      unless t.isAppOfArity ``Field.holds 2 && t.getArg! 1 == m do continue
+      if ← withReducible (isDefEq (t.getArg! 0) F) then return some d.toExpr
+    if let some (p, fvs) := (← S.proofs.get)[holdsTy m]? then
+      if fvs.all (← getLCtx).contains then return some p
+    return none
+  if let some p ← known m then return some p
   let some regs ← fieldReads? F | return none
-  -- a store: its memory before, its address, its bytes, its value
-  let store? : Option (Expr × Expr × Expr × Expr) ←
-    if m.isAppOfArity ``memStore 6 then
-      let n := m.getArg! 4
-      let nb ← match ← (evalNat n).run with
-        | some nv => pure (mkNatLit (nv / 8))
-        | none => mkAppM ``HDiv.hDiv #[n, mkNatLit 8]
-      pure (some (m.getArg! 2, m.getArg! 3, nb, m.getArg! 5))
-    else pure none
+  -- the stores of `m`, down to a memory the field is known on (or one that is not a store): a
+  -- loop, and one pass over the proofs for their free variables (a block's stores are hundreds,
+  -- and each one's proof holds the ones below it)
+  let mut stores : Array (Expr × Expr × Expr × Expr × Expr) := #[]
+  let mut cur := m
+  let mut base? : Option Expr := none
+  repeat
+    if !stores.isEmpty then
+      if let some p ← known cur then
+        base? := some p
+        break
+    unless cur.isAppOfArity ``memStore 6 do break
+    let n := cur.getArg! 4
+    let nb ← match ← (evalNat n).run with
+      | some nv => pure (mkNatLit (nv / 8))
+      | none => mkAppM ``HDiv.hDiv #[n, mkNatLit 8]
+    stores := stores.push (cur, cur.getArg! 3, n, nb, cur.getArg! 5)
+    cur := cur.getArg! 2
+  if !stores.isEmpty then
+    let base ← match base? with
+      | some p => pure p
+      | none =>
+        let some p ← fieldOn S F cur | return none
+        pure p
+    let mut p := base
+    let mut inner := cur
+    let mut fvs : CollectFVars.State := CollectFVars.main p {}
+    for (mem, a, n, nb, v) in stores.reverse do
+      let some hm ← readsMissProof? S regs a nb | return none
+      -- `Field.memStore F (m := inner) h (a := a) (n := n) v hm`
+      p := mkAppN (mkConst ``Field.memStore) #[F, inner, p, a, n, v, hm]
+      fvs := CollectFVars.main hm (CollectFVars.main v (CollectFVars.main a fvs))
+      S.proofs.modify (·.insert (holdsTy mem) (p, fvs.fvarIds))
+      inner := mem
+    return some p
+  let ty := holdsTy m
   let p? ← do
-    if let some (inner, a, nb, v) := store? then
-      let some h ← fieldOn S F inner | pure none
-      let some hm ← readsMissProof? S regs a nb | pure none
-      pure (some (← mkExpectedTypeHint (← mkAppM ``Field.memStore #[F, h, v, hm]) ty))
-    else if m.isAppOfArity ``Lift.memCopy 4 then
+    if m.isAppOfArity ``Lift.memCopy 4 then
       -- a copy, `memCopy m₀ dst src len`: its `len` bytes at `dst` (a literal where it is one)
       let some h ← fieldOn S F (m.getArg! 0) | pure none
       let len := m.getArg! 3
@@ -1261,6 +1806,13 @@ def wordsLoad? (S : Shared) (m b : Expr) (wv : Nat) : MetaM (Option (Expr × Exp
     return some (v, q)
   return none
 
+/-- Readers of a load from a store that holds no stored value of it, tried after `wordsLoad?`, in
+order: `reader S m b w wv`, for the load `memLoad m b w` of `wv` bits, returns its value and a
+proof of `memLoad m b w = value`. Another module registers one for its own facts about memory
+(`Uir/Refine/Tactic.lean`: a list of words, `Uir.ListAt`) in an `initialize` block. -/
+initialize loadReaders :
+    IO.Ref (Array (Shared → Expr → Expr → Expr → Nat → MetaM (Option (Expr × Expr)))) ← IO.mkRef #[]
+
 /-- `memLoad m b w` read through the stores of `m`, in one step: each store apart from it skipped
 (`memLoad_memStore_of_rangeApart`, the apartness by `dischargeProp`, recorded), and each copy or fill
 (`memLoad_memCopy_of_rangeApart`, `memLoad_memFill_of_rangeApart`), each call's frame
@@ -1276,7 +1828,7 @@ def forwardLoad (S : Shared) : Simp.Simproc := fun e => do
   let args := e.getAppArgs
   let (b, w) := (args[3]!, args[4]!)
   let some wv ← (evalNat w).run | return .continue
-  if let some (v, q) ← readOnlyLoad? S args[2]! b w wv then
+  if let some (v, q) ← Rust.timed "norm: read-only load" (readOnlyLoad? S args[2]! b w wv) then
     return .visit { expr := v, proof? := q }
   let ty ← inferType e
   let load (m : Expr) := mkAppN (mkConst ``memLoad) #[args[0]!, args[1]!, m, b, w]
@@ -1300,8 +1852,8 @@ def forwardLoad (S : Shared) : Simp.Simproc := fun e => do
         if let some (off, q) ← within? m' a n v b w wv nv then
           let x := mkApp4 (mkConst ``BitVec.extractLsb') n (mkNatLit (8 * off)) w v
           return .visit { expr := x, proof? := trans proof? (load cur) x q }
-      let some hap ← dischargeProp S
-          (mkApp4 (mkConst ``RangeApart) a (mkNatLit (nv / 8)) b (mkNatLit (wv / 8))) | break
+      let some hap ← Rust.timed "norm: a store apart from a load (Lean)" (dischargeProp S
+          (mkApp4 (mkConst ``RangeApart) a (mkNatLit (nv / 8)) b (mkNatLit (wv / 8)))) | break
       let q := mkAppN (mkConst ``memLoad_memStore_of_rangeApart) #[m', a, b, n, v, w, hap]
       proof? := some (trans proof? (load cur) (load m') q)
       cur := m'
@@ -1333,8 +1885,11 @@ def forwardLoad (S : Shared) : Simp.Simproc := fun e => do
       proof? := some (trans proof? (load cur) (load o) q)
       cur := o
     else break
-  if let some (v, q) ← wordsLoad? S cur b wv then
+  if let some (v, q) ← Rust.timed "norm: words load" (wordsLoad? S cur b wv) then
     return .visit { expr := v, proof? := trans proof? (load cur) v q }
+  for reader in ← loadReaders.get do
+    if let some (v, q) ← Rust.timed "norm: a registered reader" (reader S cur b w wv) then
+      return .visit { expr := v, proof? := trans proof? (load cur) v q }
   match proof? with
   | none => return .continue
   | some p => return .visit { expr := load cur, proof? := p }
@@ -1393,6 +1948,57 @@ def simpShallow (set : Simp.Context × Simp.SimprocsArray) (g : MVarId) (hs : Ar
     (fvarIdsToSimp := hs)
   return r.map (·.2)
 
+/-- The bit-vector and store terms the atoms goal `Atom.All code args mem atoms` holds as values:
+each register's bits (the arguments of an element of the literal `args`), the store, and the fields
+of a parameter structure the atoms are applied to (the UIR's values). -/
+def atomValues (ty : Expr) : MetaM (Array Expr) := do
+  unless ty.isAppOfArity ``Atom.All 4 do return #[]
+  -- a projection of a literal structure (`l.arguments`, `l.store` of the location) is its field
+  let field (e : Expr) : MetaM Expr := do
+    let .const fn _ := e.getAppFn | return e
+    let some info ← getProjectionFnInfo? fn | return e
+    unless e.getAppNumArgs == info.numParams + 1 do return e
+    let s := e.appArg!
+    unless ← isConstructorApp s do return e
+    return s.getArg! (info.numParams + info.i)
+  let (args, mem, atoms) := (← field (ty.getArg! 1), ← field (ty.getArg! 2), ty.getArg! 3)
+  let mut out : Array Expr := #[]
+  let mut seen : Std.HashSet Expr := {}
+  let mut cands : Array Expr := #[mem]
+  for e in (← Eval.vectorElements? args).getD #[] do
+    cands := cands ++ e.getAppArgs
+  for q in atoms.getAppArgs do
+    if (← isConstructorApp q) then cands := cands ++ q.getAppArgs
+  for a in cands do
+    unless a.isApp && a.hasFVar && !a.hasLooseBVars && !seen.contains a do continue
+    let t ← inferType a
+    unless t.isConstOf ``Ram || (← whnfR t).isAppOfArity ``BitVec 1 do continue
+    seen := seen.insert a
+    out := out.push a
+  return out
+
+/-- `simpShallow` of the atoms goal `g` (`Atom.All code args mem atoms`) with its values
+(`atomValues`) as local variables, put back in the result and its proof. Reading the layout unfolds
+the atoms and reads the registers; it rewrites nothing inside a value, but matching a lemma against
+`Atom.All code args mem _` assigns `args` and `mem`, each assignment checked over the whole term,
+at each of the atoms' steps, and the result is visited again. -/
+def simpAtoms (set : Simp.Context × Simp.SimprocsArray) (g : MVarId) : MetaM (Option MVarId) :=
+    g.withContext do
+  let ty ← instantiateMVars (← g.getType)
+  let parts ← atomValues ty.consumeMData
+  if parts.isEmpty then return ← simpShallow set g
+  let index : Std.HashMap Expr Nat := parts.zipIdx.foldl (fun m (e, i) => m.insert e i) {}
+  let types ← parts.mapM inferType
+  let r ← withLocalDeclsDND (types.map (`part, ·)) fun fvars => do
+    let ty' := ty.replace fun e => index[e]?.map (fvars[·]!)
+    let (r, _) ← Lean.Meta.simp ty' set.1 (set.2.push (← skipStoresProcs))
+    let back (e : Expr) : MetaM Expr := return (← instantiateMVars e).replaceFVars fvars parts
+    return ({ expr := ← back r.expr, proof? := ← r.proof?.mapM back } : Simp.Result)
+  if r.expr.isTrue then
+    g.assign (← mkOfEqTrue (← r.getProof))
+    return none
+  return some (← applySimpResultToTarget g ty r)
+
 /-- `refine_norm`'s simp context in the current context: `S.norm` with the recorded equations
 (`introduced`); rebuilt, and the stores recorded in the normal form forgotten, when they change. -/
 def normContext (S : Shared) : MetaM Simp.Context := do
@@ -1408,32 +2014,82 @@ def normContext (S : Shared) : MetaM Simp.Context := do
   for (d, role) in hs do
     match role with
     | .rewrite =>
-      if (← instantiateMVars d.type).isAppOfArity ``Eq 3 then
+      let ty ← instantiateMVars d.type
+      if ty.isAppOfArity ``Eq 3 then
         extra ← extra.add (.fvar d.fvarId) #[] d.toExpr
+        -- a `low` atom of a register the location holds as `⟨n, x⟩`, `Value.get w ⟨n, x⟩ = v`: the
+        -- normal form reads the register's low bits as `x.setWidth w` (`Value.get_mk_setWidth`),
+        -- so the equation rewrites that term too
+        let lhs := ty.getArg! 1
+        if lhs.isAppOfArity ``Value.get 2 && lhs.appArg!.isAppOfArity ``Value.mk 2 then
+          let (w, n, x) := (lhs.appFn!.appArg!, lhs.appArg!.appFn!.appArg!, lhs.appArg!.appArg!)
+          let ty' ← mkEq (mkApp3 (mkConst ``BitVec.setWidth) n w x) (ty.getArg! 2)
+          extra ← extra.add (.other (Name.mkNum `x86_refine_low d.index)) #[]
+            (← mkExpectedTypeHint d.toExpr ty')
     | .frame => pure ()
   let ctx := S.norm.setSimpTheorems (S.norm.simpTheorems.push extra)
   S.normCache.set (ids, some ctx)
   S.stores.set {}
+  S.normSimp.set none
   return ctx
 
 /-- `g` (or its hypothesis `h`) in the normal form, side goals by `dischargeProp`, then
-`refine_post`: the goal left, or `none` if it closed. -/
-def normGoal (S : Shared) (g : MVarId) (h? : Option FVarId := none) :
+`refine_post`: the goal left, or `none` if it closed. `reuse` (a goal's target): `simp` starts from
+the results of the normal forms before it (`Shared.normSimp`) and records its own. -/
+def normGoal (S : Shared) (g : MVarId) (h? : Option FVarId := none) (reuse := false) :
     TacticM (Option MVarId) := g.withContext do
   let ctx ← normContext S
   let some loadKeys ← Simp.getSimprocDeclKeys? ``memLoadKeys | throwError "forwardLoad"
   let some storeKeys ← Simp.getSimprocDeclKeys? ``memStoreKeys | throwError "normStores"
+  let sess? ← memSession S
   let procs : Simp.Simprocs := ({} : Simp.Simprocs)
-    |>.addCore loadKeys ``memLoadKeys true (.inl (forwardLoad S))
+    |>.addCore loadKeys ``memLoadKeys true (.inl (fun e => do
+        -- natively first: a load read through its stores by the native library
+        if let some sess := sess? then
+          if let some (v, p) ← Rust.timed "norm: load, natively" (sess.load? e) then
+            return .visit { expr := v, proof? := p }
+        Rust.timed "norm: load (forwardLoad)" (forwardLoad S e)))
     |>.addCore storeKeys ``memStoreKeys false (.inl (normStores S))
-  let (r, _) ← simpGoal g ctx (S.normProcs.push procs) (discharge? := some (discharger S))
-    (simplifyTarget := h?.isNone) (fvarIdsToSimp := h?.toArray)
+  let t0 ← IO.monoMsNow
+  let r ← if reuse && h?.isNone then do
+      let lctx ← getLCtx
+      let start : Simp.State := match ← S.normSimp.get with
+        | some (cache, congrCache, fvs) =>
+          if fvs.fvarIds.all lctx.contains then { cache, congrCache } else {}
+        | none => {}
+      let collected := ((← S.normSimp.get).map (·.2.2)).getD {}
+      let target ← instantiateMVars (← g.getType)
+      -- natively first: the rules on widths (`bv_norm`), which are most of what a UIR's values on
+      -- 64-bit carriers need; `simp` then finds them done
+      let (g, target) ← if S.native then
+          match ← Rust.timed "normGoal: bv_norm" (Native.rewrite "bv_norm" target) with
+          | some (t', p) => pure (← g.replaceTargetEq t' p, t')
+          | none => pure (g, target)
+        else pure (g, target)
+      let (r, st) ← Rust.timed "normGoal: simp (atoms)"
+        (simpCore target ctx (S.normProcs.push procs) (discharge? := some (discharger S))
+          (s := start))
+      -- the free variables of every proof recorded (those visited before are not visited again)
+      let collected := st.cache.fold (init := collected) fun c _ r =>
+        match r.proof? with | some p => CollectFVars.main p c | none => c
+      S.normSimp.set (some (st.cache, st.congrCache, collected))
+      if r.expr.isTrue then
+        g.assign (← mkOfEqTrue (← r.getProof))
+        pure none
+      else pure (some ((#[] : Array FVarId), ← applySimpResultToTarget g target r))
+    else
+      pure (← simpGoal g ctx (S.normProcs.push procs) (discharge? := some (discharger S))
+        (simplifyTarget := h?.isNone) (fvarIdsToSimp := h?.toArray)).1
+  Rust.debug s!"  normGoal: simp {(← IO.monoMsNow) - t0} ms"
   let some (fvs, g') := r | return none
   let post ← g'.withContext do
     match fvs[0]? with
     | some h => `(tactic| refine_post [$(S.lemmas),*] at $(mkIdent (← h.getUserName)):ident)
     | none => `(tactic| refine_post [$(S.lemmas),*])
-  match ← runOn g' (evalTactic post) with
+  let t1 ← IO.monoMsNow
+  let left ← runOn g' (evalTactic post)
+  Rust.debug s!"  normGoal: refine_post {(← IO.monoMsNow) - t1} ms"
+  match left with
   | [] => return none
   | g'' :: _ => return some g''
 
@@ -1548,6 +2204,27 @@ def substRegs (pre : String) (hyps : Array Name) : TacticM Unit := do
         evalTactic (← `(tactic| first | subst $hI:ident | skip))
       catch _ => pure ()
 
+/-- Substitute each hypothesis among `hyps` (a layout's `.fact`) that is an equation `x = t` of a local
+variable `x` that is not a register (`{pre}{k}`) nor occurs in `t`: a parameter the layout fixes by
+a fact (`.fact (p.rest = [some …])`, the caller's other objects at a call's continuation; `.fact
+(p.len = p.dst.length)`), so that the location's values hold `t` and a target's are matched
+against it. -/
+def substFacts (pre : String) (hyps : Array Name) : TacticM Unit := do
+  for h in hyps do
+    withMainContext do
+      let some d := (← getLCtx).findFromUserName? h | return
+      let some (_, lhs, rhs) := (← instantiateMVars d.type).eq? | return
+      let .fvar x := lhs | return
+      let some xd := (← getLCtx).find? x | return
+      if xd.userName.toString.startsWith pre || rhs.containsFVar x then return
+      -- a proposition's variable only (not a proof, not a type)
+      if ← isProp xd.type then return
+      try
+        let g ← getMainGoal
+        let (_, g) ← substCore g d.fvarId (symm := false) (tryToSkip := true)
+        replaceMainGoal [g]
+      catch _ => pure ()
+
 /-! ### Guards -/
 
 /-- Close an access's guard: a load or a store inside a region (`loadProof?`, `storeProof?`). -/
@@ -1558,34 +2235,91 @@ def closeAccess (S : Shared) (g : MVarId) : TacticM Bool := g.withContext do
     return true
   let a := ty.getAppArgs
   if ty.isAppOfArity ``LoadOk 3 then
-    if ← assignProof g (← loadProof? S a[0]! a[1]! a[2]!) then return true
-    return ← assignProof g (← readOnlyLoadOk? S a[0]! a[1]! a[2]!)
+    -- an address that is a closed term is in no region of the context but one at a literal
+    -- address: the read-only sections first (inside a region, it is found there after; every
+    -- region tried by arithmetic for it fails, slowly)
+    let closed := !a[1]!.hasFVar && !a[1]!.hasMVar
+    if closed then
+      if ← assignProof g (← Rust.timed "guard: read-only load" (readOnlyLoadOk? S a[0]! a[1]! a[2]!)) then
+        return true
+    if ← assignProof g (← Rust.timed "guard: load in a region" (loadProof? S a[0]! a[1]! a[2]!)) then
+      return true
+    if closed then return false
+    return ← assignProof g (← Rust.timed "guard: read-only load" (readOnlyLoadOk? S a[0]! a[1]! a[2]!))
   if ty.isAppOfArity ``StoreOk 6 then
-    return ← assignProof g (← storeProof? S a[1]! a[2]! a[3]! a[4]! a[5]!)
+    return ← assignProof g (← Rust.timed "guard: store in a region"
+      (storeProof? S a[1]! a[2]! a[3]! a[4]! a[5]!))
   return false
 
 /-- Close one guard of a lifted block: an access (`closeAccess`), else in the normal form (an
 address loaded from memory read) an access, or the condition by an assumption, evaluation,
 `refine_arith` or an extension. -/
-def closeGuard (S : Shared) (g : MVarId) : TacticM Bool := g.withContext do
-  if ← closeAccess S g then return true
+def closeGuardCore (S : Shared) (g : MVarId) : TacticM Bool := g.withContext do
+  let t0 ← IO.monoMsNow
+  -- an address that is itself loaded from memory (a pointer kept on the stack) is read through
+  -- the stores only in the normal form: before it, the attempt fails, and on a long block's
+  -- memory term slowly
+  let ty := (← instantiateMVars (← g.getType)).consumeMData
+  let addr? := if ty.isAppOfArity ``LoadOk 3 then some (ty.getArg! 1)
+    else if ty.isAppOfArity ``StoreOk 6 then some (ty.getArg! 2) else none
+  let loaded := addr?.any fun a => (a.find? (·.isAppOf ``memLoad)).isSome
+  -- natively first: the region carried through the stores, the offsets compared natively
+  if addr?.isSome then
+    if let some sess ← Rust.timed "guard: session" (memSession S) then
+      if let some p ← Rust.timed "guard: native" (sess.guard? ty) then
+        g.assign p
+        return true
+  if !loaded then
+    if ← closeAccess S g then return true
+  let t1 ← IO.monoMsNow
   let s ← saveState
   let some g' ← normGoal S g | return true
+  Rust.debug s!"  guard: first access attempt {t1 - t0} ms, normal form {(← IO.monoMsNow) - t1} ms"
   let closed ← g'.withContext do
-    if ← closeAccess S g' then return true
-    if ← tryClose g' (evalTactic (← `(tactic| with_reducible assumption))) then return true
-    if ← assignProof g' (← decideClosed? (← instantiateMVars (← g'.getType))) then return true
-    if ← closeArith S g' then return true
+    let step (name : String) (x : TacticM Bool) : TacticM Bool :=
+      traced (fun r => return m!"guard, {name}: " ++ match r with
+        | .ok true => m!"closed" | .ok false => m!"failed" | .error _ => m!"error") x
+    if (← IO.getEnv "X86TAC_DEBUG").isSome then
+      let ty ← instantiateMVars (← g'.getType)
+      let hyps := (← getLCtx).foldl (init := 0) fun n d => if d.isImplementationDetail then n else n + 1
+      Rust.debug s!"  guard in normal form ({hyps} hypotheses): {((← ppExpr ty).pretty 200).take 400}"
+    if ← step "access" (closeAccess S g') then return true
+    if ← step "assumption" (tryClose g' (evalTactic (← `(tactic| with_reducible assumption)))) then
+      return true
+    if ← step "decide" (do assignProof g' (← decideClosed? (← instantiateMVars (← g'.getType)))) then
+      return true
+    if ← step "refine_arith" (closeArith S g') then return true
     tryClose g' (evalTactic (← `(tactic| refine_ext [$(S.lemmas),*])))
   unless closed do s.restore
   return closed
 
+/-- `closeGuardCore`, the guards closed recorded (`Shared.guards`): a guard met again (on the
+UIR's other branch) is closed by the proof recorded, while the free variables of the proofs
+recorded are in context. -/
+def closeGuard (S : Shared) (g : MVarId) : TacticM Bool := g.withContext do
+  let ty ← instantiateMVars (← g.getType)
+  let (table, fvs) ← S.guards.get
+  unless table.isEmpty do
+    let lctx ← getLCtx
+    if fvs.fvarIds.all lctx.contains then
+      if let some p := table[ty]? then
+        g.assign p
+        return true
+    else
+      -- another context (a variable of the proofs recorded is not in it): the record starts anew
+      S.guards.set ({}, {})
+  unless ← closeGuardCore S g do return false
+  let p ← instantiateMVars (mkMVar g)
+  unless p.hasMVar do
+    S.guards.modify fun (table, fvs) => (table.insert ty p, CollectFVars.main p fvs)
+  return true
+
 /-- Split a guard's conjunction and close each part; returns the parts left. -/
 def closeGuards (S : Shared) (g : MVarId) : TacticM (List MVarId) := do
-  let gs ← runOn g (evalTactic (← `(tactic| repeat' refine And.intro ?_ ?_)))
+  let gs ← Rust.timed "guards: conjunction split" (splitAnd g)
   let mut left := []
   for g' in gs do
-    unless ← closeGuard S g' do left := left ++ [g']
+    unless ← Rust.timed "guards: closeGuard" (closeGuard S g') do left := left ++ [g']
   return left
 
 /-! ### Closing the targets -/
@@ -1629,18 +2363,372 @@ def closeLast (g : MVarId) : MetaM Bool := do
     if ← attempt contra then return true
     attempt (withTransparency .default g.applyRfl)
 
+/-! ### Equations closed where their sides differ (the engines `rust` and `native`)
+
+An atom's equation `lhs = rhs` that `rfl` does not close usually differs in a few small places: the
+UIR wrote an operation another way (`b * 1` for `b`, `x ^^^ y` for `y ^^^ x`, a rotate left for a
+rotate right). The search's last closers (`ac_rfl`, `refine_arith`, `rfl` at default transparency)
+work on the whole equation, and on a long block's values (thousands of shared nodes) they run out
+of time and memory. `alignClose` aligns the two sides instead (`align`): equal subterms are
+`Eq.refl`, an application whose head and implicit arguments agree is proved argument by argument
+(`congrArg`), and only the smallest subterms that differ are closed on their own (`leafProof`), by
+the closers, on small terms; where a part cannot be closed, its parent is tried whole. The native
+library's fingerprints say which pairs to try: two subterms whose values differ on a random input
+are not equal, and are not tried. -/
+
+/-- What aligning two terms found: each pair of subterms tried, its proof (`none`: not closed). -/
+structure AlignState where
+  memo : Std.HashMap (Expr × Expr) (Option Expr) := {}
+  leaves : Nat := 0
+  /-- The fingerprints of the two sides' subterms (`Rust.fingerprints`): a pair whose differ is
+  not equal, and is not tried. -/
+  fps : Std.HashMap Expr UInt64 := {}
+
+/-- Whether the fingerprints of `a` and `b` differ (both known). -/
+def AlignState.differ (st : AlignState) (a b : Expr) : Bool :=
+  match st.fps[a.consumeMData]?, st.fps[b.consumeMData]? with
+  | some u, some v => u != v
+  | _, _ => false
+
+/-- Whether `e` has a bitwise operation (`^^^`, `&&&`, `|||`, `~~~`, a shift or a rotate). -/
+def bitwise (e : Expr) : Bool :=
+  (e.find? fun x => match x.getAppFn.constName? with
+    | some n => n ∈ [``HXor.hXor, ``HAnd.hAnd, ``HOr.hOr, ``Complement.complement,
+        ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight, ``BitVec.rotateLeft,
+        ``BitVec.rotateRight, ``BitVec.sshiftRight]
+    | none => false).isSome
+
+/-- The lemma `lem` (an equation) instantiated so that its left side is `lhs`; `none` if it does
+not unify. -/
+def lemmaAt (lem : Name) (lhs : Expr) : MetaM (Option Expr) := do
+  let c ← mkConstWithFreshMVarLevels lem
+  let (ms, _, ty) ← forallMetaTelescope (← inferType c)
+  let some (_, l, _) := ty.eq? | return none
+  -- instances unfolded: a lemma's `1#w` is the literal `1` of `BitVec w`
+  unless ← withTransparency .instances (isDefEq l lhs) do return none
+  return some (← instantiateMVars (mkAppN c ms))
+
+/-- `e` as `x op k` or `k op x` with `k` the operation's identity (`x * 1`, `x + 0`, `x ^^^ 0`,
+`x ||| 0`, `x - 0`): `x` and the lemma that drops `k`. -/
+def identityOf? (e : Expr) : MetaM (Option (Expr × Name)) := do
+  unless e.getAppNumArgs == 6 do return none
+  let some n := e.getAppFn.constName? | return none
+  let (x, y) := (e.getArg! 4, e.getArg! 5)
+  let lit (t : Expr) : MetaM (Option Nat) := do
+    return (← getBitVecValue? (← instantiateMVars t)).map (·.2.toNat)
+  let (r, l) := (← lit y, ← lit x)
+  match n with
+  | ``HMul.hMul => return if r == some 1 then some (x, ``BitVec.mul_one)
+      else if l == some 1 then some (y, ``BitVec.one_mul) else none
+  | ``HAdd.hAdd => return if r == some 0 then some (x, ``BitVec.add_zero)
+      else if l == some 0 then some (y, ``BitVec.zero_add) else none
+  | ``HXor.hXor => return if r == some 0 then some (x, ``BitVec.xor_zero)
+      else if l == some 0 then some (y, ``BitVec.zero_xor) else none
+  | ``HOr.hOr => return if r == some 0 then some (x, ``BitVec.or_zero)
+      else if l == some 0 then some (y, ``BitVec.zero_or) else none
+  | ``HSub.hSub => return if r == some 0 then some (x, ``BitVec.sub_zero) else none
+  | _ => return none
+
+/-- Whether `e`, unfolded into a tree (its shared parts counted each time they occur, as the
+closers see it: `ac_rfl` and `simp` do not keep sharing), has more than `cap` nodes. -/
+def largerThan (e : Expr) (cap : Nat) : Bool := Id.run do
+  let mut n := 0
+  let mut todo := #[e]
+  while h : todo.size > 0 do
+    let x := todo.back
+    todo := todo.pop
+    n := n + 1
+    if n > cap then return true
+    match x with
+    | .app f a => todo := (todo.push f).push a
+    | .mdata _ b | .proj _ _ b => todo := todo.push b
+    | .lam _ t b _ | .forallE _ t b _ => todo := (todo.push t).push b
+    | _ => pure ()
+  return false
+
+/-- A proof of `a = b` for two small terms that differ (`align`'s leaves): `ac_rfl`, `refine_arith`
+and `rfl` at default transparency, each on budget. -/
+def leafProof (S : Shared) (a b : Expr) : StateT AlignState TacticM (Option Expr) := do
+  if (← get).differ a b then return none
+  -- the closers on large terms are what run out of time and memory: a large pair is not tried
+  -- (its parent may be)
+  if largerThan a 4000 || largerThan b 4000 then
+    trace[x86_refine] "a part not tried, too large: {a.getAppFn} vs {b.getAppFn}"
+    return none
+  let eq ← mkEq a b
+  modify fun st => { st with leaves := st.leaves + 1 }
+  let g := (← mkFreshExprMVar eq).mvarId!
+  let step (name : String) (x : TacticM Bool) : TacticM Bool :=
+    traced (fun r => return m!"part, {name}: " ++ match r with
+      | .ok true => m!"closed" | .ok false => m!"failed" | .error _ => m!"error") x
+  let closed ← do
+    if ← step "ac_rfl" (withAttemptBudgetT (opt := x86_refine.closeHeartbeats)
+        (tryClose g (evalTactic (← `(tactic| with_reducible ac_rfl))))) then pure true
+    -- `omega` reads no bitwise operation, and `bv_omega`'s rewriting of a rotate into shifts
+    -- names its operand twice, doubling the term at each nested rotate
+    else if bitwise a || bitwise b then pure false
+    else if ← step "refine_arith" (closeArith S g) then pure true
+    else step "rfl" <| withAttemptBudget (opt := x86_refine.closeHeartbeats) do
+      let s ← saveState
+      try
+        withTransparency .default g.applyRfl
+        return true
+      catch _ =>
+        s.restore
+        return false
+  if closed then return some (← instantiateMVars (mkMVar g)) else return none
+
+/-- Whether an argument's position is one `align` goes into: an explicit argument that is not a
+proof. -/
+def alignArgs (f : Expr) (n : Nat) : MetaM (Array Bool) := do
+  let ty ← inferType f
+  forallBoundedTelescope ty n fun xs _ => xs.mapM fun x => do
+    let bi ← x.fvarId!.getBinderInfo
+    return bi.isExplicit && !(← isProof x)
+
+/-- A proof of `a = b` (`alignClose`): equal terms by `Eq.refl`, two applications of one head
+argument by argument (`mkCongr`), their implicit arguments equal, else the pair whole by
+`leafProof`; a pair whose parts cannot be closed is tried whole. Memoized on the pair: the values
+are DAGs. -/
+partial def align (S : Shared) (a b : Expr) : StateT AlignState TacticM (Option Expr) := do
+  if a == b then return some (← mkEqRefl a)
+  if let some r := (← get).memo[(a, b)]? then return r
+  -- different values on a random sample: not equal, not tried
+  if (← get).differ a b then return none
+  let a' ← whnfR a
+  let b' ← whnfR b
+  let r ← do
+    if a' == b' then pure (some (← mkEqRefl a))
+    else
+      let fa := a'.getAppFn
+      let fb := b'.getAppFn
+      let na := a'.getAppNumArgs
+      let byParts : StateT AlignState TacticM (Option Expr) := do
+        unless fa.isConst && fa == fb && na == b'.getAppNumArgs && na > 0 do return none
+        let xs := a'.getAppArgs
+        let ys := b'.getAppArgs
+        let descend ← alignArgs fa na
+        -- the positions it does not go into must agree
+        for i in [0:na] do
+          unless descend[i]! || xs[i]! == ys[i]! do
+            unless ← withReducible (isDefEq xs[i]! ys[i]!) do return none
+        let mut p ← mkEqRefl (mkAppN fa (xs.extract 0 0))
+        let mut f := fa
+        for i in [0:na] do
+          let (x, y) := (xs[i]!, ys[i]!)
+          if !descend[i]! || x == y then
+            p ← mkCongrFun p x
+          else
+            let some q ← align S x y | return none
+            p ← mkCongr p q
+          f := mkApp f x
+        return some p
+      -- a commutative operation's operands the other way: `a op b = c op d` from `a = d`,
+      -- `b = c` and `op`'s commutativity
+      let swapped : StateT AlignState TacticM (Option Expr) := do
+        unless fa.isConst && fa == fb && na == 6 && b'.getAppNumArgs == 6 do return none
+        let comm? := match fa.constName! with
+          | ``HXor.hXor => some ``BitVec.xor_comm | ``HAdd.hAdd => some ``BitVec.add_comm
+          | ``HAnd.hAnd => some ``BitVec.and_comm | ``HOr.hOr => some ``BitVec.or_comm
+          | ``HMul.hMul => some ``BitVec.mul_comm | _ => none
+        let some comm := comm? | return none
+        unless (← whnfR (← inferType a')).isAppOf ``BitVec do return none
+        let (x, y) := (a'.getArg! 4, a'.getArg! 5)
+        let (c, d) := (b'.getArg! 4, b'.getArg! 5)
+        let some p1 ← align S x d | return none
+        let some p2 ← align S y c | return none
+        let h ← mkCongr (← mkCongrArg (a'.appFn!.appFn!) p1) p2
+        return some (← mkEqTrans h (← mkAppM comm #[d, c]))
+      -- a chain of one associative and commutative operation (`^^^`, `+`, `&&&`, `|||`) grouped or
+      -- ordered differently: its operands matched by fingerprint and aligned, then the chain
+      -- rearranged by `ac_rfl`, whose atoms are then the same terms on both sides
+      let acChain : StateT AlignState TacticM (Option Expr) := do
+        unless fa.isConst && fa == fb && na == 6 && b'.getAppNumArgs == 6 do return none
+        unless fa.constName! ∈ [``HXor.hXor, ``HAdd.hAdd, ``HAnd.hAnd, ``HOr.hOr] do return none
+        let ty ← inferType a'
+        unless (← whnfR ty).isAppOf ``BitVec do return none
+        let opOf (e : Expr) : MetaM (Option (Expr × Expr)) := do
+          let e ← whnfR e
+          if e.isAppOfArity fa.constName! 6 && e.getAppFn == fa &&
+              (← isDefEq (← inferType e) ty) then return some (e.getArg! 4, e.getArg! 5)
+          return none
+        let rec flatten (e : Expr) (fuel : Nat) : MetaM (Array Expr) := do
+          match fuel, ← opOf e with
+          | fuel + 1, some (x, y) => return (← flatten x fuel) ++ (← flatten y fuel)
+          | _, _ => return #[e]
+        let xs ← flatten a' 64
+        let ys ← flatten b' 64
+        unless xs.size == ys.size && xs.size > 2 do return none
+        let st ← get
+        -- operands paired by fingerprint
+        let mut used : Array Bool := Array.replicate ys.size false
+        let mut pairs : Array (Expr × Expr) := #[]
+        let mut perm : Array Nat := #[]
+        for x in xs do
+          let some fx := st.fps[x.consumeMData]? | return none
+          let mut found := none
+          for j in [0:ys.size] do
+            if used[j]! then continue
+            if st.fps[ys[j]!.consumeMData]? == some fx then
+              found := some j
+              break
+          let some j := found | return none
+          used := used.set! j true
+          pairs := pairs.push (x, ys[j]!)
+          perm := perm.push j
+        -- each pair aligned, then `b'` written with `a'`'s grouping and `b`'s operands
+        for (x, y) in pairs do
+          let some _ ← align S x y | return none
+        let rec rebuild (e : Expr) (k : Nat) (fuel : Nat) : MetaM (Expr × Nat) := do
+          match fuel, ← opOf e with
+          | fuel + 1, some (x, y) =>
+            let (x', k) ← rebuild x k fuel
+            let (y', k) ← rebuild y k fuel
+            return (mkApp2 (← whnfR e).appFn!.appFn! x' y', k)
+          | _, _ => return (pairs[k]!.2, k + 1)
+        let (mid, _) ← rebuild a' 0 64
+        let some p1 ← align S a mid | return none
+        -- `mid = b` on the chains' skeletons: each operand of `b` a variable, `ac_rfl` on the small
+        -- equation, the proof applied to the operands (on the terms themselves, `ac_rfl` compares
+        -- large operands and runs out of memory)
+        let rec skeleton (e : Expr) (leaf : Nat → Expr) (k : Nat) (fuel : Nat) :
+            MetaM (Expr × Nat) := do
+          match fuel, ← opOf e with
+          | fuel + 1, some (x, y) =>
+            let (x', k) ← skeleton x leaf k fuel
+            let (y', k) ← skeleton y leaf k fuel
+            return (mkApp2 (← whnfR e).appFn!.appFn! x' y', k)
+          | _, _ => return (leaf k, k + 1)
+        let p2? ← withLocalDeclsDND (ys.map fun _ => (`op, ty)) fun zs => do
+          let (sm, _) ← skeleton a' (fun k => zs[perm[k]!]!) 0 64
+          let (sb, _) ← skeleton b' (fun k => zs[k]!) 0 64
+          let g := (← mkFreshExprMVar (← mkEq sm sb)).mvarId!
+          unless ← withAttemptBudgetT (opt := x86_refine.closeHeartbeats)
+              (tryClose g (evalTactic (← `(tactic| with_reducible ac_rfl)))) do return none
+          let pf ← instantiateMVars (mkMVar g)
+          return some (← mkLambdaFVars zs pf)
+        let some p2 := p2? | return none
+        let p2 := (mkAppN p2 ys).headBeta
+        return some (← mkEqTrans p1 (← mkExpectedTypeHint p2 (← mkEq mid b)))
+      -- a rotate left by `k` against a rotate right by `w - k` (or the converse)
+      let rotate : StateT AlignState TacticM (Option Expr) := do
+        unless fa.isConst && fb.isConst && na == 3 && b'.getAppNumArgs == 3 do return none
+        let (ln, rn) := (fa.constName!, fb.constName!)
+        let lem? := if ln == ``BitVec.rotateLeft && rn == ``BitVec.rotateRight then
+            some ``X86Proofs.Refine.rotateLeft_eq_rotateRight
+          else if ln == ``BitVec.rotateRight && rn == ``BitVec.rotateLeft then
+            some ``X86Proofs.Refine.rotateRight_eq_rotateLeft
+          else none
+        let some lem := lem? | return none
+        let some w ← getNatValue? (← instantiateMVars (a'.getArg! 0)) | return none
+        let some k ← getNatValue? (← instantiateMVars (a'.getArg! 2)) | return none
+        let some j ← getNatValue? (← instantiateMVars (b'.getArg! 2)) | return none
+        unless 0 < k && k < w && k + j == w do return none
+        let some p ← align S (a'.getArg! 1) (b'.getArg! 1) | return none
+        let h1 ← mkCongrFun (← mkCongrArg (mkApp fa (a'.getArg! 0)) p) (a'.getArg! 2)
+        let h0 ← mkDecideProof (← mkLt (mkNatLit 0) (a'.getArg! 2))
+        let hk ← mkDecideProof (← mkLt (a'.getArg! 2) (a'.getArg! 0))
+        let h2 ← mkAppM lem #[b'.getArg! 1, a'.getArg! 2, h0, hk]
+        return some (← mkEqTrans h1 h2)
+      -- an operation's identity on one side (`x * 1`, `x + 0`): dropped by its lemma
+      let identity : StateT AlignState TacticM (Option Expr) := do
+        if let some (x, lem) ← identityOf? b' then
+          if let some q ← lemmaAt lem b' then
+            if let some p ← align S a x then
+              return some (← mkEqTrans p (← mkEqSymm q))
+        if let some (x, lem) ← identityOf? a' then
+          if let some q ← lemmaAt lem a' then
+            if let some p ← align S x b then
+              return some (← mkEqTrans q p)
+        return none
+      match ← (try byParts catch _ => pure none) with
+      | some p => pure (some p)
+      | none =>
+        match ← (try identity catch _ => pure none) with
+        | some p => pure (some p)
+        | none =>
+        match ← (try swapped catch _ => pure none) with
+        | some p => pure (some p)
+        | none =>
+          match ← (try acChain catch _ => pure none) with
+          | some p => pure (some p)
+          | none =>
+            match ← (try rotate catch _ => pure none) with
+            | some p => pure (some p)
+            | none => leafProof S a b
+  modify fun st => { st with memo := st.memo.insert (a, b) r }
+  return r
+
+/-- `g : lhs = rhs` by `align`: `some true` if closed, `none` if not. -/
+def alignClose (S : Shared) (g : MVarId) : TacticM (Option Bool) := g.withContext do
+  let ty ← instantiateMVars (← g.getType)
+  let some (_, lhs, rhs) := ty.eq? | return none
+  let fps ← Rust.fingerprints #[lhs, rhs]
+  let (p?, st) ← (align S lhs rhs).run { fps }
+  trace[x86_refine] "aligned: {st.leaves} parts closed on their own"
+  match p? with
+  | some p =>
+    g.assign p
+    return some true
+  | none => return none
+
+/-- Closers of an atom's equation of values `lhs = rhs` in the normal form, tried after reducible
+`rfl` and before the engine's alignment, in order: `some true`, closed; `some false`, left as it is
+(the closers after it, which work on the whole equation, are not tried); `none`, not its own.
+Another module registers one for the values its evaluator makes (`Uir/Refine/Align.lean`). -/
+initialize valueClosers : IO.Ref (Array (Shared → MVarId → TacticM (Option Bool))) ← IO.mkRef #[]
+
+/-- Closers of a `.field F` atom that `fieldOn` does not carry, tried after it: each is given the goal
+`F.holds m` in the normal form and returns the goals it leaves (an equation of a stored value and
+the field's, say), or `none` where it does not apply (the state as it was). Another module
+registers one (`Uir/Refine/Tactic.lean`: a list of words after stores into its elements). -/
+initialize fieldClosers : IO.Ref (Array (Shared → MVarId → TacticM (Option (List MVarId)))) ←
+  IO.mkRef #[]
+
+/-- Closers of a branch's contradiction, tried after `refine_arith`: each is given the goal `False`
+with the branch's condition `hc` and the UIR's `hu` in context, and returns whether it closed it.
+Another module registers one (`Uir/Refine/Tactic.lean`: `bv_omega`). -/
+initialize branchClosers : IO.Ref (Array (Shared → MVarId → TacticM Bool)) ← IO.mkRef #[]
+
 /-- An equation of values, or a fact: by `rfl`, `ac_rfl`, an assumption (each at reducible
 transparency: the terms hold whole stores), evaluation, or `refine_arith`; then, as the `final`
 closer of a goal (an atom, a word), `contradiction` and `rfl` at default transparency, each with a
 budget (`closeLast`). A goal that a later step tries another way (a word along a store) is not
 `final`. -/
 def closeValue (S : Shared) (g : MVarId) (final := true) : TacticM Bool := do
-  if ← tryClose g (evalTactic (← `(tactic| first
-      | with_reducible rfl | with_reducible ac_rfl | with_reducible assumption))) then
+  let step (name : String) (x : TacticM Bool) : TacticM Bool :=
+    traced (fun r => return m!"{name}: " ++ match r with
+      | .ok true => m!"closed" | .ok false => m!"failed" | .error _ => m!"error") x
+  if ← Rust.timed "atom: rfl" (step "rfl" (tryClose g (evalTactic (← `(tactic| with_reducible rfl))))) then return true
+  for closer in ← valueClosers.get do
+    match ← Rust.timed "atom: a registered closer" (closer S g) with
+    | some true => return true
+    | some false => return false
+    | none => pure ()
+  -- the engines `rust` and `native`: the equation aligned part by part
+  if S.engine then
+    let ty ← instantiateMVars (← g.getType)
+    if ty.isAppOfArity ``Eq 3 then
+      -- natively first: the same alignment, the proof term built natively (`bv_align`)
+      if S.native then
+        if ← Rust.timed "atom: aligned natively" (step "aligned natively" (Native.run "bv_align" g (unfold := true))) then return true
+      match ← step "aligned" (do return (← alignClose S g) == some true) with
+      | true => return true
+      | false =>
+        -- not closed part by part: the whole-equation closers are what run out of time and
+        -- memory on large values
+        if let some (_, l, r) := ty.eq? then
+          if largerThan l 20000 || largerThan r 20000 then
+            trace[x86_refine] "a large equation not closed part by part, left"
+            return false
+  if ← Rust.timed "value: ac_rfl" (step "ac_rfl" (tryClose g (evalTactic (← `(tactic| with_reducible ac_rfl))))) then
     return true
-  if ← assignProof g (← decideClosed? (← instantiateMVars (← g.getType))) then return true
-  if ← closeArith S g then return true
-  if final then g.withContext (closeLast g) else return false
+  if ← step "assumption" (tryClose g (evalTactic (← `(tactic| with_reducible assumption)))) then
+    return true
+  if ← step "decide" (do assignProof g (← decideClosed? (← instantiateMVars (← g.getType))))
+    then return true
+  if ← Rust.timed "value: refine_arith" (step "refine_arith" (closeArith S g)) then return true
+  if final then Rust.timed "value: closeLast" (g.withContext (closeLast g)) else return false
 
 /-- A `WordsAt` goal at a count that is not a literal, as one goal for every index: for `i < n`,
 word `i`'s load at `base + ofNat (k * i)` (`WordsAt.of_forall`, `of_forall_one`): that fact by an
@@ -1671,8 +2759,12 @@ def closeWordsAll (S : Shared) (g : MVarId) : TacticM Bool := g.withContext do
 /-- A `WordsAt` goal word by word: one goal per word, built as a term (`WordsAt.of_from`,
 `from_succ`; a case split on the index would substitute it through the whole goal, whose stored
 values are as large as their loads through the stores before them), its load in the normal form.
-At a count that is not a literal, one goal for every index (`closeWordsAll`). -/
-def closeWordsEach (S : Shared) (g : MVarId) : TacticM Bool := g.withContext do
+At a count that is not a literal, one goal for every index (`closeWordsAll`). With `left?`, a word
+that does not close is put there, its load in the normal form (an equation of values, for the
+alignment or the user), and the others are closed: a target's words are then left a word at a
+time, not as the whole `WordsAt` of the stores. -/
+def closeWordsEach (S : Shared) (g : MVarId) (left? : Option (IO.Ref (List MVarId)) := none) :
+    TacticM Bool := g.withContext do
   let ty := (← instantiateMVars (← g.getType)).consumeMData
   unless ty.isAppOfArity ``WordsAt 5 do return false
   let args := ty.getAppArgs
@@ -1688,14 +2780,18 @@ def closeWordsEach (S : Shared) (g : MVarId) : TacticM Bool := g.withContext do
     words := words.push w.mvarId!
     proof := mkApp2 f w proof
   g.assign (mkAppN (mkConst ``WordsAt.of_from) (args.push proof))
+  let mut open_ := []
   for w in words.reverse do
-    let closed ← do
-      let some w ← simpShallow S.words w | pure true
-      let some w ← normGoal S w | pure true
-      closeValue S w
+    let (closed, w') ← do
+      let some w ← simpShallow S.words w | pure (true, w)
+      let some w ← normGoal S w | pure (true, w)
+      pure (← closeValue S w, w)
     unless closed do
-      s.restore
-      return false
+      if left?.isNone then
+        s.restore
+        return false
+      open_ := open_ ++ [w']
+  if let some r := left? then r.modify (· ++ open_)
   return true
 
 /-- A `WordsAt` goal after stores, from the hypothesis on the words before them: along the stores
@@ -1706,7 +2802,8 @@ literal or a run-time index: its address as `base + ofNat (k * j)` and its bound
 regions; else word by word (`closeWordsEach`). Once a step's own goals are closed, the words before
 it are not tried another way: if they fail, so does each step after them, and only the first
 (`top`) tries its words one by one again (a later store may have written the word that failed). -/
-partial def closeWords (S : Shared) (g : MVarId) (top := true) : TacticM Bool := g.withContext do
+partial def closeWords (S : Shared) (g : MVarId) (top := true)
+    (left? : Option (IO.Ref (List MVarId)) := none) : TacticM Bool := g.withContext do
   if ← tryClose g (evalTactic (← `(tactic| with_reducible assumption))) then return true
   let ty := (← instantiateMVars (← g.getType)).consumeMData
   unless ty.isAppOf ``WordsAt do return false
@@ -1716,7 +2813,7 @@ partial def closeWords (S : Shared) (g : MVarId) (top := true) : TacticM Bool :=
   let before (s : Tactic.SavedState) (g1 : MVarId) : TacticM Bool := do
     if ← closeWords S g1 (top := false) then return true
     s.restore
-    if top then closeWordsEach S g else return false
+    if top then closeWordsEach S g left? else return false
   if st.isAppOfArity ``memStore 6 then
     -- a store of a word: of the words' width (else the lemma's unification unfolds `WordsAt`)
     let word ← do
@@ -1762,7 +2859,7 @@ partial def closeWords (S : Shared) (g : MVarId) (top := true) : TacticM Bool :=
         if ← closeValue S g2 (final := false) then return ← before s g1
         s.restore
       | _ => s.restore
-  closeWordsEach S g
+  closeWordsEach S g (if top then left? else none)
 
 /-- A `Readable` or `Writable` atom: a part of a region of the context, carried through the stores
 and frames since (`partOf?`). -/
@@ -1784,26 +2881,113 @@ def regionAtom? (S : Shared) (ty : Expr) : MetaM (Option Expr) := do
 
 /-- Close one atom of a target: an assumption; else in the normal form (the stores' addresses read)
 a region, the words along the stores, read-only bytes, a field (`fieldOn`), a value or a fact. -/
-def closeAtom (S : Shared) (g : MVarId) : TacticM (List MVarId) := g.withContext do
+def closeAtom (S : Shared) (g : MVarId) (normed := false) : TacticM (List MVarId) := g.withContext do
   let ty := (← instantiateMVars (← g.getType)).consumeMData
   if ty.isConstOf ``True then
     g.assign (mkConst ``True.intro)
     return []
-  if ← tryClose g (evalTactic (← `(tactic| with_reducible assumption))) then return []
-  let some g' ← normGoal S g | return []
+  if ← Rust.timed "atom: assumption" (tryClose g (evalTactic (← `(tactic| with_reducible assumption)))) then return []
+  -- `normed`: the atoms were put in the normal form together (`closeAtomsFrame`)
+  let normal : TacticM (Option MVarId) :=
+    if normed then pure (some g) else
+      traced (fun r => return m!"normal form: " ++ match r with
+          | .ok none => m!"closed" | .ok (some _) => m!"done" | .error _ => m!"error")
+        (normGoal S g)
+  let some g' ← normal | return []
   let ty := (← instantiateMVars (← g'.getType)).consumeMData
   let ext : TacticM Bool := tryClose g' (evalTactic (← `(tactic| refine_ext [$(S.lemmas),*])))
   if ty.isAppOf ``Readable || ty.isAppOf ``Writable then
-    return if ← (do assignProof g' (← regionAtom? S ty)) <||> ext then [] else [g']
+    return if ← (do assignProof g' (← Rust.timed "atom: region" (regionAtom? S ty))) <||> ext then []
+      else [g']
   if ty.isAppOf ``WordsAt then
-    return if ← closeWords S g' <||> ext then [] else [g']
+    -- a hypothesis on the same memory that is the atom up to unfolding (a callee's entry atom
+    -- over a projection of the caller's value, held since the caller's own entry as `WordsAt` or
+    -- as `Atom.Holds … (.words …)`, which is `WordsAt` by `rfl`): tried before the words are
+    -- closed or left one by one
+    for d in ← getLCtx do
+      if d.isImplementationDetail then continue
+      let dty ← instantiateMVars d.type
+      let mem? :=
+        if dty.isAppOfArity ``WordsAt 5 then some (dty.getArg! 0)
+        else if dty.isAppOfArity ``Atom.Holds 4 && (dty.getArg! 3).isAppOf ``Atom.words then
+          some (dty.getArg! 2)
+        else none
+      unless mem? == some (ty.getArg! 0) do continue
+      let s ← saveState
+      let same : Bool ← try withDefault (isDefEq dty ty) catch _ => pure false
+      if same then
+        g'.assign d.toExpr
+        return []
+      s.restore
+    -- the words that do not close, each left as its own equation (`closeWordsEach`'s `left?`)
+    let left ← IO.mkRef []
+    if ← Rust.timed "atom: words" (closeWords S g' (left? := some left)) then return ← left.get
+    return if ← ext then [] else [g']
   if ty.isAppOfArity ``ReadOnlyAt 3 then
-    return if ← (do assignProof g' (← readOnlyOn S (ty.getArg! 0) (ty.getArg! 2))) <||> ext then []
+    return if ← (do assignProof g' (← Rust.timed "atom: read-only section"
+        (readOnlyOn S (ty.getArg! 0) (ty.getArg! 2)))) <||> ext then []
       else [g']
   if ty.isAppOfArity ``Field.holds 2 then
-    return if ← (do assignProof g' (← fieldOn S (ty.getArg! 0) (ty.getArg! 1))) <||> ext then []
-      else [g']
-  return if ← closeValue S g' <||> ext then [] else [g']
+    if ← (do assignProof g' (← Rust.timed "atom: field" (fieldOn S (ty.getArg! 0) (ty.getArg! 1)))) then
+      return []
+    for closer in ← fieldClosers.get do
+      if let some gs ← Rust.timed "atom: field, a registered closer" (closer S g') then return gs
+    return if ← ext then [] else [g']
+  return if ← Rust.timed "atom: value" (closeValue S g') <||> ext then [] else [g']
+
+/-- The elements of a literal list term (`[x, y]`, each tail in weak head normal form). -/
+def listElems? (e : Expr) : MetaM (Option (Array Expr)) := do
+  let mut cur ← whnfR (← instantiateMVars e)
+  let mut out := #[]
+  repeat
+    match_expr cur with
+    | List.cons _ hd tl =>
+      out := out.push hd
+      cur ← whnfR tl
+    | List.nil _ => return some out
+    | _ => return none
+  return none
+
+/-- `x ∈ xs` for the element at index `i` of the literal list `xs` (`List.Mem.head`,
+`List.Mem.tail`). -/
+partial def memAt (xs : Expr) (i : Nat) : MetaM Expr := do
+  let xs ← whnfR xs
+  let_expr List.cons α hd tl := xs | throwError "memAt"
+  if i == 0 then return mkApp3 (mkConst ``List.Mem.head [Level.zero]) α hd tl
+  let h ← memAt tl (i - 1)
+  let x ← match_expr (← inferType h) with
+    | List.Mem _ x _ => pure x
+    | _ => throwError "memAt"
+  return mkApp5 (mkConst ``List.Mem.tail [Level.zero]) α x hd tl h
+
+/-- `InRegions regions a n` without arithmetic: `a` at a literal offset from the start of a
+region hypothesis (`Readable`, `Writable`) with the same base, its bytes inside the region's
+length, and the region one of `regions` as written (`⟨start.toNat, len⟩`):
+`InRegion.of_base` from the region's bound below 4 GiB. -/
+def inRegionsByBase? (regionsE a n : Expr) : MetaM (Option Expr) := do
+  let some nv ← (evalNat n).run | return none
+  let some elems ← listElems? regionsE | return none
+  let fa ← addrOf a
+  for r in ← regions do
+    unless r.addr.base == fa.base do continue
+    let some len := r.len | continue
+    let d := dist fa.val r.addr.val
+    unless d + nv ≤ len do continue
+    let target ← mkAppM ``MemoryRegion.mk #[← toNatE r.start, r.lenE]
+    let mut idx? : Option Nat := none
+    for i in [0:elems.size] do
+      if ← withReducible (isDefEq elems[i]! target) then
+        idx? := some i
+        break
+    let some i := idx? | continue
+    let offE := mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) (mkNatLit d)
+    let hoff ← mkDecideProof (← mkEq (← mkAppM ``HSub.hSub #[fa.off, r.addr.off]) offE)
+    let ha ← mkAppM ``addr_add_of_offsets #[r.addr.eq, fa.eq, hoff]
+    let hk ← mkDecideProof (← mkLe' (← mkAdd' (← toNatE offE) n) r.lenE)
+    let hin ← mkAppM ``InRegion.of_base #[r.low, ha, hk]
+    let hmem ← memAt regionsE i
+    return some (← mkAppM ``InRegions.of_mem_inRegion #[hmem, hin])
+  return none
 
 /-- A frame `RamWriteFrame o m regions`: each store of `m` inside the regions
 (`RamWriteFrame.memStore`), a call's frame inside them (`RamWriteFrame.trans`), down to the frame
@@ -1819,7 +3003,14 @@ partial def frameProof? (S : Shared) (o m regions : Expr) : MetaM (Option Expr) 
     let some h ← frameProof? S o (m.getArg! 2) regions | return none
     let n := m.getArg! 4
     let inTy ← mkAppM ``InRegions #[regions, m.getArg! 3, ← mkAppM ``HDiv.hDiv #[n, mkNatLit 8]]
-    let some hin ← cached S inTy (proveArith S inTy) | return none
+    let some hin ← cached S inTy (do
+        -- with the engines `rust` and `native`: by the store's offset in a region, else by
+        -- arithmetic
+        if S.engine then
+          if let some nb ← (evalNat n).run then
+            if let some h ← inRegionsByBase? regions (m.getArg! 3) (mkNatLit (nb / 8)) then
+              return some (← mkExpectedTypeHint h inTy)
+        proveArith S inTy) | return none
     return some (← mkAppM ``RamWriteFrame.memStore #[h, m.getArg! 5, hin])
   if let some hf ← frameInto? m then
     let t ← instantiateMVars hf.type
@@ -1836,20 +3027,105 @@ def closeFrame (S : Shared) (g : MVarId) : TacticM (List MVarId) := do
   g.withContext do
     let ty := (← instantiateMVars (← g.getType)).consumeMData
     if ty.isAppOfArity ``RamWriteFrame 3 then
+      -- natively first: one lemma per store, its region by offsets
+      if let some sess ← memSession S then
+        if let some p ← sess.frame? ty then
+          g.assign p
+          return []
       if ← assignProof g (← frameProof? S (ty.getArg! 0) (ty.getArg! 1) (ty.getArg! 2)) then
         return []
     return [g]
+
+/-- The frame goal of a relation, its layout read, closed (`closeFrame`); the goals left. -/
+def closeFrameOf (S : Shared) (gf : MVarId) : TacticM (List MVarId) := do
+  let some gf ← Rust.timed "frame: layout read (simpShallow)" (simpShallow S.layout gf) | return []
+  traced (fun r => return m!"the frame: " ++ match r with
+      | .ok [] => m!"closed"
+      | .ok gs => m!"{gs.length} left"
+      | .error _ => m!"failed")
+    (closeFrame S gf)
+
+/-- A target's atoms whose list depends on a condition the layout's reading does not decide (`if
+status = 0 then [.mem …] else []`, the status a parameter known by a fact `status = 1 ∨ status =
+2`): the condition, or its negation, proved from the context (`dischargeProp`, `refine_arith`)
+and the `if` replaced by its branch (`if_pos`, `if_neg`), a few at most. -/
+def decideAtomConds (S : Shared) (g : MVarId) : MetaM MVarId := g.withContext do
+  let mut g := g
+  for _ in [0:8] do
+    let ty ← instantiateMVars (← g.getType)
+    -- an `if` whose value is a list of atoms (not one inside a value: a `cmov`'s)
+    let some e := ty.find? fun e => e.isAppOfArity ``ite 5 && (e.getArg! 1).hasFVar &&
+        (e.getArg! 0).isAppOfArity ``List 1 && (e.getArg! 0).appArg!.isConstOf ``Atom
+      | return g
+    let (α, c, inst, t, f) := (e.getArg! 0, e.getArg! 1, e.getArg! 2, e.getArg! 3, e.getArg! 4)
+    let lvls := e.getAppFn.constLevels!
+    let eq? ← do
+      if let some h ← dischargeProp S (mkNot c) then
+        pure (some (mkAppN (mkConst ``if_neg lvls) #[c, inst, h, α, t, f]))
+      else if let some h ← dischargeProp S c then
+        pure (some (mkAppN (mkConst ``if_pos lvls) #[c, inst, h, α, t, f]))
+      else pure none
+    let some eq := eq? | return g
+    let r ← g.rewrite ty eq
+    g ← g.replaceTargetEq r.eNew r.eqProof
+  return g
 
 /-- Close the atoms goal `Atom.All code args mem atoms` and the frame goal of a relation; returns
 the goals left. -/
 def closeAtomsFrame (S : Shared) (ga gf : MVarId) : TacticM (List MVarId) := do
   let mut left := []
-  if let some ga ← simpShallow S.layout ga then
-    for g' in ← runOn ga (evalTactic (← `(tactic| repeat' refine And.intro ?_ ?_))) do
-      left := left ++ (← closeAtom S g')
-  if let some gf ← simpShallow S.layout gf then
-    left := left ++ (← closeFrame S gf)
-  return left
+  let ga? ← Rust.timed "atoms: layout read" (simpAtoms S.layout ga)
+  let ga? ← match ga? with
+    | some ga => some <$> Rust.timed "atoms: conditions decided" (decideAtomConds S ga)
+    | none => pure none
+  if let some ga := ga? then
+    -- with the engines `rust` and `native`, the atoms in one normal form, one `simp` whose cache
+    -- they share (the values of a long block share most of their terms; one `simp` per atom
+    -- normalizes them again)
+    -- natively: the UIR's abbreviations unfolded first, so that a side written with them and one
+    -- written without are the same term (else `simp`'s matching of a lemma with a repeated
+    -- variable compares two large terms equal only up to unfolding, level by level, which can
+    -- hang on a long block)
+    let ga ← Rust.timed "atoms: unfoldReducible" do
+      if S.native then
+        ga.replaceTargetDefEq (← Native.unfoldReducible (← instantiateMVars (← ga.getType)))
+      else pure ga
+    let ga? ← if S.engine then
+        traced (fun r => return m!"the atoms' normal form: " ++ match r with
+          | .ok none => m!"closed" | .ok (some _) => m!"done" | .error _ => m!"error")
+          (normGoal S ga (reuse := true))
+      else pure (some ga)
+    let some ga := ga? | return left ++ (← Rust.timed "phase: frame" (closeFrameOf S gf))
+    let mut k : Nat := 0
+    let gs ← Rust.timed "atoms: conjunction split" (splitAnd ga)
+    -- natively, the atoms that are equations of values aligned together first: one call reads
+    -- the terms they share once
+    if S.native && ga?.isSome then
+      let eqs ← gs.toArray.filterM fun g' => do
+        let ty ← instantiateMVars (← g'.getType)
+        let some (α, _, _) := ty.eq? | return false
+        return α.isAppOfArity ``BitVec 1
+      Rust.timed "atoms: aligned natively, together" (Native.alignAll eqs)
+    for g' in gs do
+      if ← g'.isAssigned then
+        Rust.debug s!"atom {k}: closed (aligned natively)"
+        k := k + 1
+        continue
+      left := left ++ (← traced (fun r => return m!"atom {k}: " ++ match r with
+          | .ok [] => m!"closed"
+          | .ok gs => m!"{gs.length} left"
+          | .error _ => m!"failed")
+        (do
+          -- natively, the shared normal form is the atom's: not normalized again; an atom that
+          -- does not close so is tried again with its own normal form
+          if S.native && ga?.isSome then
+            let s ← saveState
+            let left ← closeAtom S g' (normed := true)
+            if left.isEmpty then return left
+            s.restore
+          closeAtom S g'))
+      k := k + 1
+  return left ++ (← Rust.timed "phase: frame" (closeFrameOf S gf))
 
 /-- `e` with each projection of a structure instance (`{ sp := x, … }.sp`) reduced to its field. -/
 def projReduce (e : Expr) : MetaM Expr :=
@@ -1865,7 +3141,9 @@ def projReduce (e : Expr) : MetaM Expr :=
     return .visit (mkAppN f (args.extract (info.numParams + 1) args.size)))
 
 /-- Each field of `x` (a structure of metavariables, `mvarsOf`) left unassigned assigned `c`'s,
-through nested structures. -/
+through nested structures; a field of a structure that `c`'s is not (a callee's context of its own
+beside the caller's `Unit`) is skipped, so that the fields before and after it are still
+assigned. -/
 partial def inherit (x c : Expr) : MetaM Unit := do
   let x ← instantiateMVars x
   let .const cn _ := x.getAppFn | return
@@ -1876,7 +3154,8 @@ partial def inherit (x c : Expr) : MetaM Unit := do
   let np := args.size - fields.size
   for i in [0:fields.size] do
     let y ← instantiateMVars args[np + i]!
-    let cy ← mkAppM (ci.induct ++ fields[i]!) #[c]
+    let some cy ← (try some <$> mkAppM (ci.induct ++ fields[i]!) #[c] catch _ => pure none)
+      | continue
     if y.isMVar then
       let _ ← isDefEq y cy
     else
@@ -1998,6 +3277,10 @@ def branchContradicts (S : Shared) (g : MVarId) : TacticM (Option MVarId) := g.w
     closeArith S (← g.exfalso) #[← instantiateMVars hc.type]
   if closed then return none
   s.restore
+  for closer in ← branchClosers.get do
+    let g' ← g.exfalso
+    if ← Rust.timed "branch: a registered closer" (closer S g') then return none
+    s.restore
   return some g
 
 end Tactic
@@ -2053,5 +3336,16 @@ elab_rules : tactic
     let S ← Shared.new (ls.map (·.getElems) |>.getD #[])
     let h? ← h.mapM fun h => return (← getLocalDeclFromUserName h.getId).fvarId
     replaceMainGoal (← normGoal S (← getMainGoal) h?).toList
+
+namespace Tactic
+
+-- After the tactics, which read literals with `Sep.bvLit?` (opened above): declared earlier in
+-- this namespace, this name would take precedence over it.
+/-- The value of a 64-bit literal. -/
+def bvLit? (e : Expr) : MetaM (Option Nat) := do
+  let some ⟨n, v⟩ ← getBitVecValue? e | return none
+  return if n == 64 then some v.toNat else none
+
+end Tactic
 
 end X86Proofs.Refine

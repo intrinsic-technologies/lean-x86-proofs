@@ -21,8 +21,9 @@ What the evaluation lemmas of `Lift/Eval.lean` are proved from, and the lemmas i
   for a literal `c` (a
   negative displacement or immediate) as `x - (-c)` and back (`add_eq_sub_of_neg_eq`,
   `sub_eq_add_of_neg_eq`), and `(x ± a) ± b` for literals `a` and `b` as `x + c`
-  (`add_add_lit`, …), a zero literal added or subtracted (`add_zero_lit`, …), and a
-  value cleared by itself (`xor_self_lit`, `sub_self_lit`);
+  (`add_add_lit`, …; `sub_sub_ofNat` for `BitVec.ofNat` offsets that are not literals), a zero
+  literal added or subtracted (`add_zero_lit`, …), and a value cleared by itself (`xor_self_lit`,
+  `sub_self_lit`);
 - memory after writes none of which is to memory (`applyWrites_external_of_noMem`), after a store
   (`applyWrites_mem_external`) and after a push (`applyWrites_pushEffect_external`);
 - an instruction's guard (`Guard`) at an instruction state, on the store: true for an effect
@@ -81,18 +82,30 @@ theorem Value.get_mk_setWidth (n m : Nat) (x : BitVec n) : (⟨n, x⟩ : Value).
   rfl
 
 /-- An edge out of a label's entry passes each register as itself, whatever is live there: the
-positions `entryMap` names hold themselves, and `RegMap.args` passes the others as themselves. -/
+positions `entryMap` names hold themselves (or their GPR slot for low-8 entries), and `RegMap.args`
+passes the others as themselves. -/
 theorem RegMap.args_entryMap (m n : Nat) [NeZero n] : (entryMap m).args n = RegMap.args [] n := by
   apply Vector.ext
   intro i hi
   rw [RegMap.getElem_args _ _ _ hi, RegMap.getElem_args _ _ _ hi]
   cases h : (entryMap m).lookup i with
-  | none => rfl
+  | none =>
+    simp only [Option.orElse_none]
+    split
+    · rename_i h16
+      cases h2 : (entryMap m).lookup (Reg.count + i) with
+      | none => rfl
+      | some j =>
+        obtain ⟨l₁, l₂, hρ, -⟩ := List.lookup_eq_some_iff.mp h2
+        obtain ⟨rfl, -⟩ := mem_entryMap (m := m) (i := Reg.count + i) (j := j)
+          (by rw [hρ]; exact List.mem_append_right _ List.mem_cons_self)
+        simp [Reg.slotIndex, show ¬ Reg.count + i < Reg.count by omega]
+    · rfl
   | some j =>
     obtain ⟨l₁, l₂, hρ, -⟩ := List.lookup_eq_some_iff.mp h
     obtain ⟨rfl, -⟩ := mem_entryMap (m := m) (i := i) (j := j)
       (by rw [hρ]; exact List.mem_append_right _ List.mem_cons_self)
-    rfl
+    simp [Reg.slotIndex, hi]
 
 /-! ### Memory operands' addresses -/
 
@@ -197,6 +210,13 @@ theorem add_sub_lit {w : Nat} (x a b c : BitVec w) (h : a - b = c) : x + a - b =
 
 theorem sub_sub_lit {w : Nat} (x a b c : BitVec w) (h : -a - b = c) : x - a - b = x + c := by
   rw [← h, BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+
+/-- Two offsets `BitVec.ofNat w a` and `BitVec.ofNat w b` subtracted, as one: `x - ofNat (a + b)`.
+Unlike `sub_sub_lit`, the offsets need not be literals (`rsp - ofNat (8 * k) - ofNat 8`), and it is
+`@[simp]`: each rewrite removes a subtraction, so it terminates. -/
+@[simp] theorem sub_sub_ofNat {w : Nat} (x : BitVec w) (a b : Nat) :
+    x - BitVec.ofNat w a - BitVec.ofNat w b = x - BitVec.ofNat w (a + b) := by
+  rw [BitVec.sub_sub, ← BitVec.ofNat_add]
 
 /-- `x + c` as `x - c'` where `-c' = c`. -/
 theorem add_eq_sub_of_neg_eq {w : Nat} (x c c' : BitVec w) (h : -c' = c) :

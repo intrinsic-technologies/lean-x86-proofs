@@ -154,6 +154,33 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
     Op.eval code (.exec p (fun s => s.RIP = p) (decR8NoRexEffect p len dst) R) args mem = some (⟨1, 0⟩, mem) :=
   Op.eval_exec_rip (by lift_no_mem [decR8NoRexEffect_components])
 
+@[cfg_eval] theorem_by decMEffect16_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .CF).value (decMEffect p len 16 am t) t' = _ := by lift_value [decMEffect, decSpec]
+
+@[cfg_eval] theorem_by decMEffect16_PF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .PF).value (decMEffect p len 16 am t) t' = _ := by lift_value [decMEffect, decSpec]
+
+@[cfg_eval] theorem_by decMEffect16_AF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .AF).value (decMEffect p len 16 am t) t' = _ := by lift_value [decMEffect, decSpec]
+
+@[cfg_eval] theorem_by decMEffect16_ZF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .ZF).value (decMEffect p len 16 am t) t' = _ := by lift_value [decMEffect, decSpec]
+
+@[cfg_eval] theorem_by decMEffect16_SF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .SF).value (decMEffect p len 16 am t) t' = _ := by lift_value [decMEffect, decSpec]
+
+@[cfg_eval] theorem_by decMEffect16_OF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t t' : X86.State σ) :
+    (EffectPart.flag .OF).value (decMEffect p len 16 am t) t' = _ := by lift_value [decMEffect, decSpec]
+
+@[cfg_eval ↓] theorem_by decMEffect16_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t : X86.State σ) :
+    (applyWrites t (decMEffect p len 16 am t).writes).external = _ := by lift_value [decMEffect, decSpec]
+
+@[cfg_eval ↓] theorem_by decMEffect16_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (am : AddrMode) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (decMEffect p len 16 am) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [decMEffect, decSpec]
+  · simp only [decMEffect_components]; rfl
+
 @[cfg_eval] theorem_by decMEffect32_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t t' : X86.State σ) :
     (EffectPart.flag .CF).value (decMEffect p len 32 am t) t' = _ := by lift_value [decMEffect, decSpec]
 

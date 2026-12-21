@@ -1,3 +1,7 @@
+import Lean.Elab.Term
+import Lean.Elab.Tactic
+import Std.Data.HashMap
+
 /-!
 # The CFG IR: an SSA control-flow-graph language with calls
 
@@ -38,14 +42,164 @@ each level picks its operations, its values and its store through a **dialect**.
   `Program.Exec state output` is the inductive execution that returns. An `Exec` never gets stuck
   and is finite by construction (however deep its recursion), so a proof of one is a proof of both
   safety and termination.
-
-Ported from lean-hashes' `cfg/SSA.lean`, with a store, partial operations, calls and returns added.
 -/
 
 namespace X86Proofs.CFG
 
-/-- Value `n` in scope in a block, as a `Fin` literal: `%3`. -/
-scoped macro:max "%" n:num : term => `(Fin.mk $n (by first | decide | omega))
+/-- The bound of an operand literal `%k` among `n` values in scope, by one comparison of two
+numerals. The arguments are atoms (`k` and `n` raw literals, `h` the constant
+`Operand.true_eq_true`), so that the elaborator keeps the proof where it is: a proof that is an
+application of non-atoms becomes an auxiliary theorem of the definition it is in, one per operand,
+and each costs the kernel a fresh check of the scope's size (`signature l + 1 + … + 1`). -/
+theorem Operand.lt (k n : Nat) (h : Nat.blt k n = true) :
+    @OfNat.ofNat Nat k (instOfNatNat k) < n :=
+  Nat.le_of_ble_eq_true h
+
+/-- `rfl`, as a constant (an atom: see `Operand.lt`). -/
+theorem Operand.true_eq_true : true = true := rfl
+
+namespace Operand
+
+open Lean Meta Elab Term
+
+/-- How a size of a scope is written, for the sizes `%k` has met: `(base, offset)` for
+`base + 1 + … + 1`, so that the size at each operation of a block is read off the one before, not
+by a walk down to the block's signature. Only how a term is written is kept here, never what a
+constant evaluates to: the table is right in any environment. -/
+initialize sizes : IO.Ref (Std.HashMap Expr (Expr × Nat)) ← IO.mkRef {}
+
+/-- `n` if `e` is the numeral `n : Nat` with `Nat`'s own instance (`instOfNatNat n`), or the raw
+literal `n`: a numeral with another `OfNat` instance may denote another number. -/
+private def natNumeral? (e : Expr) : Option Nat :=
+  match e with
+  | .lit (.natVal n) => some n
+  | .app (.app (.app (.const ``OfNat.ofNat _) (.const ``Nat _)) (.lit (.natVal n))) inst =>
+    if inst.isAppOfArity ``instOfNatNat 1 && inst.appArg! == .lit (.natVal n) then some n
+    else none
+  | _ => none
+
+/-- `e` as `m + j` or `m.succ`, `j` a numeral (`natNumeral?`). Only `Nat`'s own addition
+(`instHAdd Nat instAddNat`) is read as one: another `HAdd Nat Nat Nat` instance may not add. -/
+private def peel? (e : Expr) : Option (Expr × Nat) :=
+  match_expr e with
+  | HAdd.hAdd α β γ inst m j =>
+    if α.isConstOf ``Nat && β.isConstOf ``Nat && γ.isConstOf ``Nat
+        && inst.isAppOfArity ``instHAdd 2 && (inst.getArg! 0).isConstOf ``Nat
+        && (inst.getArg! 1).isConstOf ``instAddNat then
+      (natNumeral? j).map (m, ·)
+    else none
+  | Nat.succ m => some (m, 1)
+  | _ => none
+
+/-- `e` as a base and an offset (`sizes`). -/
+def split (e : Expr) : IO (Expr × Nat) := do
+  -- the table is taken out of the reference while it is updated, so that it is updated in place
+  let mut table ← sizes.swap {}
+  let mut path : Array (Expr × Nat) := #[]
+  let mut cur := e
+  let mut result : Expr × Nat := (e, 0)
+  repeat
+    if let some r := table[cur]? then
+      result := r
+      break
+    match peel? cur with
+    | some (m, j) =>
+      path := path.push (cur, j)
+      cur := m
+    | none =>
+      result := (cur, 0)
+      break
+  let (base, offset) := result
+  let mut offset := offset
+  for (x, j) in path.reverse do
+    offset := offset + j
+    table := table.insert x (base, offset)
+  sizes.set table
+  return (base, offset)
+
+/-- The value of `n`, a closed size of a scope, if it evaluates to a numeral. -/
+def size? (n : Expr) : MetaM (Option Nat) := do
+  let (base, offset) ← split n
+  if let some b := natNumeral? base then return some (b + offset)
+  let base ← whnf base
+  if let some b := natNumeral? base then return some (b + offset)
+  return none
+
+/-- `⟨k, Operand.lt k size Operand.true_eq_true⟩ : Fin n`, for `n` a closed size of a scope that
+evaluates to the numeral `size`, more than `k`. -/
+def literal? (n : Expr) (k : Nat) : MetaM (Option Expr) := do
+  if n.hasExprMVar || n.hasFVar then return none
+  let some size ← size? n | return none
+  unless k < size do return none
+  return some <| mkApp3 (mkConst ``Fin.mk) n (mkNatLit k)
+    (mkApp3 (mkConst ``Operand.lt) (mkRawNatLit k) (mkRawNatLit size)
+      (mkConst ``Operand.true_eq_true))
+
+end Operand
+
+/-- Value `k` in scope in a block, as a `Fin` literal: `%3`. With a closed number `n` of values in
+scope (a block of a literal program), the bound is `Operand.lt k n Operand.true_eq_true`, a
+comparison of two numerals for the kernel, built without running a tactic; otherwise it is
+proved by `decide` or `omega`. -/
+scoped syntax:max (name := operandLiteral) "%" num : term
+
+@[inherit_doc operandLiteral]
+elab_rules : term <= expected
+  | `(operandLiteral| % $k) => do
+  let fallback := do
+    Lean.Elab.Term.elabTerm (← `(Fin.mk $k (by first | decide | omega))) expected
+  let ty ← Lean.Meta.whnfR expected
+  let_expr Fin n := ty | fallback
+  let n ← Lean.instantiateMVars n
+  if n.hasExprMVar then Lean.Elab.Term.tryPostpone
+  let some e ← Operand.literal? n k.getNat | fallback
+  return e
+
+/-- `#v[%i, %j, …]`, a vector of operands, elaborated at once (`Operand.elabVector`). -/
+syntax (name := operandVector) "operands%[" num,* "]" : term
+
+open Lean Meta Elab Term in
+/-- A vector of operand literals where a `Vector (Fin n) m` is expected, `n` a closed size of a
+scope: the term `#v[%i, %j, …]` elaborates to, built directly, with the size of the array proved
+by `Eq.refl` of a raw numeral. That proof is an application of atoms, which stays in the
+definition; `#v[…]`'s own `rfl` (`@Eq.refl Nat (OfNat.ofNat …)`) becomes an auxiliary theorem per
+vector. Anywhere else, `#v[%i, %j, …]` as the core library elaborates it. -/
+@[term_elab operandVector] def Operand.elabVector : TermElab := fun stx expected? => do
+  let `(operands%[$ks,*]) := stx | throwUnsupportedSyntax
+  let ks := ks.getElems
+  let fallback : TermElabM Expr := do
+    let elems : Array Term := ks.map fun k =>
+      ⟨Syntax.node (.fromRef k) ``operandLiteral #[mkAtomFrom k "%", k]⟩
+    elabTerm (← `(Vector.mk (n := $(quote ks.size)) #[$elems,*] rfl)) expected?
+  tryPostponeIfNoneOrMVar expected?
+  let some expected := expected? | fallback
+  let_expr Vector α m := ← whnfR (← instantiateMVars expected) | fallback
+  let_expr Fin n := ← whnfR α | fallback
+  let n ← instantiateMVars n
+  if n.hasExprMVar then tryPostpone
+  let mut elems := #[]
+  for k in ks do
+    let some e ← Operand.literal? n k.getNat | return ← fallback
+    elems := elems.push e
+  unless ← isDefEq m (mkNatLit ks.size) do return ← fallback
+  let fin := mkApp (mkConst ``Fin) n
+  let list := elems.foldr (fun e l => mkApp3 (mkConst ``List.cons [Level.zero]) fin e l)
+    (mkApp (mkConst ``List.nil [Level.zero]) fin)
+  -- the size is the numeral, as `#v[…]` writes it (not `m`, which may be `signature target`)
+  return mkApp4 (mkConst ``Vector.mk [Level.zero]) fin (mkNatLit ks.size)
+    (mkApp2 (mkConst ``List.toArray [Level.zero]) fin list)
+    (mkApp2 (mkConst ``Eq.refl [Level.one]) (mkConst ``Nat) (mkRawNatLit ks.size))
+
+/-- A vector of operand literals only (not a pattern: `%k` is not one) goes to
+`Operand.elabVector`. -/
+scoped macro_rules
+  | `(#v[$elems,*]) => do
+    let elems := elems.getElems
+    if elems.isEmpty then Lean.Macro.throwUnsupported
+    let ks ← elems.mapM fun e =>
+      if e.raw.isOfKind ``operandLiteral then pure (⟨e.raw[1]⟩ : Lean.TSyntax `num)
+      else Lean.Macro.throwUnsupported
+    `(operands%[$ks,*])
 
 /-- `n` values in scope (MLIR's SSA values; a block's arguments come first). -/
 abbrev Values (Value : Type) (n : Nat) := Vector Value n
@@ -77,6 +231,9 @@ inductive Terminator (Label : Type) (signature : Label → Nat) (results n : Nat
   /-- Call the edge selected by the key, with the same guarded continuation for every case. -/
   | switchCall (key : Fin n) (cases : List (Nat × Edge Label signature n))
       (cont : Cont Label signature results n)
+  /-- Jump along the first of `cases` whose key holds a value equal to value `value`
+  (`Dialect.equal`): a jump table's jump, its keys its cases' addresses. Stuck if none. -/
+  | switch (value : Fin n) (cases : List (Fin n × Edge Label signature n))
   /-- Jump to the callee, pushing a frame that resumes at `cont`. -/
   | call (callee : Edge Label signature n) (cont : Cont Label signature results n)
   /-- Return the values `values`, with value `tag` if given, to the frame on top of the stack. -/
@@ -98,6 +255,8 @@ and the new store, or `none` if it is stuck. -/
 structure Dialect (Op : Nat → Type) (Value Store : Type) where
   eval : {arity : Nat} → Op arity → Values Value arity → Store → Option (Value × Store)
   truth : Value → Bool
+  /-- Whether two values are equal, for a `switch` (none, by default). -/
+  equal : Value → Value → Bool := fun _ _ => false
   /-- The unsigned dispatch key represented by a value. -/
   key : Value → Nat := fun _ => 0
   /-- `accepts guard tag`: a return tagged `tag` resumes a frame guarded by `guard`. -/
@@ -114,6 +273,7 @@ def Dialect.ofPure {Op : Nat → Type} {Value Store : Type}
     Dialect Op Value Store where
   eval op := Dialect.pureOp (eval op)
   truth := truth
+  equal := fun _ _ => false
 
 /-- A point of a run inside a block's caller chain: a block, its arguments and the store. -/
 structure Location (Value Store Label : Type) (signature : Label → Nat) where
@@ -204,6 +364,10 @@ def Terminator.eval {n : Nat} (dialect : Dialect Op Value Store)
   | .switchCall i cases cont =>
       match cases.lookup (dialect.key scope[i]) with
       | some edge => .call (edge.eval scope store) (cont.eval scope)
+      | none => .stuck
+  | .switch value cases =>
+      match cases.find? (fun c => dialect.equal scope[c.1] scope[value]) with
+      | some (_, edge) => .jump (edge.eval scope store)
       | none => .stuck
   | .call callee cont => .call (callee.eval scope store) (cont.eval scope)
   | .ret returned tag => .returned ⟨scope.select returned, tag.map (scope[·]), store⟩

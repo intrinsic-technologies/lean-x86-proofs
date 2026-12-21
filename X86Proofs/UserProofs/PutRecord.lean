@@ -5,12 +5,12 @@ import X86Proofs.VM.CallSite
 import X86Proofs.VM.EnvAttr
 import X86Proofs.VM.Pcrel
 import X86Proofs.VM.Registry
+import X86Proofs.Refine.Sep.Tactic
 
 /-!
 # `put_record`'s contract
 
-`put_record(dst, src, len)` (`BareMetalLiftExamples/Record`, where it was frozen by
-`userproofs.py add-fn`) writes a record at `dst`: `len` as
+`put_record(dst, src, len)` (from a small bare-metal program) writes a record at `dst`: `len` as
 a little-endian 64-bit word, then the `len` bytes at `src`. Its one block stores RDX at RDI, adds 8
 to RDI and jumps to `memcpy` through a pointer slot in read-only data (`jmp [rip + d]`). `Lifted/`
 is its frozen lift: the slot's relocation is against a symbol of its own, `slot:memcpy` (`pc32`),
@@ -26,11 +26,10 @@ Its contract with its frame (`put_record_satisfies_framed`, its frozen frame aro
   reads (`Slot.LinkedAt.memLoad`, `.loadOk`, `.memLoad_lt`); its address is the relocation's fit
   (`FuncCode.Placed.pcrel_eq_sym`);
 - **`memcpy`'s contract with its frame** (`henv`, its source `memcpy_satisfies_framed`), applied to
-  the jump by `Satisfies.tailFramed`, as `BareMetalLiftExamples/Record/Stage5Proof.lean` does at
-  the pinned binary's image; the jump's registers' shape from the entry's (`abi_shape`), the
-  return's `memcpy`'s.
+  the jump by `Satisfies.tailFramed`, as a proof at one binary's image does; the jump's
+  registers' shape from the entry's (`abi_shape`), the return's `memcpy`'s.
 
-It is that proof at every image and placement (first written in the plan's pilot, R13).
+It is that proof at every image and placement.
 -/
 
 namespace X86Proofs.UserProofs.PutRecord
@@ -162,8 +161,8 @@ theorem put_record_satisfies_framed (img : Image Ram) (π : Placement)
       show fr.rsp.toNat + 8 ≤ fr.rdi.toNat ∨ fr.rdi.toNat + (8 + fr.rdx.toNat) ≤ fr.rsp.toNat
       omega⟩ hat
     (set := [7]) rfl rfl (by decide) (by decide)
-    ⟨⟨memcpyOk_of_recordOk hok fr.rdx, (RangeApart.of_toNat (by omega) (by omega) (by omega) :
-      RangeApart (fr.rdi + 8) fr.rdx.toNat fr.rsp 8)⟩, by abi_shape⟩
+    ⟨⟨memcpyOk_of_recordOk hok fr.rdx, (by sep : RangeApart (fr.rdi + 8) fr.rdx.toNat fr.rsp 8)⟩,
+      by abi_shape⟩
     (fun _ h => by
       rcases List.mem_singleton.1 h with rfl
       exact ⟨_, List.mem_singleton_self _, show fr.rdi.toNat ≤ (fr.rdi + 8).toNat by omega,

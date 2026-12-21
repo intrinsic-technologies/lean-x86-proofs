@@ -6,7 +6,7 @@ import X86Proofs.Instructions.MovStore.Form
 import X86Proofs.Instructions.Mov.Generated.MImm32C7.Decode
 
 /-!
-# Layer 3: store step theorems
+# Store step theorems
 
 A memory operand given by an `AddrMode` `am`; `len` is the instruction length and the operand's
 address is `am.addrAt s len = am.addr s (RIP + len)` (relative to the instruction's end for a
@@ -19,7 +19,9 @@ RIP-relative operand):
   `len = 5 + am.tail.length`.
 - `mov_m8_imm8_step`: `C6 /0 ib` (no prefix, no REX), `len = 3 + am.tail.length`.
 - `mov_m_imm32_prefix_step` (operand size 64 or 32), `mov_m16_imm16_prefix_step`,
-  `mov_m8_imm8_prefix_step`: `C7 /0` / `C6 /0` after any prefix list the scan covers, including an
+  `mov_m8_imm8_prefix_step`: `C7 /0` / `C6 /0` after a prefix list the scan covers (of at most 4,
+  6 and 7 bytes) that scans to address size 64, no LOCK and no REX2 (and, for the first two, to
+  that operand size), including an
   FS/GS segment override (`SegAddrContext`; the store is at `segAddr ctx (am.addrAt s len)`);
   `mov_m_imm32_prefix_a32_step`, `mov_m16_imm16_prefix_a32_step`, `mov_m8_imm8_prefix_a32_step`:
   the same at address size 32 (a `67` prefix; the store at `segAddr ctx (am.addrAt32 s len)`).
@@ -102,7 +104,7 @@ theorem mov_rex_89_memory_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X
     hcode hlow' hdecode (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `mov [mem], r64` (`REX.W 89 /r`, `mod ≠ 3`), for any source of the 16 registers and
+The step of `mov [mem], r64` (`REX.W 89 /r`, `mod ≠ 3`), for any source of the 16 registers and
 any addressing shape `am` (REX.X and REX.B as `am` needs). If the machine is ready to step, the
 instruction is at RIP below 4 GiB, and the 8 bytes at `am.addrAt s len` can be written in place
 (`DataWritable`), one `step` stores the `reg` register (extended by REX.R) there, with
@@ -122,7 +124,7 @@ theorem mov_m64_r64_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.Sta
   mov_rex_89_memory_step s h rex hrex.rexPrefix 64 (.inl rfl) (hrex.operand_size s.DS) reg am hv
     hx hb hcode hlow hw
 
-/-- Layer 3 for `mov [mem], r32` (`REX 89 /r` with W = 0, `mod ≠ 3`): as `mov_m64_r64_step`,
+/-- The step of `mov [mem], r32` (`REX 89 /r` with W = 0, `mod ≠ 3`): as `mov_m64_r64_step`,
 storing the low 4 bytes of the register. -/
 theorem mov_m32_r32_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State σ)
     (h : ReadyToStep s) (rex : UInt8)
@@ -141,7 +143,7 @@ theorem mov_m32_r32_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.Sta
 /-! ### `C7 /0` -/
 
 /--
-Layer 3 for `mov qword [mem], imm32` (`REX.W C7 /0 id`, `mod ≠ 3`), for any addressing shape
+The step of `mov qword [mem], imm32` (`REX.W C7 /0 id`, `mod ≠ 3`), for any addressing shape
 `am` (REX.X and REX.B as `am` needs): the instruction `rex, C7, am.modrm 0, am.tail, imm`,
 `len = 7 + am.tail.length` bytes. If the 8 bytes at `am.addrAt s len` can be written in place,
 one `step` stores the immediate sign-extended to 64 bits there, with `Next_IP` = RIP + `len`.
@@ -202,7 +204,7 @@ theorem mov_m64_imm32_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.S
     (legacyOpcode_of_check _ ⟨by decide, by decide⟩) hcode hlow' hdecode (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `mov word [mem], imm16` (`66 C7 /0 iw`, `mod ≠ 3`), for an addressing shape `am`
+The step of `mov word [mem], imm16` (`66 C7 /0 iw`, `mod ≠ 3`), for an addressing shape `am`
 that needs neither REX.X nor REX.B: the instruction `66, C7, am.modrm 0, am.tail, imm`,
 `len = 5 + am.tail.length` bytes. If the 2 bytes at `am.addrAt s len` can be written in place,
 one `step` stores the immediate there, with `Next_IP` = RIP + `len`.
@@ -264,7 +266,7 @@ theorem mov_m16_imm16_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.S
 /-! ### `C6 /0` -/
 
 /--
-Layer 3 for `mov byte [mem], imm8` (`C6 /0 ib`, `mod ≠ 3`, no prefix), for an addressing shape
+The step of `mov byte [mem], imm8` (`C6 /0 ib`, `mod ≠ 3`, no prefix), for an addressing shape
 `am` that needs neither REX.X nor REX.B: the instruction `C6, am.modrm 0, am.tail, imm`,
 `len = 3 + am.tail.length` bytes. If the byte at `am.addrAt s len` can be written in place,
 one `step` stores the immediate there, with `Next_IP` = RIP + `len`.
@@ -323,11 +325,12 @@ theorem mov_m8_imm8_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.Sta
   exact step_none_legacy0 s _ h 0xC6 _ (legacyOpcode_of_check _ ⟨by decide, by decide⟩) hcode
     hlow' hdecode (hmode.of_cs_lma_eq rfl rfl)
 
-/-! ### Any prefix list (segment overrides) -/
+/-! ### Prefix lists (segment overrides) -/
 
 /--
-Layer 3 for `mov [mem], imm32` (`C7 /0 id`, `mod ≠ 3`) after any prefix list `pre` the prefix
-scan covers that selects operand size `n` (64 or 32), including an FS/GS segment override
+The step of `mov [mem], imm32` (`C7 /0 id`, `mod ≠ 3`) after a prefix list `pre` of at most 4
+bytes that the prefix scan covers and that scans to operand size `n` (64 or 32), address size 64,
+no LOCK and no REX2, including an FS/GS segment override
 (`SegAddrContext`): the instruction `pre ++ C7, am.modrm 0, am.tail, imm`, `len = pre.length + 6 +
 am.tail.length` bytes. If the `n / 8` bytes at the operand's linear address (`segAddr`: the
 offset `am.addrAt s len`, plus the segment's base after an FS/GS prefix) can be written in place,
@@ -393,8 +396,9 @@ theorem mov_m_imm32_prefix_step [Bindings] [MemoryModel σ] [DataModel σ] (s : 
     ((hmode (pre.length + 6 + am.tail.length + 1)).of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `mov word [mem], imm16` (`C7 /0 iw`, `mod ≠ 3`) after any prefix list `pre` the
-prefix scan covers that selects operand size 16, including an FS/GS segment override: as
+The step of `mov word [mem], imm16` (`C7 /0 iw`, `mod ≠ 3`) after a prefix list `pre` of at most 6
+bytes that the prefix scan covers and that scans to operand size 16, address size 64, no LOCK and
+no REX2, including an FS/GS segment override: as
 `mov_m_imm32_prefix_step`, with a 16-bit immediate and `len = pre.length + 4 + am.tail.length`.
 -/
 theorem mov_m16_imm16_prefix_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State σ)
@@ -457,8 +461,9 @@ theorem mov_m16_imm16_prefix_step [Bindings] [MemoryModel σ] [DataModel σ] (s 
     ((hmode (pre.length + 4 + am.tail.length + 1)).of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `mov byte [mem], imm8` (`C6 /0 ib`, `mod ≠ 3`) after any prefix list `pre` the prefix
-scan covers, including an FS/GS segment override: as `mov_m_imm32_prefix_step`, with an 8-bit
+The step of `mov byte [mem], imm8` (`C6 /0 ib`, `mod ≠ 3`) after a prefix list `pre` of at most 7
+bytes that the prefix scan covers and that scans to address size 64, no LOCK and no REX2, including
+an FS/GS segment override: as `mov_m_imm32_prefix_step`, with an 8-bit
 immediate and `len = pre.length + 3 + am.tail.length`.
 -/
 theorem mov_m8_imm8_prefix_step [Bindings] [MemoryModel σ] [DataModel σ] (s : X86.State σ)

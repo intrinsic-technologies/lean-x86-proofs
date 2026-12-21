@@ -213,6 +213,33 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
     Op.eval code (.exec p (fun s => s.RIP = p) (shrR8ClNoRexEffect p len dst) R) args mem = some (⟨1, 0⟩, mem) :=
   Op.eval_exec_rip (by lift_no_mem [shrR8ClNoRexEffect_components])
 
+@[cfg_eval] theorem_by shrMEffect16_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
+    (EffectPart.flag .CF).value (shrMEffect p len 16 am c t) t' = _ := by lift_value [shrMEffect, shrFlags]
+
+@[cfg_eval] theorem_by shrMEffect16_PF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
+    (EffectPart.flag .PF).value (shrMEffect p len 16 am c t) t' = _ := by lift_value [shrMEffect, shrFlags]
+
+@[cfg_eval] theorem_by shrMEffect16_AF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
+    (EffectPart.flag .AF).value (shrMEffect p len 16 am c t) t' = _ := by lift_value [shrMEffect, shrFlags]
+
+@[cfg_eval] theorem_by shrMEffect16_ZF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
+    (EffectPart.flag .ZF).value (shrMEffect p len 16 am c t) t' = _ := by lift_value [shrMEffect, shrFlags]
+
+@[cfg_eval] theorem_by shrMEffect16_SF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
+    (EffectPart.flag .SF).value (shrMEffect p len 16 am c t) t' = _ := by lift_value [shrMEffect, shrFlags]
+
+@[cfg_eval] theorem_by shrMEffect16_OF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
+    (EffectPart.flag .OF).value (shrMEffect p len 16 am c t) t' = _ := by lift_value [shrMEffect, shrFlags]
+
+@[cfg_eval ↓] theorem_by shrMEffect16_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t : X86.State σ) :
+    (applyWrites t (shrMEffect p len 16 am c t).writes).external = _ := by lift_value [shrMEffect, shrFlags]
+
+@[cfg_eval ↓] theorem_by shrMEffect16_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (shrMEffect p len 16 am c) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [shrMEffect, shrFlags]
+  · simp only [shrMEffect_components]; rfl
+
 @[cfg_eval] theorem_by shrMEffect32_CF {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (t t' : X86.State σ) :
     (EffectPart.flag .CF).value (shrMEffect p len 32 am c t) t' = _ := by lift_value [shrMEffect, shrFlags]
 
@@ -266,6 +293,15 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
   rewrite [Op.eval_exec_store fun _ => ?_]
   · lift_value [shrMEffect, shrFlags]
   · simp only [shrMEffect_components]; rfl
+
+@[cfg_eval ↓] theorem_by shrMClEffect16_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t : X86.State σ) :
+    (applyWrites t (shrMClEffect p len 16 am t).writes).external = _ := by lift_value [shrMClEffect, shrMEffect, shrFlags]
+
+@[cfg_eval ↓] theorem_by shrMClEffect16_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (am : AddrMode) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (shrMClEffect p len 16 am) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [shrMClEffect, shrMEffect, shrFlags]
+  · simp only [shrMClEffect_components]; rfl
 
 @[cfg_eval ↓] theorem_by shrMClEffect32_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t : X86.State σ) :
     (applyWrites t (shrMClEffect p len 32 am t).writes).external = _ := by lift_value [shrMClEffect, shrMEffect, shrFlags]

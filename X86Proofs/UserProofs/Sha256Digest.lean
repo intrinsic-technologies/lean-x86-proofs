@@ -4,11 +4,12 @@ import X86Proofs.UserProofs.Memset
 import X86Proofs.VM.Refine.CallChain
 import X86Proofs.VM.EnvAttr
 import X86Proofs.VM.Registry
+import X86Proofs.Refine.Sep.Tactic
 
 /-!
 # `sha256Digest`'s contract with its frame
 
-`sha256Digest(data, len, out)` (frozen by `userproofs.py add-fn`) hashes the `len` bytes at `data`
+`sha256Digest(data, len, out)` (from a SHA-256 implementation) hashes the `len` bytes at `data`
 into the 32 bytes at `out`. Its 11 blocks, with a frame of 0x138 bytes:
 
 - block 0: the state's initial words, the block count and the buffer's position stored in its
@@ -34,10 +35,10 @@ and the floating-point controls restored and the registers' shape (`AbiShape`), 
   `memset_satisfies_framed`), which give the ABI's shape back at their returns: a frame contract
   says nothing else of the registers its callee clobbers, and the next call's entry needs RCX, R8
   and R9 64 bits wide;
-- the compression function's contract, `sha256CompressSpec`: Sha2's `fn_10b4e0`'s frame around a
-  core that reads the blocks it is given and writes only the 32 bytes of state at RDI, with the
-  ABI's shape. No registered contract provides it (no `source`), so a binary that recalls
-  `sha256Digest` leaves it as a hypothesis of the instance in `M.Specs`;
+- the compression function's contract, `sha256CompressSpec`: a frame (`sha256CompressFrame`)
+  around a core that reads the blocks it is given and writes only the 32 bytes of state at RDI,
+  with the ABI's shape. No registered contract provides it (no `source`), so a binary with the
+  registered `sha256Digest`'s code leaves it as a hypothesis of the instance in `M.Specs`;
 - the two slots linked (`hlinked`): each call through one reads its 8 bytes, which are the image's
   (`ReadOnlyIn`, kept by every call, `Satisfies.framed_readOnly`).
 
@@ -53,7 +54,7 @@ shape itself `x86_call` passes across each call): `run10` (block 10 and the retu
 the compression function's contract to state its result (a specification of SHA-256's compression,
 assumed like the frame contract here), the state's and the buffer's bytes tracked across the calls
 (`memcpyCore`'s and `memsetCore`'s posts already state theirs, as `memCopy` and `memFill`; the
-stack's bytes through each call's write frame, C6's fields), and the padding's arithmetic. The
+stack's bytes through each call's write frame), and the padding's arithmetic. The
 frame contract needs none of it.
 -/
 
@@ -63,8 +64,8 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG X86Proofs.Lift X86P
 open X86Proofs.UserProofs.Memcpy (MemcpyOk memcpyCore)
 open X86Proofs.UserProofs.Memset (MemsetOk memsetCore)
 
-/-- The compression function's frame, assumed: Sha2's `fn_10b4e0`'s (`LiftTesting/Sha2`, its
-`Fn.fn_10b4e0.frameInfo`): 0x150 bytes of stack below its return address, the callee-saved
+/-- The compression function's frame, assumed (as the frame analysis finds it in the SHA-256
+implementation): 0x150 bytes of stack below its return address, the callee-saved
 registers and the floating-point controls kept. `sha256Digest`'s own stack bound (0x290) is its
 frame, its return address and this. -/
 def sha256CompressFrame : FrameInfo where
@@ -288,10 +289,9 @@ theorem memsetPre {code : CodeMap} {mem : Ram} {fr : Activation} {p : BitVec 8}
   have hl := hwin.readable.low
   have hx := xor63 hp
   rw [hx]
-  have hw := hwin.sub (a := fr.rsp - 312 + BitVec.setWidth 64 p + 1) (n := 63 - p.toNat)
-    (by bv_omega) (by bv_omega)
-  exact ⟨⟨hw.readable.low, hw.readable.present, hw.tables, hw.notCode⟩,
-    RangeApart.of_toNat (by bv_omega) (by bv_omega) (by bv_omega)⟩
+  have hw : Refine.Writable code mem (fr.rsp - 312 + BitVec.setWidth 64 p + 1) (63 - p.toNat) := by
+    sep
+  exact ⟨⟨hw.readable.low, hw.readable.present, hw.tables, hw.notCode⟩, by sep⟩
 
 set_option hygiene false in
 /-- Block 5's run from the store `m` at its entry (its `rep movsq`, its `0x80` byte at `p`, its call
@@ -328,7 +328,7 @@ local macro "b5_run " m:term:max : tactic => `(tactic| (
     rfl
   clear hmem
   -- the load's value made opaque: without it the kernel, comparing the copy's arguments, recurses
-  -- too deep checking the proof (24 GB), although the copy itself is opaque to it (`Lift/Rep.lean`)
+  -- too deep checking the proof, although the copy itself is opaque to it (`Lift/Rep.lean`)
   obtain ⟨r13, hr13⟩ : ∃ v : BitVec 64,
       memLoad (memCopy $m (fr.rsp - 312) (fr.rsp - 144) 104) (fr.rsp - 216) 64 = v := ⟨_, rfl⟩
   simp only [hr13] at hargs
@@ -496,14 +496,10 @@ theorem run4 {img : Image Ram} {π : Placement}
   x86_call hcpy
   case hretLow => exact hplaced.pc_lt hcode (j := 40) (b := 0x48) (by kernel_rfl)
   case pre.refine_1 =>
-    exact ⟨memcpyOk_of (Refine.Readable.sub (b := fr.rdi) (len := fr.rsi.toNat) (by assumption)
-        (by refine_arith) (by refine_arith))
-      (Refine.Writable.sub (b := fr.rsp - 656) (len := 656) (by assumption) (by refine_arith)
-        (by refine_arith))
+    exact ⟨memcpyOk_of (by sep) (by sep)
       (by rcases hapIn with h | h
           · exact .inl (by refine_arith)
-          · exact .inr (by refine_arith)),
-      RangeApart.of_toNat (by refine_arith) (by refine_arith) (by refine_arith)⟩
+          · exact .inr (by refine_arith)), by sep⟩
   case apart =>
     intro r hr
     simp only [memcpyCore, List.mem_singleton] at hr
@@ -591,10 +587,7 @@ theorem sha256Digest_satisfies_framed (img : Image Ram) (π : Placement)
     x86_call hcmpR
     case hretLow => exact hplaced.pc_lt hcode (j := 35) (b := 0x44) (by kernel_rfl)
     case pre.refine_1 =>
-      exact ⟨Refine.Writable.sub (b := fr.rsp - 656) (len := 656) (by assumption) (by refine_arith)
-          (by refine_arith),
-        Refine.Readable.sub (b := fr.rdi) (len := fr.rsi.toNat) (by assumption) (by refine_arith)
-          (by refine_arith), .inr (by refine_arith)⟩
+      exact ⟨by sep, by sep, .inr (by refine_arith)⟩
     case apart =>
       intro r hr
       simp only [sha256CompressCore, List.mem_singleton] at hr
@@ -625,11 +618,7 @@ theorem sha256Digest_satisfies_framed (img : Image Ram) (π : Placement)
     x86_call hcpyR
     case hretLow => exact hplaced.pc_lt hcode (j := 24) (b := 0x44) (by kernel_rfl)
     case pre.refine_1 =>
-      exact ⟨memcpyOk_of (Refine.Readable.sub (b := fr.rdi) (len := fr.rsi.toNat) (by assumption)
-          (by refine_arith) (by refine_arith))
-        (Refine.Writable.sub (b := fr.rsp - 656) (len := 656) (by assumption) (by refine_arith)
-          (by refine_arith)) (by refine_arith),
-        RangeApart.of_toNat (by refine_arith) (by refine_arith) (by refine_arith)⟩
+      exact ⟨memcpyOk_of (by sep) (by sep) (by refine_arith), by sep⟩
     case apart =>
       intro r hr
       simp only [memcpyCore, List.mem_singleton] at hr

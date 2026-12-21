@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcodes `0F 90`–`0F 9F`: `SETcc r/m8`
 
 The one place that looks inside lean-x86's opcode-`90` decoder (`Decode_Legacy_1_Opcode_90`) and
-its form selection (`Select_Legacy_1_Opcode_90`), architecture rule 5. The decoders of `91`–`9F`
+its form selection (`Select_Legacy_1_Opcode_90`). The decoders of `91`–`9F`
 and their forms (`SETNO_GPR8`, …) are copies of these, equal by `rfl`, and `Decode_Legacy_1`
 hands each the opcode byte, whose low four bits the form takes as the condition; so
 `decodeLegacy1_run_of_setccOpcode` (`Step/Escape.lean`) dispatches all sixteen to the `90` decoder,

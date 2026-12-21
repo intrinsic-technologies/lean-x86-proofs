@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F A4`: `SHLD r/m, r, imm8`
 
 The one place that looks inside lean-x86's opcode-`A4` decoder (`Decode_Legacy_1_Opcode_A4`) and its
-form selection (`Select_Legacy_1_Opcode_A4`), architecture rule 5. The selection depends only on
+form selection (`Select_Legacy_1_Opcode_A4`). The selection depends only on
 `mod`: the register form (`mod = 3`, `SHLD_GPRv_GPRv_IMMb`, `Instructions/Shld/Generated/RRImm8`)
 and the memory form (`SHLD_MEMv_GPRv_IMMb`, `Instructions/Shld/Generated/MRImm8`). The forms fetch
 the immediate themselves. For each, a `selectLegacy1OpcodeA4_run_of_…` lemma gives the form the

@@ -7,7 +7,7 @@ import X86Proofs.Core.Gpr
 `BSF DEST, SRC` (bit scan forward): for a non-zero source, `ZF ← 0` and `DEST` is the index of
 the lowest set bit (`temp ← 0; WHILE Bit(SRC, temp) = 0 DO temp ← temp + 1; DEST ← temp`,
 `lowestSetBit`). For a zero source, `ZF ← 1` and `DEST` is undefined; lean-x86 follows the
-SDM's 092 note that the destination is then left unchanged (`Operations.BSF` returns, with the
+SDM's note that the destination is then left unchanged (`Operations.BSF` returns, with the
 result, whether to write it: `x != 0`; the form skips the write otherwise), and draws
 the discarded result from its oracle (`n` bits). The SDM leaves CF, OF, SF, AF and PF undefined;
 lean-x86 clears CF, OF, SF and AF and sets PF to the even parity of the whole source
@@ -30,6 +30,18 @@ def bitScanFlags {n : Nat} (x : BitVec n) : StatusFlags :=
 non-zero `x`). -/
 def bsfSpec {n : Nat} (x : BitVec n) : BitVec n × StatusFlags :=
   (BitVec.ofNat n (lowestSetBit x), bitScanFlags x)
+
+/-- BSF of `x` writes its destination: `x` is not zero. `F3 0F BC` is BSF on lean-x86's processor
+(x86-64-v1, no BMI1) and TZCNT on one with BMI1, which for a zero source writes the operand's width
+where BSF keeps the destination; for a source not zero both write the lowest set bit's index. Its
+steps behind `F3` are stated under this side condition, which the lifted IR's guard checks
+(`DivPre`, `X86Proofs/Lift/Div.lean`). -/
+def BsfDefined {n : Nat} (x : BitVec n) : Prop :=
+  x ≠ 0
+
+/-- Whether BSF writes its destination is decided (the lifted IR's guard computes it). -/
+instance {n : Nat} (x : BitVec n) : Decidable (BsfDefined x) :=
+  inferInstanceAs (Decidable (_ ≠ _))
 
 /-- The destination register after a bit scan of `x` at `n` bits with result `r`: unchanged for a
 zero `x`, else `r` written at `n` bits (`mergeGPR`: zero-extended at 32 bits, merged into `old` at

@@ -51,8 +51,8 @@ is fixed for the activation, so a register that changes from one iteration to th
 there; a loop needs the per-visit parameters `Params`, as a layout's labels have. A ranked
 invariant is not an `Inv` with a rank for that reason.
 
-`BareMetalLiftExamples/Fib/Ranked.lean` proves `fib`'s contract (`Spec.contract`) through one, its
-loop's rank the iterations left, each label by one `x86_ranked`.
+A function with a loop has its contract proved through a ranked invariant (for example a Fibonacci
+function: its loop's rank the iterations left, each label by one `x86_ranked`).
 -/
 
 namespace X86Proofs.VM

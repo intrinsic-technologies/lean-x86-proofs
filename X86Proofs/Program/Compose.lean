@@ -78,7 +78,7 @@ the precondition over (`Carry.run`):
   address function that reads only what `Obs` sees, `AddrObs`, shown by unfolding it,
   `@[x86_addr]`), and the shapes with facts of their own (`SsePre`, `MmxPre`, `X87Pre`,
   `MxcsrPre`, `LockedRmwPre`, `PopfqPre`, `CpuidPre`, the string preconditions, …);
-- a structure without a lemma (a generated `REP` precondition, `EnterL1Pre`, …) or a conjunction
+- a structure without a lemma (a `REP` precondition, `EnterL1Pre`, …) or a conjunction
   (`CallPre`, `PushMemPre`, `LoopePre`, …) is split into its fields, each carried over in turn;
   a `∀` is introduced and a definition (an instruction's `…Ok` predicate) unfolded.
 
@@ -91,8 +91,8 @@ precondition does not state; it is left as a goal about the start state.
 
 The carry-over lemmas also serve by hand (`SegLoadPre.of_holds`, `X87Pre.of_holds`, …), and
 `x86_of_holds h ho` proves a new one (`Carry.run` with the lemma's own hypotheses).
-`X86ProofsExamples/{StackFrame,AddCarry,SseXor,ScalarAdd,RepMovsbXor,StackProtector}.lean`
-chain without side goals.
+Small programs (a stack frame, an add with carry, an SSE xor, a scalar add, a `rep movsb` then
+xor, a stack protector) chain so without side goals.
 -/
 
 namespace X86Proofs

@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F BF`: `MOVSX r, r/m16`
 
 The one place that looks inside lean-x86's opcode-`BF` decoder (`Decode_Legacy_1_Opcode_BF`) and its
-form selection (`Select_Legacy_1_Opcode_BF`), architecture rule 5. The register form (`mod = 3`,
+form selection (`Select_Legacy_1_Opcode_BF`). The register form (`mod = 3`,
 `MOVSX_GPRv_GPR16`, `Instructions/Movsx/Generated/RR16`) takes the operand size from the context;
 with a memory operand there is one form per destination size (`Instructions/Movsx/Generated/RM16`),
 chosen by REX.W and the `66` prefix: `MOVSX_GPR64_MEMw_0` (REX.W), `MOVSX_GPR32_MEMw_0` (neither),

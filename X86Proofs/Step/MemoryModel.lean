@@ -8,9 +8,9 @@ import X86Proofs.Step.MemoryLayout
 /-!
 # The memory model: what the library's lemmas for any machine ask of memory
 
-lean-x86 runs one generated instruction semantics over two machines: the bare machine (`Ram`, the
-generated page walk over page tables in RAM) and a LinuxUser process (`KernelData`, a lookup in
-the process's address space). The generated code is the same; what differs is the translation a
+lean-x86 runs one instruction semantics over two machines: the bare machine (`Ram`, the hardware
+page walk over page tables in RAM) and a LinuxUser process (`KernelData`, a lookup in the
+process's address space). The instruction code is the same; what differs is the translation a
 memory access goes through and the memory it reaches.
 
 `MemoryModel σ` is the interface between the two. A lemma stated for any memory `σ` with a
@@ -18,7 +18,7 @@ memory access goes through and the memory it reaches.
 (`Step/Fetch.lean` for `Ram`, `LinuxUserProofs` for `KernelData`). The laws are stated at the last
 point where the two machines differ: the stages of one access that go through translation.
 
-So far the class covers instruction fetch:
+The class covers instruction fetch:
 
 - `MemoryModel.ModelReady s`: the model's own facts of a state ready to step, from which the
   fetch facts follow at the state `Fetch_And_Execute` starts from (`modelReady_fetchReady`), and
@@ -174,8 +174,9 @@ variable {σ : Type} [PhysicalMemory σ] [Bindings] [Translate_Linear_To_Physica
   [Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
 
 -- The proof of `memFetch_run_imm` for one size: `nb` bytes, `n` bits. `Mem_Fetch`'s checks, the
--- loop (`specM_forIn_range'_run`, one `memFetch_byte_stages` per byte; byte 0 also records the physical
--- address and memory type for the trace), then the trace and the read of the assembled value.
+-- loop (`specM_forIn_range'_run`, one `MemoryModel.fetchByte` per byte; byte 0 also records the
+-- physical address and memory type for the trace), then the trace and the read of the assembled
+-- value.
 set_option hygiene false in
 local macro "fetch_tac " nb:num n:num : tactic => `(tactic| (
     unfold Mem_Fetch

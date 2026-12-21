@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `90`: `NOP`, `XCHG r8, rAX`, `PAUSE`
 
 The one place that looks inside lean-x86's opcode-`90` decoder (`Decode_Legacy_0_Opcode_90`) and its
-form selection (`Select_Legacy_0_Opcode_90`), architecture rule 5. `90` has no ModRM byte; the
+form selection (`Select_Legacy_0_Opcode_90`). `90` has no ModRM byte; the
 selection picks `XCHG_GPRv_OrAX_0` with REX.B (`xchg r8, rAX`, `Instructions/Xchg/Generated/Acc`),
 `NOP_90` without REX.B (`Instructions/Nop`), each without a REP prefix, and `PAUSE` after `F3`
 (`Instructions/Pause`). The decoder lemmas run it to the call of the form at `ip + 1`.

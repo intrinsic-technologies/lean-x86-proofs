@@ -7,6 +7,6 @@ import X86Proofs.UserProofs.Zero16.Lifted.Frames
 /-!
 # `zero16`, lifted and frozen
 
-The modules of `zero16`'s frozen lift (`tools/userproofs`): its definitions, step equations,
+The modules of `zero16`'s frozen lift: its definitions, step equations,
 certificate at every placement, frame and fragment of its code.
 -/

@@ -28,8 +28,8 @@ and the induction is on it, at the level of contracts:
   (`VM/Env.lean`, `HoldsBelow`) are such a hypothesis, and `Satisfies.of_ranked_list` closes a
   group of ranked steps.
 
-`X86ProofsExamples/VM/RankedEvenOdd.lean` proves `even`'s contract (mutual recursion with `odd`) by
-`Satisfies.of_ranked`, its rank the argument, and both contracts by `Satisfies.of_ranked_family`.
+For a mutually recursive pair (`even` calling `odd` and back), `even`'s contract follows from
+`Satisfies.of_ranked`, its rank the argument, and both contracts from `Satisfies.of_ranked_family`.
 -/
 
 namespace X86Proofs.VM

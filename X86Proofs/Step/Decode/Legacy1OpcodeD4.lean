@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F D4`: `PADDQ`
 
 The one place that looks inside lean-x86's opcode-`D4` decoder (`Decode_Legacy_1_Opcode_D4`) and its
-form selection (`Select_Legacy_1_Opcode_D4`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_D4`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PADDQ_XMMdq_XMMdq` for `mod = 3` and `PADDQ_XMMdq_MEMdq` otherwise
 (`Instructions/Paddq/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Paddq/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeD4_run_of_…` lemma gives

@@ -1,5 +1,6 @@
 import X86Proofs.Lift.Footprint
 import X86Proofs.Instructions.Bt.Generated.Imm8.Triple
+import X86Proofs.Instructions.Bt.Generated.MImm8.Triple
 import X86Proofs.Instructions.Bt.Generated.RR.Triple
 import X86Proofs.Instructions.Bt.Operation
 
@@ -72,5 +73,38 @@ theorem btR64Imm8Effect_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (l
     ∀ f ∈ ([.CF] : List StatusFlag),
       FlagFresh (σ := σ) [] (btR64Imm8Effect p len dst imm) f := by
   lift_fresh [btR64Imm8Effect, btFlags]
+
+theorem btM16Imm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    EffectFootprint (σ := σ) p (btM16Imm8Effect p len am imm) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal btM16Imm8Effect_local, by lift_reads [btM16Imm8Effect, btFlags], by lift_closed, by lift_params,
+    by lift_components [btM16Imm8Effect_components]⟩
+
+theorem btM16Imm8Effect_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    ∀ f ∈ ([.CF] : List StatusFlag),
+      FlagFresh (σ := σ) [] (btM16Imm8Effect p len am imm) f := by
+  lift_fresh [btM16Imm8Effect, btFlags]
+
+theorem btM32Imm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    EffectFootprint (σ := σ) p (btM32Imm8Effect p len am imm) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal btM32Imm8Effect_local, by lift_reads [btM32Imm8Effect, btFlags], by lift_closed, by lift_params,
+    by lift_components [btM32Imm8Effect_components]⟩
+
+theorem btM32Imm8Effect_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    ∀ f ∈ ([.CF] : List StatusFlag),
+      FlagFresh (σ := σ) [] (btM32Imm8Effect p len am imm) f := by
+  lift_fresh [btM32Imm8Effect, btFlags]
+
+theorem btM64Imm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    EffectFootprint (σ := σ) p (btM64Imm8Effect p len am imm) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal btM64Imm8Effect_local, by lift_reads [btM64Imm8Effect, btFlags], by lift_closed, by lift_params,
+    by lift_components [btM64Imm8Effect_components]⟩
+
+theorem btM64Imm8Effect_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    ∀ f ∈ ([.CF] : List StatusFlag),
+      FlagFresh (σ := σ) [] (btM64Imm8Effect p len am imm) f := by
+  lift_fresh [btM64Imm8Effect, btFlags]
 
 end X86Proofs.Lift

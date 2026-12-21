@@ -39,7 +39,7 @@ instruction state, the effect writes no byte of the program's code (`Effect.Avoi
 byte it writes is present (`WritesPresent`). An indirect call's or jump's precondition fixes its
 target (`GoesTo`), and a `rep` string instruction's effect is its whole loop (`Lift/Rep.lean`).
 `expect` is stuck unless its operand is `v`. `cut p` is always stuck: it ends a block at an
-instruction `p` the generator does not lift (`cutBlock`, `tools/lift --partial`), so whoever proves
+instruction `p` that is not lifted (`cutBlock`), so whoever proves
 an execution shows that it never gets there. A stuck operation makes the block stuck, so the
 machine's simulation of the VM asks nothing of it (`VM/Simulation.lean`): every safety condition of
 the machine is a guard here, and the simulation needs no input from a downstream proof. Whoever
@@ -148,7 +148,7 @@ inductive OpOn (σ : Type) : Nat → Type where
       (reads : List Reg) : OpOn σ reads.length
   /-- Stuck unless the operand is `v`. -/
   | expect (v : Value) : OpOn σ 1
-  /-- The instruction at `p`, which the generator does not lift: stuck. -/
+  /-- The instruction at `p`, which is not lifted: stuck. -/
   | cut (p : BitVec 64) : OpOn σ 0
 
 /-- The lifted IR's operations on the bare machine. -/
@@ -274,6 +274,7 @@ same value. -/
 noncomputable def dialect [WriteGuard σ] (code : CodeMap) : Dialect (OpOn σ) Value σ where
   eval op args mem := op.eval code args mem
   truth := Value.truth
+  equal := fun a b => decide (a = b)
   key v := (v.get 64).toNat
   accepts guard tag := decide (guard = tag)
 
@@ -283,7 +284,7 @@ export OpOn (const pure out exec expect cut eval)
 
 end Op
 
-/-- The rest of a block from an instruction at `p` that the generator does not lift, whatever its
+/-- The rest of a block from an instruction at `p` that is not lifted, whatever its
 labels' signature `sig`: stuck (the return after the `cut` operation is never reached). -/
 def cutBlock {Label : Type} {sig : Label → Nat} {n : Nat} (p : BitVec 64) :
     Block (OpOn σ) Label sig Reg.count n :=

@@ -3,11 +3,11 @@ import Lean
 /-!
 # The registry's records
 
-A proof library ships lifted functions and the contracts it proves of them.
-The attributes
+A proof library ships lifted functions and the contracts it proves of them
+. The attributes
 `@[vm_fn]` and `@[vm_spec]` (`VM/Registry.lean`) record them in the environment as the records
 here, and `lake exe lift-registry <Lib>` (`VM/LiftRegistry.lean`) writes them as the library's
-registry, the JSON file the generator reads (`lift.py --registry`).
+registry, a JSON file.
 
 This module depends on nothing of the VM, so that the executable does not compile the library: it
 imports the library's root module and reads these records from the environment.
@@ -20,8 +20,7 @@ imports the library's root module and reads these records from the environment.
   `SatisfiesK`, the spec (and the kernel relation) printed with full names, and the theorem's
   binders by kind (`HypRecord`: the image, the placement, the function's entry, its placement in
   the code, its fragment linked (`linked`) and holding (`env`, also a ranked step's below its
-  rank), a ranked step's rank (`rank`), a callee's contract (`callee`, the registry's format 1
-  before fragments), anything else).
+  rank), a ranked step's rank (`rank`), a callee's contract (`callee`), anything else).
 - `EnvRecord`: a `@[vm_env "f"]` fragment (`VM/Env.lean`, `VM/EnvAttr.lean`): the declaration,
   the function, whether it is the function's frozen one (of its code) or a theorem's, its callees
   (`CalleeRecord`: symbol, signature, the registered contract assumed, whether it is ranked), slots
@@ -107,8 +106,8 @@ structure HypRecord where
   spec : Option String := none
   type : Option String := none
   env : Option EnvRecord := none
-  /-- The exact lifted declaration required by a foreign entry premise. -/
-  entryDecl : Option Name := none
+  /-- The heads of a foreign entry's lift, from its outermost alias inward. -/
+  entryDecls : List Name := []
   deriving Inhabited, Repr
 
 /-- A `@[vm_spec]` contract: the theorem, the function, `Satisfies` or `SatisfiesK`, the spec and
@@ -120,6 +119,7 @@ structure SpecRecord where
   spec : String
   kernel : Option String
   hyps : Array HypRecord
+  ownEntries : List (List Name)
   deriving Inhabited, Repr
 
 /-- The `@[vm_fn]` records of an environment. -/
@@ -199,32 +199,45 @@ def EnvRecord.json (e : EnvRecord) : Json :=
       Json.mkObj [("sym", Json.str s), ("bytes", Json.str (hexBytes b))]))] ++
     (if e.callsDeployment then [("callsDeployment", Json.bool true)] else []))
 
+/-- The first registered declaration along an entry's alias chain. An unregistered foreign
+entry keeps its syntactic head so that the missing lift can be diagnosed. -/
+def entryDecl? (names : List Name) (isLift : Name → Bool) : Option Name :=
+  names.find? isLift <|> names.head?
+
 /-- A binder of a contract as JSON. -/
-def HypRecord.json (h : HypRecord) : Json :=
+def HypRecord.json (h : HypRecord) (isLift : Name → Bool := fun _ => false) : Json :=
   Json.mkObj ([("kind", Json.str h.kind), ("explicit", Json.bool h.explicit)] ++
     (h.fn.map fun s => [("fn", Json.str s)]).getD [] ++
-    (h.entryDecl.map fun n => [("entryDecl", Json.str n.toString)]).getD [] ++
+    ((entryDecl? h.entryDecls isLift).map fun n => [("entryDecl", Json.str n.toString)]).getD [] ++
     (h.contract.map fun s => [("contract", Json.str s)]).getD [] ++
     (h.spec.map fun s => [("spec", Json.str s)]).getD [] ++
     (h.type.map fun s => [("type", Json.str s)]).getD [] ++
     (h.env.map fun e => [("env", e.json)]).getD [])
 
 /-- A contract as JSON. -/
-def SpecRecord.json (s : SpecRecord) : Json :=
+def SpecRecord.json (s : SpecRecord) (isLift : Name → Bool := fun _ => false) : Json :=
   Json.mkObj [("theorem", Json.str s.thm.toString), ("contract", Json.str s.contract),
     ("spec", Json.str s.spec), ("kernel", optJson s.kernel),
-    ("hyps", Json.arr (s.hyps.map HypRecord.json))]
+    ("hyps", Json.arr (s.hyps.map (·.json isLift)))]
 
 /-- A function's record as JSON, with its step equations, its frame and its lockstep at every
 placement as the environment declares them beside its `LiftedFn` (`b<k>_eval`, `frameInfo`,
-`funcInstrs`: `instrs` only when it has one, `tools/lift/generic.py`), and its contracts. -/
-def FnRecord.json (env : Environment) (specs : Array SpecRecord) (f : FnRecord) : Json :=
+`funcInstrs`: `instrs` only when it has one), and its contracts. -/
+def FnRecord.json (env : Environment) (specs : Array SpecRecord) (f : FnRecord)
+    (uniqueSymbol := true) (isLift : Name → Bool := fun _ => false) : Json :=
+  let matching := specs.filter fun s =>
+    (s.fn == f.name &&
+      (if s.ownEntries.isEmpty then uniqueSymbol
+       else s.ownEntries.all fun names => entryDecl? names isLift == some f.decl)) ||
+    (s.fn != f.name && !s.ownEntries.isEmpty &&
+      s.ownEntries.all fun names => entryDecl? names isLift == some f.decl)
   let ns := f.decl.getPrefix
   let evals := (List.range f.code.blocks.length).filterMap fun k =>
     let n := ns ++ Name.mkSimple s!"b{k}_eval"
     if env.contains n then some (Json.str n.toString) else none
   let frame := ns ++ `frameInfo
   let instrs := ns ++ `funcInstrs
+  let expiry := ns ++ `blocks_expiry
   Json.mkObj ([("name", Json.str f.name), ("fn", Json.str f.decl.toString),
     ("module", Json.str f.module.toString), ("memory", Json.str f.memory),
     ("lifter", optJson f.lifter),
@@ -232,14 +245,19 @@ def FnRecord.json (env : Environment) (specs : Array SpecRecord) (f : FnRecord) 
     ("code", f.code.json), ("eval", Json.arr evals.toArray),
     ("frame", if env.contains frame then Json.str frame.toString else Json.null)] ++
     (if env.contains instrs then [("instrs", Json.str instrs.toString)] else []) ++
-    [("specs", Json.arr ((specs.filter (·.fn == f.name)).map SpecRecord.json))])
+    (if env.contains expiry then [("expiry", Json.str expiry.toString)] else []) ++
+    [("specs", Json.arr (matching.map (·.json isLift)))])
 
 /-- The registry of the library `lib`, from an environment that imports it: every `@[vm_fn]`
 function with its contracts (`@[vm_spec]`), in the order they were declared. -/
-def json (env : Environment) (lib : Name) : Json :=
+def json (env : Environment) (lib : Name) (ownedOnly := false) : Json :=
   let fns := allEntries fnExt env
+  let owned := fns.filter fun f => !ownedOnly || lib.isPrefixOf f.module
   let specs := allEntries specExt env
+  let registered := NameSet.ofArray (fns.map (·.decl))
   Json.mkObj [("format", (1 : Nat)), ("library", Json.str lib.toString),
-    ("functions", Json.arr (fns.map (FnRecord.json env specs)))]
+    ("functions", Json.arr (owned.map fun f =>
+      let unique := !fns.any fun other => other.name == f.name && other.decl != f.decl
+      f.json env specs unique registered.contains))]
 
 end X86Proofs.VM.Registry

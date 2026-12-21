@@ -1,4 +1,4 @@
-/- Frozen by tools/userproofs/userproofs.py from tools/lift/lift.py's lift (lean-x86-proofs ecb9714ca128); not regenerated. -/
+/- A frozen lift. -/
 
 import X86Proofs.VM.Frame
 import X86Proofs.VM.Table

@@ -13,7 +13,7 @@ the theorem that its output is the expression's value (`circuit_eq`).
 
 The circuit is built through a `Builder`, the gates of some type of wires, so that one definition
 (`bit`, `pred`, `formula`) gives both the kernel's term (wires are `Bool`s, `Builder.eval`) and the
-tactic's own copy of it (wires are expressions). `Folded` is the builder that folds constants: a
+tactic's own copy of it (wires are expressions). `folded` is the builder that folds constants: a
 wire is a constant, a wire of the builder under it or the negation of one, so that a constant or a
 double negation costs no gate.
 
@@ -445,9 +445,8 @@ another (`c + i` under a shift) stays a term, so the kernel's cache misses each 
 subexpression that is reached in more than one way, and evaluates it again (exponentially often in
 the depth of a circuit of shared shifted subexpressions). The definitions below compute the same
 wires with the recursors, `casesOn` and `Nat.blt`, and pass every computed index as a literal
-(`lit`). The `reverseBits_twice` benchmark reverses a 32-bit word twice using shifts and masks.
-Using literal indices reduced its measured kernel check time from 9.2 s to 0.08 s. Each definition
-below is proved equal to its counterpart above, so `circuit_eq` uses the soundness proved there.
+(`lit`). Each definition below is proved equal to its counterpart above, so `circuit_eq` uses the
+soundness proved there.
 -/
 
 namespace Rec

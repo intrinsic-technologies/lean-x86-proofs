@@ -2,7 +2,7 @@ import X86Proofs.Program.ReadWrite.Stack
 import X86Proofs.Instructions.Branch.Form
 
 /-!
-# Layer 2: CALL and RET forms
+# CALL and RET forms
 
 lean-x86's near call (`Operations.CALL_NEAR`) computes the target, asks whether the CET shadow
 stack is on (`isShadowStackEnabled_run`: no), checks the target (`Check_New_RIP`:
@@ -20,7 +20,7 @@ Results:
 
 Operation lemmas: `call_operation_rel` (relative, `E8`), `call_operation_abs` (absolute, indirect:
 `FF /2`), `ret_operation`, and `ret_imm_operation` (`C2 iw`: RSP := RSP + 8 + `imm`, the state
-`retImmState`; for the generated `Instructions/Ret`). Form lemmas: `call_rel32_form` (`E8 rel32`),
+`retImmState`; for `Instructions/Ret`). Form lemmas: `call_rel32_form` (`E8 rel32`),
 `call_r_form` (`FF /2` register), `call_m_seg_form` (`FF /2` memory; the address
 computation as a hypothesis, any segment, the pointer read at its linear address, as for
 `mov_r_m_form`) and `call_m_form` (its flat-segment case), `ret_form` (`C3`).
@@ -335,7 +335,7 @@ theorem ret_imm_operation_data [Bindings] [MemoryModel σ] [DataModel σ] [Stack
   spec_bind_with (rsp_run _)
   exact (rspWrite_run _ _).trans rfl
 
-/-- Layer 2 for `CALL_NEAR_RELBRd` (`E8 rel32`), on any machine with a data and a stack model:
+/-- The form of `CALL_NEAR_RELBRd` (`E8 rel32`), on any machine with a data and a stack model:
 `ip` is the address of the displacement. If fetching it returns `disp` and leaves `v`, the form
 pushes `ip + 4` and branches to `ip + 4 + sext disp`. -/
 theorem call_rel32_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ]
@@ -359,7 +359,7 @@ theorem call_rel32_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel �
   exact call_operation_rel_data _ ctx _ (DataModel.dataReady_of_fixedPart h rfl rfl) hss
     (hmode.of_cs_lma_eq rfl rfl) htarget (hw.of_external_eq rfl)
 
-/-- Layer 2 for `CALL_NEAR_GPRv` (`FF /2`, `mod = 3`), on any machine with a data and a stack model:
+/-- The form of `CALL_NEAR_GPRv` (`FF /2`, `mod = 3`), on any machine with a data and a stack model:
 in 64-bit mode (operand size 64 whatever the prefixes) without LOCK, push `ip` and branch to
 register `rm` (extended by REX.B). -/
 theorem call_r_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (t : X86.State σ)
@@ -384,7 +384,7 @@ theorem call_r_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (
     X86.Instructions.Operations.CALL_NEAR => call_operation_abs_data (withNextIP t ip) _ _ _
       (DataModel.dataReady_of_fixedPart h rfl rfl) hss htarget (hw.of_external_eq rfl)]
 
-/-- Layer 2 for `CALL_NEAR_MEMv` (`FF /2`, `mod ≠ 3`) through any segment, on any machine with a
+/-- The form of `CALL_NEAR_MEMv` (`FF /2`, `mod ≠ 3`) through any segment, on any machine with a
 data and a stack model: if the address computation returns `off` in segment `seg` and leaves `t`,
 RIP-relative handling gives `addr`, and `addr`'s linear address in `seg` is `lin` (`SegAccess`:
 `addr` itself for a flat segment, the base plus `addr` for FS or GS), at any address size `asz`
@@ -424,7 +424,7 @@ theorem call_m_seg_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel �
     X86.Instructions.Operations.CALL_NEAR => call_operation_abs_data _ _ _ _ hd hss htarget
       (hw.of_external_eq rfl)]
 
-/-- Layer 2 for `CALL_NEAR_MEMv` (`FF /2`, `mod ≠ 3`), on any machine with a data and a stack
+/-- The form of `CALL_NEAR_MEMv` (`FF /2`, `mod ≠ 3`), on any machine with a data and a stack
 model: if the address computation returns `off` in a flat data segment and leaves `t`, and
 RIP-relative handling gives `addr`, the form reads the 8 bytes at `addr` (`dataAccess t "load"`),
 sets `Next_IP := next`, pushes `next` and branches to the value read (`call_m_seg_form` with
@@ -532,7 +532,7 @@ theorem call_m_seg_form_error [Bindings] [MemoryModel σ] [DataModel σ] [StackM
     X86.Instructions.Operations.CALL_NEAR => call_operation_abs_error _ _ _ _ hd htarget
       e u' hpush]
 
-/-- Layer 2 for `RET_NEAR` (`C3`), on any machine with a data and a stack model: in 64-bit mode
+/-- The form of `RET_NEAR` (`C3`), on any machine with a data and a stack model: in 64-bit mode
 without LOCK, `Next_IP := ip`, then `ret_operation_data`. -/
 theorem ret_form [Bindings] [MemoryModel σ] [DataModel σ] [StackModel σ] (t : X86.State σ)
     (ip : BitVec 64) (ctx : Instruction_Context)

@@ -4,10 +4,9 @@ import X86Proofs.Step.FetchImm
 /-!
 # PC-relative relocations at every placement
 
-What the certificate of a function that calls others,
-written once for every placement (`tools/lift/generic.py`), needs of its `pc32` and `plt32`
-relocations, when the placement `π` is a variable. `VM/Placed.lean` covers a self-contained
-function's (no relocation); a pilot of the plan's fragments (R13, since deleted) found these lemmas.
+What the certificate of a function that calls others, written once for every placement, needs of
+its `pc32` and `plt32` relocations, when the placement `π` is a variable. `VM/Placed.lean` covers
+a self-contained function's (no relocation).
 
 - **A branch's target** (`FuncCode.Placed.pcrel_eq_sym`, `branchTarget_eq_sym`): the end of an
   instruction plus its sign-extended field is the symbol's address, from `Placed`'s fit (its second
@@ -28,7 +27,7 @@ function's (no relocation); a pilot of the plan's fragments (R13, since deleted)
 An instruction's RIP-relative operand needs nothing more: its block's effect reads
 `.rip (π.rel32 code r)`, and the step theorem applies at that displacement, its decided hypotheses
 reading the instruction's REX and ModRM bytes, not the displacement. Nor does an immediate or a
-displacement of an absolute relocation (`abs32`, `abs32s`: `tools/lift/symbols.py`), whose operand
+displacement of an absolute relocation (`abs32`, `abs32s`), whose operand
 is `π.rel32 code r` in the block: a proof about the function reads the address it holds from
 `Placed`'s fit (`FuncCode.Placed.abs32s_eq_sym`, `abs32_eq_sym`).
 -/

@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F F4`: `PMULUDQ`
 
 The one place that looks inside lean-x86's opcode-`F4` decoder (`Decode_Legacy_1_Opcode_F4`) and its
-form selection (`Select_Legacy_1_Opcode_F4`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_F4`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PMULUDQ_XMMdq_XMMdq` for `mod = 3` and `PMULUDQ_XMMdq_MEMdq`
 otherwise (`Instructions/Pmuludq/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Pmuludq/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeF4_run_of_…` lemma

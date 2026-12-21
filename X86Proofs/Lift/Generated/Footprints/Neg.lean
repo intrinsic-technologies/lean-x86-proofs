@@ -40,6 +40,12 @@ theorem negR8NoRexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 6
   ⟨.ofLocal negR8NoRexEffect_local, by lift_reads [negR8NoRexEffect], by lift_closed, by lift_params,
     by lift_components [negR8NoRexEffect_components]⟩
 
+theorem negMEffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (negMEffect p len 16 am) (addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal negMEffect_local16, by lift_reads [negMEffect], by lift_closed, by lift_params,
+    by lift_components [negMEffect_components]⟩
+
 theorem negMEffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
     EffectFootprint (σ := σ) p (negMEffect p len 32 am) (addrRegs am) []
       [.flags, .rip] :=

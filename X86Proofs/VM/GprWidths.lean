@@ -32,8 +32,7 @@ the VM:
 - `abiShape_regsOf`: a machine state's registers have `AbiShape`, so the first entry from the
   machine meets it.
 
-`tools/lift --widths` proves `Image.PreservesAbiShape` of a lifted image
-(`tools/lift/vm_widths.py`):
+A lifted image's proof of `Image.PreservesAbiShape`, when it has one, uses these:
 - `transfer_widths hw`, after `rw [b<k>_eval]`, closes a block's `TransferWidths` from its step
   equation's right side: it splits each condition (`transferWidths_ite`, `transferWidths_dite`)
   and at each jump, call or return gives each register of the shape of the argument vector literal
@@ -43,16 +42,16 @@ the VM:
   does.
 - `Func.BlocksFrom`: a function's blocks a step at a time (`cons`: block `k`'s body by the kernel;
   `nil`: `blocks_past`), so that no proof splits on them; `BlockWidths` is what each block gives.
-- `Image.ofList.preservesAbiShape`: a generated image's certificate, an entry at a time
+- `Image.ofList.preservesAbiShape`: a lifted image's certificate, an entry at a time
   (`Entry.PreservesAbiShape`).
 
 `abi_shape` closes `AbiShape A` for a vector literal `A` whose registers of the shape are value
 literals of their widths or registers of a hypothesis `AbiShape v` (`Widths.shapeProof?`, which
 `x86_call` and `x86_ret` use for a contract with the shape, `VM/Refine/XCall.lean`).
 
-And `tools/lift --keeps` the registers each block keeps: `TransferKeeps ks v t`, each register of
-`ks` at the transfer `v`'s own (`KeepsArgs`), by `transfer_keeps` (`KeepsAll`, a register at a time,
-each by `rfl` on the argument vector literal).
+It also proves, when asked, the registers each block keeps: `TransferKeeps ks v t`, each register
+of `ks` at the transfer `v`'s own (`KeepsArgs`), by `transfer_keeps` (`KeepsAll`, a register at a
+time, each by `rfl` on the argument vector literal).
 -/
 
 namespace X86Proofs.VM
@@ -130,7 +129,7 @@ def KeepsArgs {n : Nat} (ks : List (Fin Reg.count)) (v : Values Value Reg.count)
   ∀ r ∈ ks, ∀ h : r.val < n, args[r.val] = v[r]
 
 /-- A block run from arguments `v` keeps the registers `ks`: at its jump or call, or its return, each
-one's value is `v`'s (a block's `b<k>_keeps`, which `tools/lift --keeps` writes, with `ks` the
+one's value is `v`'s (a block's `b<k>_keeps` in a lifted program, with `ks` the
 registers no instruction of the block writes). -/
 def TransferKeeps (ks : List (Fin Reg.count)) (v : Values Value Reg.count) :
     Transfer Value σ Target Target.sig Reg.count → Prop
@@ -215,7 +214,7 @@ theorem abiShape_ofList {n : Nat}
 namespace Widths
 
 /-- `hp`, its proof naming the hypothesis `h` it does not need (`transfer_widths`: a block that
-passes on no argument register of the block's own, so that the generated statement's hypothesis is
+passes on no argument register of the block's own, so that the block statement's hypothesis is
 not reported unused). -/
 theorem withHyp {p q : Prop} (_h : q) (hp : p) : p := hp
 
@@ -751,7 +750,7 @@ def Image.PreservesAbiShape (img : Image σ) : Prop :=
 /-! ### A function's and an image's certificates, a block at a time -/
 
 /-- Block `body`, run in code map `code` and memory `mem` from arguments with `AbiShape`, transfers
-with it (a block's `b<k>_widths`, which `tools/lift --widths` writes). -/
+with it (a block's `b<k>_widths` in a lifted program). -/
 def BlockWidths (code : CodeMap) (mem : σ) (body : Body σ) : Prop :=
   ∀ v, AbiShape v → TransferWidths (body.eval (dialect code) v mem)
 
@@ -761,7 +760,7 @@ def Entry.PreservesAbiShape (code : CodeMap) (e : Entry σ) : Prop :=
   ∀ b body args m, e.func.blocks b = some body → AbiShape args →
     TransferWidths (body.eval (dialect code) args m)
 
-/-- The image of a list of entries keeps the shape if each entry does: a generated image's
+/-- The image of a list of entries keeps the shape if each entry does: a lifted image's
 `image_preservesAbiShape`, an entry at a time. -/
 theorem Image.ofList.preservesAbiShape {entries : List (Entry σ)} {code : CodeMap}
     (h : ∀ e ∈ entries, e.PreservesAbiShape code) :

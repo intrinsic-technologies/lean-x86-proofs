@@ -7,8 +7,8 @@ import X86Proofs.Step.Decode.Legacy0OpcodeA5
 /-!
 # Decoding the string moves `A4` (`movsb`) and `F3 REX.W A5` (`rep movsq`)
 
-Symbolic decode lemmas for lean-x86's generated decoder on the opcode bytes `A4` and `A5`, which
-have no ModRM byte; the form depends only on the prefixes in the context:
+Symbolic decode lemmas for lean-x86's decoder on the opcode bytes `A4` and `A5`, which have no
+ModRM byte; the form depends only on the prefixes in the context:
 
 - `A4` with no REP prefix selects `MOVSB` (form 3); with `F3`, `REP_MOVSB_0` (form 2).
 - `A5` with REX.W and `F3` selects `REP_MOVSQ_0` (form 6).

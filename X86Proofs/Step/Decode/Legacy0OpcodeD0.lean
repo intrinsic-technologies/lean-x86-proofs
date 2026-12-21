@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `D0`: group 2 with count 1 on a byte register (`ROL`/…/`SAR r/m8, 1`)
 
 The one place that looks inside lean-x86's opcode-`D0` decoder (`Decode_Legacy_0_Opcode_D0`) and its
-form selection (`Select_Legacy_0_Opcode_D0`), architecture rule 5. Several instruction folders use
+form selection (`Select_Legacy_0_Opcode_D0`). Several instruction folders use
 the opcode, each through the lemmas here. For each ModRM case the library uses — `mod = 3` with
 `reg = 0` (`ROL`, `Instructions/Rol`), 1 (`ROR`, `Instructions/Ror`), 2 (`RCL`, `Instructions/Rcl`),
 3 (`RCR`, `Instructions/Rcr`), 4 (`SHL`, `Instructions/Shl`), 5 (`SHR`, `Instructions/Shr`) and 7

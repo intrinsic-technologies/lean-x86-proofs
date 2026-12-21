@@ -13,7 +13,7 @@ untouched; only RIP changes.
 
 Each has its step on any machine (`nop_effect_step`, `nop_66_effect_step`, `nop_r_effect_step`)
 and that the step keeps memory (`nop_effect_exact`, `nop_66_effect_exact`, `nop_r_effect_exact`),
-which a LinuxUser process's lift needs of every form (`tools/lift/linux.py`).
+which a LinuxUser process's lift needs of every form.
 -/
 
 namespace X86Proofs

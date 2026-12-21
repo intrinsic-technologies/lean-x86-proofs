@@ -8,14 +8,14 @@ import X86Proofs.Lift.Lemma.Runs
 What the lockstep rules (`Lift/InstrOn.lean`, `VM/Reach.lean`) are proved from:
 
 - the decided side conditions mean what they say (`RegMap.has_iff`, `remapOk_spec`,
-  `maskLe_spec`), with what they rest on (`EffectPart.eq_ofReg_of_isAt`, `RegMap.testBit_mask`);
+  `maskLe_spec`), with what they rest on (`EffectPart.eq_ofSlot_of_isAt`, `RegMap.testBit_mask`);
 - the relation at a boundary survives a new value (`At.push`), operands that hold registers give
   the instruction state of those registers at the machine state (`operands_entries`,
   `state_operands`), and an edge's arguments pass the registers live at its target (`At.args`);
 - `exec_run`: an instruction's `exec` operation that is not stuck, with its run (one machine step,
   or a `rep` string instruction's loop), the machine state after it and the register map after it;
 - a parameter of the flags reads its flags alone (`carry_congr`, `condHolds_congr`, which the
-  generated footprints give `LocalWith.atFlags`), and a `jcc`'s condition operation computes the
+  footprints give `LocalWith.atFlags`), and a `jcc`'s condition operation computes the
   machine's condition (`condOp_operands`).
 -/
 
@@ -32,18 +32,32 @@ theorem RegMap.has_iff {ρ : RegMap} {i j : Nat} : ρ.has i j = true ↔ (i, j) 
     rwa [← Nat.eq_of_beq_eq_true ha, ← Nat.eq_of_beq_eq_true hb]
   · exact fun h => ⟨_, h, Nat.beq_refl i, Nat.beq_refl j⟩
 
-theorem EffectPart.eq_ofReg_of_isAt {o : EffectPart} {i : Nat} (h : o.isAt i = true) :
-    o = EffectPart.ofReg (Reg.ofIndex i) := by
+theorem EffectPart.eq_ofSlot_of_isAt {o : EffectPart} {i : Nat} (h : o.isAt i = true) :
+    o = EffectPart.ofSlot i := by
   cases o with
   | reg r =>
     simp only [EffectPart.isAt, Bool.and_eq_true, Bool.not_eq_true'] at h
     obtain ⟨⟨htr, hnf⟩, hi⟩ := h
-    rw [← Nat.eq_of_beq_eq_true hi, Reg.ofIndex_index htr]
+    have hi' := Nat.eq_of_beq_eq_true hi
+    rw [← hi', EffectPart.ofSlot, ite_eq_left (Reg.index_lt_count htr), Reg.ofIndex_index htr]
     cases r <;> simp_all [Reg.isFlag, EffectPart.ofReg]
   | flag f =>
-    rw [← Nat.eq_of_beq_eq_true h, Reg.ofIndex_index rfl]
+    have hi' := Nat.eq_of_beq_eq_true h
+    rw [← hi', EffectPart.ofSlot, ite_eq_left (Reg.index_lt_count (r := .flag f) rfl),
+      Reg.ofIndex_index (r := .flag f) rfl]
     rfl
   | target => cases h
+  | regLow8 r =>
+    simp only [EffectPart.isAt, Bool.and_eq_true] at h
+    obtain ⟨hr, hi⟩ := h
+    have hr' : r.toNat < 16 := Nat.le_of_ble_eq_true hr
+    have hi' := Nat.eq_of_beq_eq_true hi
+    rw [← hi', EffectPart.ofSlot, ite_eq_right (by omega), Nat.add_sub_cancel_left]
+    simp only [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+
+theorem EffectPart.eq_ofReg_of_isAt {o : EffectPart} {i : Nat} (h : o.isAt i = true)
+    (hi : i < Reg.count) : o = EffectPart.ofReg (Reg.ofIndex i) := by
+  rw [EffectPart.eq_ofSlot_of_isAt h, EffectPart.ofSlot, ite_eq_left hi]
 
 theorem remapOk_spec {ρ : RegMap} {outs : List (EffectPart × Nat)} {cs : List Component}
     {ρ' : RegMap} (h : remapOk ρ outs cs ρ' = true) : RemapOk ρ outs cs ρ' := by
@@ -64,16 +78,18 @@ theorem remapOk_spec {ρ : RegMap} {outs : List (EffectPart × Nat)} {cs : List 
           (List.dropWhile_suffix _).subset (hdrop ▸ hx)
         rcases List.mem_cons.mp hmem with he | hmem
         · obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-          refine .inr ⟨fun hc => ?_, ?_⟩
-          · have hany : cs.any (fun c => (Reg.positions c).any (·.beq i')) = true :=
+          have hilt : i' < Reg.count + 16 := Nat.le_of_ble_eq_true hi
+          refine .inr ⟨hilt, fun hc => ?_, ?_⟩
+          · have hany : cs.any (fun c => (Reg.positions c).any (·.beq (Reg.slotIndex i'))) = true :=
               List.any_eq_true.mpr ⟨_, hc, List.any_eq_true.mpr
-                ⟨i', Reg.mem_positions i' (Nat.le_of_ble_eq_true hi), Nat.beq_refl i'⟩⟩
+                ⟨Reg.slotIndex i', Reg.mem_positions (Reg.slotIndex i') (Reg.slotIndex_lt hilt),
+                  Nat.beq_refl _⟩⟩
             rw [hany] at hcs
             cases hcs
           · rw [← Nat.eq_of_beq_eq_true hi₁, ← Nat.eq_of_beq_eq_true hj₁]
             exact hsub _ List.mem_cons_self
-        · exact (ih hrest i' j' hmem).imp id fun ⟨hc, hm⟩ =>
-            ⟨hc, hsub _ (List.mem_cons_of_mem _ hm)⟩
+        · exact (ih hrest i' j' hmem).imp id fun ⟨hlt, hc, hm⟩ =>
+            ⟨hlt, hc, hsub _ (List.mem_cons_of_mem _ hm)⟩
       · cases hρ
     · simp only [hout, Bool.cond_true] at h
       rcases List.mem_cons.mp hmem with he | hmem
@@ -81,7 +97,7 @@ theorem remapOk_spec {ρ : RegMap} {outs : List (EffectPart × Nat)} {cs : List 
         obtain ⟨⟨o, k⟩, ho, hok⟩ := List.any_eq_true.mp hout
         simp only [Bool.and_eq_true] at hok
         left
-        rw [← EffectPart.eq_ofReg_of_isAt hok.1, ← Nat.eq_of_beq_eq_true hok.2]
+        rw [← EffectPart.eq_ofSlot_of_isAt hok.1, ← Nat.eq_of_beq_eq_true hok.2]
         exact ho
       · exact ih h i' j' hmem
 
@@ -93,44 +109,108 @@ theorem maskLe_spec {m m' : Nat} (h : maskLe m m' = true) (i : Nat) :
   exact this
 
 theorem RegMap.testBit_mask {ρ : RegMap} {i : Nat} (h : ρ.mask.testBit i = true) :
-    ∃ j, (i, j) ∈ ρ := by
+    (∃ j, (i, j) ∈ ρ) ∨ (Reg.count ≤ i ∧ i < Reg.count + 16 ∧ ∃ j, (i - Reg.count, j) ∈ ρ) := by
   induction ρ with
   | nil => simp [RegMap.mask] at h
   | cons e ρ ih =>
     simp only [RegMap.mask, List.foldr_cons, Nat.testBit_or, Nat.one_shiftLeft, Nat.testBit_two_pow,
       Bool.or_eq_true, decide_eq_true_eq] at h
-    rcases h with h | rfl
-    · obtain ⟨j, hj⟩ := ih (by simpa only [RegMap.mask, Nat.one_shiftLeft] using h)
-      exact ⟨j, List.mem_cons_of_mem _ hj⟩
-    · exact ⟨e.2, List.mem_cons_self⟩
+    rcases h with (h | rfl) | hlow
+    · rcases ih (by simpa only [RegMap.mask, Nat.one_shiftLeft] using h) with ⟨j, hj⟩ | ⟨hge, hlt, j, hj⟩
+      · exact .inl ⟨j, List.mem_cons_of_mem _ hj⟩
+      · exact .inr ⟨hge, hlt, j, List.mem_cons_of_mem _ hj⟩
+    · exact .inl ⟨e.2, List.mem_cons_self⟩
+    · split at hlow
+      · rename_i he16
+        simp only [Nat.testBit_two_pow, decide_eq_true_eq] at hlow
+        subst hlow
+        exact .inr ⟨by omega, by omega, e.2, by simpa only [Nat.add_sub_cancel_left] using List.mem_cons_self⟩
+      · simp at hlow
 
 theorem RegMap.getElem_args (ρ : RegMap) (n : Nat) [NeZero n] (i : Nat) (hi : i < Reg.count) :
-    (ρ.args n)[i] = Fin.ofNat n ((ρ.lookup i).getD i) := by
+    (ρ.args n)[i] = Fin.ofNat n (((ρ.lookup i).orElse fun _ =>
+      if i < 16 then ρ.lookup (Reg.count + i) else none).getD i) := by
   simp [RegMap.args]
 
-/-- An edge's arguments (`RegMap.args`) pass, at each position live in `m` that `ρ` knows, the
-machine's register. -/
+/-- An edge's arguments (`RegMap.args`) pass, at each register slot live in `m` that `ρ` knows,
+a value matching the machine's register. -/
 theorem At.args {ρ : RegMap} {n : Nat} [NeZero n] {regs : Values Value n} {t : X86.State σ}
     (hat : At ρ regs t) {m : Nat} (h : maskLe m ρ.mask = true) :
-    ∀ i (hi : i < Reg.count), Live m i → (regs.select (ρ.args n))[i] = (Reg.ofIndex i).read t := by
+    ∀ i (hi : i < Reg.count + 16), Live m i →
+      Reg.slotMatches i ((regs.select (ρ.args n))[Reg.slotIndex i]'(Reg.slotIndex_lt hi)) t := by
   intro i hi hlive
-  obtain ⟨j, hj⟩ := RegMap.testBit_mask (maskLe_spec h i hlive)
-  obtain ⟨j', hl⟩ := Option.isSome_iff_exists.mp
-    (List.lookup_isSome_iff.mpr ⟨_, hj, BEq.rfl⟩ : (ρ.lookup i).isSome)
-  obtain ⟨l₁, l₂, hρ, -⟩ := List.lookup_eq_some_iff.mp hl
-  obtain ⟨hjn, hval⟩ := hat i j' (by rw [hρ]; exact List.mem_append_right _ List.mem_cons_self)
-  simp only [Values.getElem_select, RegMap.getElem_args _ _ _ hi, hl, Option.getD_some]
-  rw [← hval]
-  exact congrArg (regs[·]) (Fin.ext (Nat.mod_eq_of_lt hjn) : Fin.ofNat n j' = ⟨j', hjn⟩)
+  have hbit := RegMap.testBit_mask (maskLe_spec h i hlive)
+  rw [Values.getElem_select]
+  have hget : ∀ (k : Nat) (hk : k < Reg.count),
+      Reg.slotIndex i = k →
+      (ρ.args n)[Reg.slotIndex i]'(Reg.slotIndex_lt hi) =
+        Fin.ofNat n (((ρ.lookup k).orElse fun _ =>
+          if k < 16 then ρ.lookup (Reg.count + k) else none).getD k) := by
+    intro k hk hsi
+    simp only [hsi]
+    exact RegMap.getElem_args ρ n k hk
+  by_cases hilt : i < Reg.count
+  · have hsi : Reg.slotIndex i = i := by simp [Reg.slotIndex, hilt]
+    rcases hbit with ⟨j, hj⟩ | ⟨hge, -, -⟩
+    · obtain ⟨j', hl⟩ := Option.isSome_iff_exists.mp
+        (List.lookup_isSome_iff.mpr ⟨_, hj, BEq.rfl⟩ : (ρ.lookup i).isSome)
+      obtain ⟨l₁, l₂, hρ, -⟩ := List.lookup_eq_some_iff.mp hl
+      obtain ⟨hjn, hval⟩ := hat i j' (by rw [hρ]; exact List.mem_append_right _ List.mem_cons_self)
+      have hidx : (ρ.args n)[Reg.slotIndex i]'(Reg.slotIndex_lt hi) = ⟨j', hjn⟩ := by
+        rw [hget i hilt hsi, hl]
+        exact Fin.ext (Nat.mod_eq_of_lt hjn)
+      rw [show regs[((ρ.args n)[Reg.slotIndex i]'(Reg.slotIndex_lt hi))] = regs[j'] from
+        congrArg (regs[·]) hidx]
+      exact hval
+    · omega
+  · have hg : i - Reg.count < 16 := by omega
+    have hg_lt : i - Reg.count < Reg.count := Nat.lt_trans hg (by decide)
+    have hsi : Reg.slotIndex i = i - Reg.count := by simp [Reg.slotIndex, hilt]
+    have hadd : Reg.count + (i - Reg.count) = i := by omega
+    cases hfull : ρ.lookup (i - Reg.count) with
+    | some j' =>
+      obtain ⟨l₁, l₂, hρ, -⟩ := List.lookup_eq_some_iff.mp hfull
+      obtain ⟨hjn, hval⟩ := hat (i - Reg.count) j'
+        (by rw [hρ]; exact List.mem_append_right _ List.mem_cons_self)
+      have hidx : (ρ.args n)[Reg.slotIndex i]'(Reg.slotIndex_lt hi) = ⟨j', hjn⟩ := by
+        rw [hget (i - Reg.count) hg_lt hsi, hfull]
+        exact Fin.ext (Nat.mod_eq_of_lt hjn)
+      rw [show regs[((ρ.args n)[Reg.slotIndex i]'(Reg.slotIndex_lt hi))] = regs[j'] from
+        congrArg (regs[·]) hidx]
+      have heq : regs[j'] = (Reg.ofIndex (i - Reg.count)).read t :=
+        (Reg.slotMatches_of_lt hg_lt).mp hval
+      simpa only [hadd] using Reg.slotMatches_low8_of_eq hg heq
+    | none =>
+      rcases hbit with ⟨j, hj⟩ | ⟨-, -, j, hj⟩
+      · obtain ⟨j', hl⟩ := Option.isSome_iff_exists.mp
+          (List.lookup_isSome_iff.mpr ⟨_, hj, BEq.rfl⟩ : (ρ.lookup i).isSome)
+        obtain ⟨l₁, l₂, hρ, -⟩ := List.lookup_eq_some_iff.mp hl
+        obtain ⟨hjn, hval⟩ := hat i j' (by rw [hρ]; exact List.mem_append_right _ List.mem_cons_self)
+        have hidx : (ρ.args n)[Reg.slotIndex i]'(Reg.slotIndex_lt hi) = ⟨j', hjn⟩ := by
+          rw [hget (i - Reg.count) hg_lt hsi, hfull]
+          simp only [Option.orElse_none, hg, ↓reduceIte, hadd, hl, Option.getD_some]
+          exact Fin.ext (Nat.mod_eq_of_lt hjn)
+        rw [show regs[((ρ.args n)[Reg.slotIndex i]'(Reg.slotIndex_lt hi))] = regs[j'] from
+          congrArg (regs[·]) hidx]
+        exact hval
+      · have hsome : (ρ.lookup (i - Reg.count)).isSome :=
+          List.lookup_isSome_iff.mpr ⟨_, hj, BEq.rfl⟩
+        rw [hfull] at hsome
+        cases hsome
 
 theorem mem_entryMap {m i j : Nat} (h : (i, j) ∈ entryMap m) :
-    j = i ∧ i < Reg.count ∧ Live m i := by
-  simp only [entryMap, List.mem_filterMap, List.mem_range] at h
-  obtain ⟨k, hk, he⟩ := h
-  split at he
-  · cases he
-    exact ⟨rfl, hk, by assumption⟩
-  · cases he
+    j = Reg.slotIndex i ∧ i < Reg.count + 16 ∧ Live m i := by
+  simp only [entryMap, List.mem_append, List.mem_filterMap, List.mem_range] at h
+  rcases h with ⟨k, hk, he⟩ | ⟨g, hg, he⟩
+  · split at he
+    · cases he
+      exact ⟨by simp [Reg.slotIndex, hk], by omega, by assumption⟩
+    · cases he
+  · split at he
+    · cases he
+      exact ⟨by simp [Reg.slotIndex, show ¬ Reg.count + j < Reg.count by omega], by omega,
+        by assumption⟩
+    · cases he
 
 /-! ### The relation at a boundary -/
 
@@ -153,10 +233,12 @@ theorem operands_entries {ρ : RegMap} {L : List Reg} {n : Nat} {args : Vector (
       List.mem_iff_getElem.mpr ⟨j, by simpa using hj, by simp⟩
     obtain ⟨htr, hρ⟩ := hargs _ hmem
     obtain ⟨_, hv⟩ := hat _ _ (RegMap.has_iff.mp hρ)
+    have hveq : regs[args[j]] = (Reg.ofIndex L[j].index).read t :=
+      (Reg.slotMatches_of_lt (Reg.index_lt_count htr)).mp hv
     simp only [List.getElem_zip, Vector.getElem_toList, Values.getElem_select, entriesOf,
       List.getElem_map]
-    rw [Reg.ofIndex_index htr] at hv
-    exact Prod.ext rfl hv
+    rw [Reg.ofIndex_index htr] at hveq
+    exact Prod.ext rfl hveq
 
 /-- The instruction state of operands that hold the registers `L`, with the store the machine's
 memory, is the instruction state of `L` at the machine state. -/
@@ -270,33 +352,64 @@ theorem exec_holds [MemoryLayout σ] [WriteGuard σ] {code : CodeMap} {n : Nat} 
     · rw [hwrites]
       exact applyWrites_external_congr (by simp) _
     · intro i j hj
-      rcases remap i j hj with hout | ⟨hnc, hρ⟩
+      rcases remap i j hj with hout | ⟨hilt, hnc, hρ⟩
       · obtain ⟨hvalid, hjn, hval⟩ := houts _ hout
         refine ⟨Nat.lt_succ_of_lt hjn, ?_⟩
         rw [Vector.getElem_push_lt hjn, hval]
-        cases hr : Reg.ofIndex i with
-        | flag f =>
-          simp only [hr, EffectPart.ofReg, EffectPart.Valid] at hvalid ⊢
-          obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hvalid t)
-          have hflag := hholds.flag f
-          rw [hb] at hflag
-          simp only [EffectPart.value, hb, Option.getD_some, Reg.read]
-          rw [show (StatusFlags.ofRFLAGS t'.RFLAGS).get f = b from hflag]
-        | _ =>
-          simp only [hr, EffectPart.ofReg] at hvalid ⊢
-          obtain ⟨hnf, hncc, hcs⟩ := hvalid
-          simp only [EffectPart.value]
-          refine (writtenValue_of_holds hnf hncc (Write.allHold_iff.mp hholds.writes) hfull ?_).symm
-          have hmem := (facts.components t _ (Reg.component_isMem _)).mpr hcs
-          rcases Effect.mem_components.mp hmem with h | ⟨-, h⟩ | h
-          · exact h
-          · exact absurd h (Reg.component_ne_flags hnf)
-          · exact absurd h (Reg.component_ne_rip _)
+        by_cases hi : i < Reg.count
+        · rw [Reg.slotMatches_of_lt hi]
+          simp only [EffectPart.ofSlot, hi, ↓reduceIte] at hvalid ⊢
+          cases hr : Reg.ofIndex i with
+          | flag f =>
+            simp only [hr, EffectPart.ofReg, EffectPart.Valid] at hvalid ⊢
+            obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hvalid t)
+            have hflag := hholds.flag f
+            rw [hb] at hflag
+            simp only [EffectPart.value, hb, Option.getD_some, Reg.read]
+            rw [show (StatusFlags.ofRFLAGS t'.RFLAGS).get f = b from hflag]
+          | _ =>
+            simp only [hr, EffectPart.ofReg] at hvalid ⊢
+            obtain ⟨hnf, hncc, hcs⟩ := hvalid
+            simp only [EffectPart.value]
+            refine (writtenValue_of_holds hnf hncc (Write.allHold_iff.mp hholds.writes) hfull ?_).symm
+            have hmem := (facts.components t _ (Reg.component_isMem _)).mpr hcs
+            rcases Effect.mem_components.mp hmem with h | ⟨-, h⟩ | h
+            · exact h
+            · exact absurd h (Reg.component_ne_flags hnf)
+            · exact absurd h (Reg.component_ne_rip _)
+        · simp only [EffectPart.ofSlot, hi, ↓reduceIte] at hvalid ⊢
+          obtain ⟨-, hcs⟩ := hvalid
+          simp only [Reg.slotMatches, hi, ↓reduceIte, EffectPart.get_regLow8]
+          have hwritten : (Reg.gpr (BitVec.ofNat 5 (i - Reg.count))).read t' =
+              writtenValue (.gpr (BitVec.ofNat 5 (i - Reg.count))) (e t).writes := by
+            refine writtenValue_of_holds rfl (by rintro ⟨⟩) (Write.allHold_iff.mp hholds.writes) hfull ?_
+            have hmem := (facts.components t (.reg (BitVec.ofNat 5 (i - Reg.count))) rfl).mpr hcs
+            rcases Effect.mem_components.mp hmem with h | ⟨-, h⟩ | h
+            · exact h
+            · exact absurd h (Reg.component_ne_flags (r := .gpr _) rfl)
+            · exact absurd h (Reg.component_ne_rip (.gpr _))
+          have h8 := congrArg (Value.get 8) hwritten
+          exact h8.symm
       · obtain ⟨hjn, hval⟩ := hat i j hρ
         refine ⟨Nat.lt_succ_of_lt hjn, ?_⟩
-        rw [Vector.getElem_push_lt hjn, hval]
-        refine (Reg.read_of_agreesExcept hholds.agrees fun hc => hnc ?_).symm
-        exact (facts.components t _ (Reg.component_isMem _)).mp hc
+        rw [Vector.getElem_push_lt hjn]
+        have hkeep : (Reg.ofIndex (Reg.slotIndex i)).read t' =
+            (Reg.ofIndex (Reg.slotIndex i)).read t :=
+          Reg.read_of_agreesExcept hholds.agrees fun hc => hnc
+            ((facts.components t _ (Reg.component_isMem _)).mp hc)
+        by_cases hi : i < Reg.count
+        · have hsi : Reg.slotIndex i = i := by simp [Reg.slotIndex, hi]
+          rw [hsi] at hkeep
+          rw [Reg.slotMatches_of_lt hi] at hval ⊢
+          exact hval.trans hkeep.symm
+        · have hsi : Reg.slotIndex i = i - Reg.count := by simp [Reg.slotIndex, hi]
+          have hg : i - Reg.count < 16 := by omega
+          have hof : Reg.ofIndex (i - Reg.count) = .gpr (BitVec.ofNat 5 (i - Reg.count)) := by
+            simp [Reg.ofIndex, hg]
+          rw [hsi, hof] at hkeep
+          simp only [Reg.slotMatches, hi, ↓reduceIte] at hval ⊢
+          have h8 := congrArg (Value.get 8) hkeep
+          exact hval.trans h8.symm
   · cases heval
 
 section

@@ -18,6 +18,7 @@ import X86Proofs.Lift.Generated.Footprints.Btr
 import X86Proofs.Lift.Generated.Footprints.Bts
 import X86Proofs.Lift.Generated.Footprints.Call
 import X86Proofs.Lift.Generated.Footprints.Cbw
+import X86Proofs.Lift.Generated.Footprints.Cld
 import X86Proofs.Lift.Generated.Footprints.Cmov
 import X86Proofs.Lift.Generated.Footprints.Cmp
 import X86Proofs.Lift.Generated.Footprints.Cmppd
@@ -181,6 +182,7 @@ import X86Proofs.Lift.Generated.Footprints.Sqrtpd
 import X86Proofs.Lift.Generated.Footprints.Sqrtps
 import X86Proofs.Lift.Generated.Footprints.Sqrtsd
 import X86Proofs.Lift.Generated.Footprints.Sqrtss
+import X86Proofs.Lift.Generated.Footprints.Std
 import X86Proofs.Lift.Generated.Footprints.Stos
 import X86Proofs.Lift.Generated.Footprints.Sub
 import X86Proofs.Lift.Generated.Footprints.Subpd

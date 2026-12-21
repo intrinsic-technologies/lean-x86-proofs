@@ -6,7 +6,7 @@ import X86Proofs.Core.Operand
 /-!
 # Data accesses, for any machine
 
-A data access of lean-x86's generated code (`Logical_Mem_Read`, `Logical_Mem_Write`) goes through
+A data access of lean-x86's code (`Logical_Mem_Read`, `Logical_Mem_Write`) goes through
 the same stages on every machine: permission checks, the logical address record (which draws the
 oracle bits), logical to linear, the data breakpoint check, linear to physical, and the physical
 access byte by byte. The machines differ in three checks of the logical-to-linear stage and in

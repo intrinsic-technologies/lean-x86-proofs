@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `0F 19`: reserved hint NOP `NOP r/m, r`
 
 The one place that looks inside lean-x86's opcode-`0F 19` decoder (`Decode_Legacy_1_Opcode_19`) and
-its form selection (`Select_Legacy_1_Opcode_19`), architecture rule 5. For each ModRM case the
+its form selection (`Select_Legacy_1_Opcode_19`). For each ModRM case the
 library uses (`mod = 3`, `NOP_GPRv_GPRv_0F19`, and a memory operand, `NOP_MEMv_GPRv_0F19`; any
 `reg`; `Instructions/Nop/Generated`), a `selectLegacy1Opcode19_run_of_…` lemma gives the form the
 selection picks, and a `decodeLegacy1Opcode19_run_of_…` lemma runs the decoder (from the ModRM fetch

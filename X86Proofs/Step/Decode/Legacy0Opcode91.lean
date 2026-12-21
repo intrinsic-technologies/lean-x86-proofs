@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcodes `91`–`97`: `XCHG r, rAX`
 
 The one place that looks inside lean-x86's opcode-`91` decoder (`Decode_Legacy_0_Opcode_91`) and its
-form selection (`Select_Legacy_0_Opcode_91`), architecture rule 5. The decoders of `92`–`97` are
+form selection (`Select_Legacy_0_Opcode_91`). The decoders of `92`–`97` are
 copies of it (equal by `rfl`), so the dispatch `decodeLegacy0_run_of_opcode91to97`
 (`Step/Decode/Legacy0.lean`) sends all seven to this one, with the opcode byte. In 64-bit mode the
 selection always picks `XCHG_GPRv_OrAX_0` (`Instructions/Xchg/Generated/Acc`), which takes the

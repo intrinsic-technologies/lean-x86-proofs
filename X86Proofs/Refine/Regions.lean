@@ -11,8 +11,8 @@ inside one of them (`InRegions`), two regions are apart (`MemoryRegion.Disjoint`
 another (`⊆`). Over literal lists they are arithmetic, one fact per element. `regions [lemmas]`
 proves them:
 
-1. a definition that computes a list of regions (a generated list of a caller's slots) is unfolded;
-2. the goal is taken apart along its lists, by C5's lemmas (`Refine/Lemma/Frames.lean`) and the
+1. a definition that computes a list of regions (a list of a caller's slots) is unfolded;
+2. the goal is taken apart along its lists, by the lemmas of `Refine/Lemma/Frames.lean` and the
    ones below: a conjunction into its parts, an append into its two lists, a list into its
    elements (each of a `RegionsWithin`'s or a `⊆`'s left list, each of an `Outside`'s list). An
    element that is literally one of the other side's needs no arithmetic;
@@ -140,8 +140,8 @@ partial def collectDefs (e : Expr) :
   | .letE _ t v b _ => do collectDefs t; collectDefs v; collectDefs b
   | _ => pure ()
 
-/-- The definitions in `e` that compute a region or a list of regions (`fr.region`, a generated
-list of a caller's slots), each with whether it computes a list. -/
+/-- The definitions in `e` that compute a region or a list of regions (`fr.region`, a list of a
+caller's slots), each with whether it computes a list. -/
 def regionDefs (e : Expr) : MetaM (Array (Name × Bool)) :=
   return ((← (collectDefs e).run ({}, #[])).2).2
 

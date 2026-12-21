@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `F4`: `HLT`
 
 The one place that looks inside lean-x86's opcode-`F4` decoder (`Decode_Legacy_0_Opcode_F4`) and
-its form selection (`Select_Legacy_0_Opcode_F4`), architecture rule 5. `F4` has no ModRM byte; in
+its form selection (`Select_Legacy_0_Opcode_F4`). `F4` has no ModRM byte; in
 64-bit mode the selection always picks `HLT`, which the decoder runs at `ip + 1`. The dispatch to
 this decoder is `decodeLegacy0_run_of_opcodeF4` (`Step/Decode/Legacy0.lean`); a LinuxUser
 process's `hlt` step is `LinuxUserProofs/Instructions/Hlt.lean`.

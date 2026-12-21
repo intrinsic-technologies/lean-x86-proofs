@@ -20,7 +20,7 @@ step and exact theorems of any of its encodings from the encoding's step theorem
   exactly so.
 
 The encodings' theorems (`stosq_effect_step_data`, `rep_stosq_iter_effect_step_data`, …) are in
-the generated `Generated/Str` and `Generated/Rep` files.
+the `Generated/Str` and `Generated/Rep` files.
 -/
 
 namespace X86Proofs

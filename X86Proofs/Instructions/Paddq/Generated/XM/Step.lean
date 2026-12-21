@@ -2,6 +2,7 @@ import X86Proofs.Step.AfterStep
 import X86Proofs.Program.ReadWrite.Sse
 import X86Proofs.Instructions.Paddq.Generated.XM.Decode
 import X86Proofs.Instructions.Paddq.Generated.XM.Form
+import X86Proofs.Instructions.Paddq.Generated.DataLoad.Step
 
 namespace X86Proofs
 

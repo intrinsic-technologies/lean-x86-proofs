@@ -5,9 +5,9 @@ import X86
 
 lean-x86 makes linear-to-physical translation (`Translate_Linear_To_Physical.Semantics`) and event
 delivery (`Handle_Vectored_Event.Semantics`) parameters of the helpers that call them, so that a
-userspace VM can supply its own. `X86.Machine.step` defaults them to the generated hardware
-implementations (`defaultSemantics`); lean-x86 provides the same choice for clients that call
-individual helpers as scoped instances in `X86.Machine.Hardware`.
+userspace VM can supply its own. `X86.Machine.step` defaults them to the hardware implementations
+(`defaultSemantics`); lean-x86 provides the same choice for clients that call individual helpers
+as scoped instances in `X86.Machine.Hardware`.
 
 A lemma about the bare machine means the hardware versions. These instances are lean-x86's,
 scoped to `X86Proofs` so that each file in the namespace (or opening it) has them without opening
@@ -29,12 +29,12 @@ namespace X86Proofs
 
 open X86.Machine
 
-/-- On the bare machine, translation is the generated page walk (`X86.Machine.Hardware`'s
+/-- On the bare machine, translation is the hardware page walk (`X86.Machine.Hardware`'s
 instance). -/
 scoped instance [Bindings] : X86.Helpers.Translate_Linear_To_Physical.Semantics Ram :=
   X86.Helpers.Translate_Linear_To_Physical.defaultSemantics
 
-/-- On the bare machine, event delivery is the generated one (`X86.Machine.Hardware`'s
+/-- On the bare machine, event delivery is the hardware one (`X86.Machine.Hardware`'s
 instance). -/
 scoped instance [Bindings] : X86.Helpers.Handle_Vectored_Event.Semantics Ram :=
   X86.Helpers.Handle_Vectored_Event.defaultSemantics

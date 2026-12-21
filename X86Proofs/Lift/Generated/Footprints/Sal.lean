@@ -98,6 +98,17 @@ theorem salR8ClNoRexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec
   ⟨.ofLocal salR8ClNoRexEffect_local, by lift_reads [salR8ClNoRexEffect, salR8NoRexEffect, shlFlags], by lift_closed, by lift_params,
     by lift_components [salR8ClNoRexEffect_components]⟩
 
+theorem salMEffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) :
+    EffectFootprint (σ := σ) p (salMEffect p len 16 am c) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal salMEffect_local16, by lift_reads [salMEffect, shlFlags], by lift_closed, by lift_params,
+    by lift_components [salMEffect_components]⟩
+
+theorem salMEffect16_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) (hc : c ≠ 0) :
+    ∀ f ∈ ([.CF, .PF, .ZF, .SF, .OF] : List StatusFlag),
+      FlagFresh (σ := σ) [] (salMEffect p len 16 am c) f := by
+  lift_fresh [salMEffect, shlFlags]
+
 theorem salMEffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (c : Nat) :
     EffectFootprint (σ := σ) p (salMEffect p len 32 am c) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
       [.flags, .rip] :=
@@ -119,6 +130,12 @@ theorem salMEffect64_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len 
     ∀ f ∈ ([.CF, .PF, .ZF, .SF, .OF] : List StatusFlag),
       FlagFresh (σ := σ) [] (salMEffect p len 64 am c) f := by
   lift_fresh [salMEffect, shlFlags]
+
+theorem salMClEffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (salMClEffect p len 16 am) (([.gpr 1, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal salMClEffect_local16, by lift_reads [salMClEffect, salMEffect, shlFlags], by lift_closed, by lift_params,
+    by lift_components [salMClEffect_components]⟩
 
 theorem salMClEffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
     EffectFootprint (σ := σ) p (salMClEffect p len 32 am) (([.gpr 1, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) []

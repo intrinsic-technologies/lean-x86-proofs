@@ -109,7 +109,7 @@ theorem setRF_zero_run (s : X86.State σ) (h : Prelude.RFLAGS.ResumeFlagClear s.
   rw [hb]
 
 /--
-lean-x86's generated `Step` under `ReadyToStepCore s`: it runs `Fetch_And_Execute` from
+lean-x86's `Step` under `ReadyToStepCore s`: it runs `Fetch_And_Execute` from
 `beforeFetch s` and, if that returns normally in 64-bit mode, finishes with `finishStep`.
 -/
 theorem step_run_of_fetchAndExecute [PhysicalMemory σ] [Bindings]
@@ -389,7 +389,7 @@ private theorem tryCatch_run_congr {ε α τ : Type}
     ExceptT.run, ExceptT.mk, Bind.bind, StateT.bind] at *
   rw [h]
 
-/-- **RF does not change a step.** The generated step (`Step`) from a state runs as from the state
+/-- **RF does not change a step.** The step (`Step`) from a state runs as from the state
 with RF clear, when that one is ready to step: the step checks debug traps, which RF does not
 change (`checkDebugTraps_run_of_clearResumeFlag`), then clears RF. -/
 theorem step_run_clearResumeFlag [PhysicalMemory σ] [Bindings]

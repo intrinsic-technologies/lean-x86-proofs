@@ -104,6 +104,12 @@ theorem testRaxImm32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec
   ⟨.ofLocal testRaxImm32Effect_local, by lift_reads [testRaxImm32Effect], by lift_closed, by lift_params,
     by lift_components [testRaxImm32Effect_components]⟩
 
+theorem testMREffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (testMREffect p len 16 src am) (([.gpr src] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal testMREffect_local, by lift_reads [testMREffect], by lift_closed, by lift_params,
+    by lift_components [testMREffect_components]⟩
+
 theorem testMREffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (testMREffect p len 32 src am) (([.gpr src] : List Reg) ++ addrRegs am) []
       [.flags, .rip] :=
@@ -133,6 +139,12 @@ theorem testM8Imm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 6
       [.flags, .rip] :=
   ⟨.ofLocal testM8Imm8Effect_local, by lift_reads [testM8Imm8Effect], by lift_closed, by lift_params,
     by lift_components [testM8Imm8Effect_components]⟩
+
+theorem testM16Imm16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) :
+    EffectFootprint (σ := σ) p (testM16Imm16Effect p len am imm) (addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal testM16Imm16Effect_local, by lift_reads [testM16Imm16Effect], by lift_closed, by lift_params,
+    by lift_components [testM16Imm16Effect_components]⟩
 
 theorem testMImm32Effect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 32) :
     EffectFootprint (σ := σ) p (testMImm32Effect p len 32 am imm) (addrRegs am) []

@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `DC`: x87 arithmetic with `m64real` or ST(i), ST(0) operands
 
 The one place that looks inside lean-x86's opcode-`DC` decoder (`Decode_Legacy_0_Opcode_DC`) and its
-form selection (`Select_Legacy_0_Opcode_DC`), architecture rule 5. The decoder is total (`SpecM`)
+form selection (`Select_Legacy_0_Opcode_DC`). The decoder is total (`SpecM`)
 and passes the opcode byte to the x87 forms (for FOP). For each register form
 (`mod = 3`) the library uses, a `selectLegacy0OpcodeDC_run_of_r<reg>[_rm<rm>]_register` lemma gives
 the form the selection picks, and a `decodeLegacy0OpcodeDC_run_of_…` lemma runs the decoder (from

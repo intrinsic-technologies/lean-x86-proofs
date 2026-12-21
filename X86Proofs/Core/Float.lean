@@ -1371,4 +1371,23 @@ theorem fpRsqrt_run [Bindings] (x : BitVec 32) (s : RamState) (hok : FpRsqrtOk x
   rw [hv s, fpRsqrt, hv default]
   rfl
 
+
+theorem partialSpecM_forIn_lanes {ε σ β : Type} (k : Nat) (init : β)
+    (body : Int → β → PartialSpecM ε σ (ForInStep β)) (g : Nat → β → β) (s : σ)
+    (h : ∀ i < k, ∀ r, (body (0 + (i : Int)) r).run s = some (.ok (.yield (g i r)), s)) :
+    (forIn ((List.range k).map (fun i : Nat => (0 : Int) + (i : Int))) init body).run s =
+      some (.ok ((List.range k).foldl (fun r i => g i r) init), s) := by
+  rw [List.forIn_map]
+  have : ∀ l : List Nat, (∀ i ∈ l, i < k) → ∀ init,
+      (forIn l init (fun (i : Nat) (r : β) => body (0 + (i : Int)) r)).run s =
+      some (.ok (l.foldl (fun r i => g i r) init), s) := by
+    intro l hl
+    induction l with
+    | nil => intro; rfl
+    | cons a l ih =>
+      intro init
+      rw [List.forIn_cons, partialSpecM_bind_run _ _ (h a (hl a (by simp)) init)]
+      exact ih (fun i hi => hl i (by simp [hi])) _
+  exact this _ (fun i hi => List.mem_range.mp hi) init
+
 end X86Proofs

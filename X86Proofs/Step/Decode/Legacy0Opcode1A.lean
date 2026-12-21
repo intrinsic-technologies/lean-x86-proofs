@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `1A`: `SBB r8, r/m8`
 
 The one place that looks inside lean-x86's opcode-`1A` decoder (`Decode_Legacy_0_Opcode_1A`) and its
-form selection (`Select_Legacy_0_Opcode_1A`), architecture rule 5. Several instruction folders use
+form selection (`Select_Legacy_0_Opcode_1A`). Several instruction folders use
 the opcode, each through the lemmas here. For each ModRM case the library uses — `mod = 3`
 (`Instructions/Sbb/Generated/R8Rev`) and a memory operand (`Instructions/Sbb/Generated/R8M8`) — a
 `selectLegacy0Opcode1A_run_of_…` lemma gives the form the selection picks, and a

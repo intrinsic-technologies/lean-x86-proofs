@@ -20,13 +20,15 @@ at offset `k` of the instruction and the ModRM byte after it. From the state aft
 and calls `XORPS_XMMxud_MEMxud` with RIP + `k + 2` (the address of the SIB/displacement bytes), the
 context and the ModRM fields.
 -/
-theorem decodeLegacy1_run_of_57_memory [Bindings] (s : RamState) (h : ReadyToStep s)
+theorem decodeLegacy1_run_of_57_memory {σ : Type} [PhysicalMemory σ] [Bindings]
+    [Translate_Linear_To_Physical.Semantics σ] [Handle_Vectored_Event.Semantics σ] [MemoryModel σ]
+    (s : X86.State σ) (h : ReadyToStep s)
     (hsse : Prelude.SupportedSSE Bindings.processor s)
     (ctx : Instruction_Context) (hrex2 : ctx.rex2_prefix_present = false)
     (hosz : ctx.osz_prefix_present = false) (modrm : UInt8)
     (hmod : modrmMod modrm ≠ 3) (bytes : List UInt8) (k : Nat) (hk : k + 1 < 15)
     (h57 : bytes[k]? = some 0x57) (hm : bytes[k + 1]? = some modrm)
-    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ 2^32) :
+    (hcode : BytesAt s s.RIP bytes) (hlow : s.RIP.toNat + bytes.length ≤ memoryLimit σ) :
     (Decode_Legacy_1 (BitVec.add s.RIP (BitVec.ofNat 64 k)) ctx).run
         (afterFetches (beforeFetch s) (k + 1)) =
       some ((X86.Instructions.XORPS_XMMxud_MEMxud (BitVec.add s.RIP (BitVec.ofNat 64 (k + 2))) ctx

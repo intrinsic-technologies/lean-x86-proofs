@@ -4,11 +4,11 @@ import X86Proofs.Instructions.Xorps.Decode
 import X86Proofs.Instructions.Xorps.Form
 
 /-!
-# Layer 3: `xorps xmm, xmm` step theorems
+# `xorps xmm, xmm` step theorems
 
 `0F 57 /r` with both operands XMM registers (`mod = 3`), optionally after a REX prefix:
 
-- `xorps_xmm_xmm_step`: `0F 57 modrm` (no prefix; keccak's `0F 57 C0`, `xorps xmm0, xmm0`),
+- `xorps_xmm_xmm_step`: `0F 57 modrm` (no prefix; e.g. `0F 57 C0`, `xorps xmm0, xmm0`),
   registers 0–7, 3 bytes.
 - `xorps_xmm_xmm_rex_step`: `rex 0F 57 modrm`, any of the 16 registers (REX.R, REX.B; REX.W is
   ignored), 4 bytes.
@@ -24,7 +24,7 @@ namespace X86Proofs
 open X86 X86.Machine X86.UserProcess X86.Helpers
 
 /--
-Layer 3 for `xorps xmm, xmm` (`0F 57 /r`, no prefix, `mod = 3`), registers 0–7. If the machine is
+The step of `xorps xmm, xmm` (`0F 57 /r`, no prefix, `mod = 3`), registers 0–7. If the machine is
 ready to step with SSE enabled and the bytes `0F 57 modrm` are at RIP below 4 GiB, one `step`
 xors the `rm` register into the `reg` register, with `Next_IP` = RIP + 3.
 -/
@@ -52,7 +52,7 @@ theorem xorps_xmm_xmm_step {σ : Type} [PhysicalMemory σ] [Bindings]
     (hmode.of_cs_lma_eq rfl rfl)
 
 /--
-Layer 3 for `xorps xmm, xmm` after a REX prefix (`rex 0F 57 /r`, `mod = 3`), any of the 16
+The step of `xorps xmm, xmm` after a REX prefix (`rex 0F 57 /r`, `mod = 3`), any of the 16
 registers (REX.R extends `reg`, REX.B extends `rm`). As `xorps_xmm_xmm_step` otherwise, with
 `Next_IP` = RIP + 4.
 -/

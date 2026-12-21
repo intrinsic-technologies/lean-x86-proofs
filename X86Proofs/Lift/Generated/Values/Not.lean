@@ -63,6 +63,15 @@ open X86 X86.Machine X86.UserProcess X86Proofs X86Proofs.CFG
     Op.eval code (.exec p (fun s => s.RIP = p) (notR8NoRexEffect p len dst) R) args mem = some (⟨1, 0⟩, mem) :=
   Op.eval_exec_rip (by lift_no_mem [notR8NoRexEffect_components])
 
+@[cfg_eval ↓] theorem_by notMEffect16_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t : X86.State σ) :
+    (applyWrites t (notMEffect p len 16 am t).writes).external = _ := by lift_value [notMEffect]
+
+@[cfg_eval ↓] theorem_by notMEffect16_exec (code : CodeMap) (p : BitVec 64) (len : Nat) (am : AddrMode) (R : List Reg) (args : Values Value R.length) (mem : Ram) :
+    Op.eval code (.exec p (StorePre p len (fun s => am.addr s (p + BitVec.ofNat 64 len)) 2) (notMEffect p len 16 am) R) args mem = _ := by
+  rewrite [Op.eval_exec_store fun _ => ?_]
+  · lift_value [notMEffect]
+  · simp only [notMEffect_components]; rfl
+
 @[cfg_eval ↓] theorem_by notMEffect32_external {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (t : X86.State σ) :
     (applyWrites t (notMEffect p len 32 am t).writes).external = _ := by lift_value [notMEffect]
 

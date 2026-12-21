@@ -11,9 +11,9 @@ Registered here because an attribute cannot be used in the file that registers i
   vectors, and what a dialect adds (the lifted IR's, `Lift/Eval.lean`, and its effects' value
   lemmas).
 - `cfg_block`: the definitions `cfg_eval` unfolds to look a label's block up and run it, which
-  `simp` itself never unfolds: a generated block definition of at most `--step-limit`
-  instructions (`b_<label>`, its chunks) and a group's blocks (`Label.G<k>.block`). A tag, not a
-  simp attribute, so marking a definition costs no equation lemmas.
+  `simp` itself never unfolds: a block definition of bounded length (`b_<label>`, its
+  chunks) and a group's blocks (`Label.G<k>.block`). A tag, not a simp attribute, so marking a
+  definition costs no equation lemmas.
 -/
 
 register_simp_attr cfg_eval

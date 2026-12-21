@@ -8,13 +8,13 @@ import X86Proofs.VM.Refine.CallChain
 /-!
 # `memset`'s contract
 
-`memset(dst, c, n)` as Rust's `compiler_builtins` writes it for x86-64 (no relocation).
-It repeats `c`'s low byte in a quadword
+`memset(dst, c, n)` as Rust's `compiler_builtins` writes it for x86-64 (no relocation: the
+function a Rust binary links). It repeats `c`'s low byte in a quadword
 (`0x0101010101010101 * c`), stores the head up to `dst`'s next multiple of 8 with `rep stosb` (at
 most `n` bytes), the quadwords after it with `rep stosq` and the rest with `rep stosb`, and returns
 `dst`: one block, with no branch.
 
-`Lifted/` is the function's lift, frozen (`tools/userproofs`), as for `memcpy`
+`Lifted/` is the function's lift, frozen, as for `memcpy`
 (`X86Proofs/UserProofs/Memcpy.lean`).
 
 The contract (`memsetSpec`): from DF clear, the fill allowed (`MemsetOk`: the destination below

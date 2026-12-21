@@ -215,6 +215,17 @@ theorem adcRaxImm32Effect_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) 
       FlagFresh (σ := σ) [.CF] (atFlags StatusFlags.CF (adcRaxImm32Effect p imm)) f := by
   lift_fresh [adcRaxImm32Effect, atFlags]
 
+theorem adcR16M16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (atFlags StatusFlags.CF (adcR16M16Effect p len dst am)) (([.gpr dst, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) [.CF]
+      [.reg dst, .flags, .rip] :=
+  ⟨LocalWith.atFlags carry_congr fun _ => adcR16M16Effect_local, by lift_reads [adcR16M16Effect, atFlags], by lift_closed, by lift_params,
+    by lift_components [atFlags, adcR16M16Effect_components]⟩
+
+theorem adcR16M16Effect_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
+    ∀ f ∈ ([.CF, .PF, .AF, .ZF, .SF, .OF] : List StatusFlag),
+      FlagFresh (σ := σ) [.CF] (atFlags StatusFlags.CF (adcR16M16Effect p len dst am)) f := by
+  lift_fresh [adcR16M16Effect, atFlags]
+
 theorem adcR32M32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (atFlags StatusFlags.CF (adcR32M32Effect p len dst am)) (([.gpr dst, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) [.CF]
       [.reg dst, .flags, .rip] :=
@@ -258,6 +269,17 @@ theorem adcR8M8NoRexEffect_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64)
     ∀ f ∈ ([.CF, .PF, .AF, .ZF, .SF, .OF] : List StatusFlag),
       FlagFresh (σ := σ) [.CF] (atFlags StatusFlags.CF (adcR8M8NoRexEffect p len dst am)) f := by
   lift_fresh [adcR8M8NoRexEffect, atFlags]
+
+theorem adcMREffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (atFlags StatusFlags.CF (adcMREffect p len 16 src am)) (([.gpr src, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) [.CF]
+      [.flags, .rip] :=
+  ⟨LocalWith.atFlags carry_congr fun _ => adcMREffect_local16, by lift_reads [adcMREffect, atFlags], by lift_closed, by lift_params,
+    by lift_components [atFlags, adcMREffect_components]⟩
+
+theorem adcMREffect16_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
+    ∀ f ∈ ([.CF, .PF, .AF, .ZF, .SF, .OF] : List StatusFlag),
+      FlagFresh (σ := σ) [.CF] (atFlags StatusFlags.CF (adcMREffect p len 16 src am)) f := by
+  lift_fresh [adcMREffect, atFlags]
 
 theorem adcMREffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (atFlags StatusFlags.CF (adcMREffect p len 32 src am)) (([.gpr src, .flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) [.CF]
@@ -314,6 +336,17 @@ theorem adcM8Imm8Effect_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (l
       FlagFresh (σ := σ) [.CF] (atFlags StatusFlags.CF (adcM8Imm8Effect p len am imm)) f := by
   lift_fresh [adcM8Imm8Effect, atFlags]
 
+theorem adcMImm8Effect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    EffectFootprint (σ := σ) p (atFlags StatusFlags.CF (adcMImm8Effect p len 16 am imm)) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) [.CF]
+      [.flags, .rip] :=
+  ⟨LocalWith.atFlags carry_congr fun _ => adcMImm8Effect_local16, by lift_reads [adcMImm8Effect, atFlags], by lift_closed, by lift_params,
+    by lift_components [atFlags, adcMImm8Effect_components]⟩
+
+theorem adcMImm8Effect16_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    ∀ f ∈ ([.CF, .PF, .AF, .ZF, .SF, .OF] : List StatusFlag),
+      FlagFresh (σ := σ) [.CF] (atFlags StatusFlags.CF (adcMImm8Effect p len 16 am imm)) f := by
+  lift_fresh [adcMImm8Effect, atFlags]
+
 theorem adcMImm8Effect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
     EffectFootprint (σ := σ) p (atFlags StatusFlags.CF (adcMImm8Effect p len 32 am imm)) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) [.CF]
       [.flags, .rip] :=
@@ -335,6 +368,17 @@ theorem adcMImm8Effect64_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (
     ∀ f ∈ ([.CF, .PF, .AF, .ZF, .SF, .OF] : List StatusFlag),
       FlagFresh (σ := σ) [.CF] (atFlags StatusFlags.CF (adcMImm8Effect p len 64 am imm)) f := by
   lift_fresh [adcMImm8Effect, atFlags]
+
+theorem adcM16Imm16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) :
+    EffectFootprint (σ := σ) p (atFlags StatusFlags.CF (adcM16Imm16Effect p len am imm)) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) [.CF]
+      [.flags, .rip] :=
+  ⟨LocalWith.atFlags carry_congr fun _ => adcM16Imm16Effect_local, by lift_reads [adcM16Imm16Effect, atFlags], by lift_closed, by lift_params,
+    by lift_components [atFlags, adcM16Imm16Effect_components]⟩
+
+theorem adcM16Imm16Effect_fresh {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) :
+    ∀ f ∈ ([.CF, .PF, .AF, .ZF, .SF, .OF] : List StatusFlag),
+      FlagFresh (σ := σ) [.CF] (atFlags StatusFlags.CF (adcM16Imm16Effect p len am imm)) f := by
+  lift_fresh [adcM16Imm16Effect, atFlags]
 
 theorem adcMImm32Effect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 32) :
     EffectFootprint (σ := σ) p (atFlags StatusFlags.CF (adcMImm32Effect p len 32 am imm)) (([.flag .CF, .flag .PF, .flag .AF, .flag .ZF, .flag .SF, .flag .OF] : List Reg) ++ addrRegs am) [.CF]

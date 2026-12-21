@@ -22,8 +22,8 @@ contract proved with them at its entry has them at its return.
 A contract whose proof needs the constants states the bytes in its `pre`, as a core does with
 `ReadOnlyIn code mem ∧ …`, and the machine gives them (`⟨hready.readOnlyIn, hcore⟩`); a layout
 states the `readOnly s` atom (`Refine/Atom.lean`), which `x86_refine` carries and reads. A process
-image holds only code (`CodeInSpace` asks each byte executable): its read-only data are not in it
-yet.
+image holds only code (`CodeInSpace` asks each byte executable): its read-only data are not in
+it.
 -/
 
 namespace X86Proofs.VM

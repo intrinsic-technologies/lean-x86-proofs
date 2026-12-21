@@ -3,7 +3,7 @@ import X86Proofs.Core.Operand
 import X86.Machine.Step
 
 /-!
-# Layer 2: LFENCE, MFENCE, SFENCE
+# LFENCE, MFENCE, SFENCE: form theorems
 
 `LFENCE`, `MFENCE` and `SFENCE` (`NP 0F AE /5`, `/6`, `/7` with a register ModRM) check for LOCK,
 `66` and REP prefixes, set `Next_IP` and call lean-x86's fence primitive, which this sequential
@@ -19,7 +19,7 @@ open X86 X86.Helpers X86.Machine
 def fenceState {σ : Type} (s : X86.State σ) (ip : BitVec 64) (msg : String) : X86.State σ :=
   { withNextIP s ip with traceEventsRev := ("isa.memory", msg) :: s.traceEventsRev }
 
-/-- Layer 2 for `LFENCE`: without LOCK, `66` and REP it records a load fence and sets `Next_IP`. -/
+/-- The form of `LFENCE`: without LOCK, `66` and REP it records a load fence and sets `Next_IP`. -/
 theorem lfence_form {σ : Type} [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (hlock : ctx.lock_prefix_present = false) (hosz : ctx.osz_prefix_present = false)
@@ -28,7 +28,7 @@ theorem lfence_form {σ : Type} [Bindings] (s : X86.State σ) (ip : BitVec 64)
   simp [X86.Instructions.LFENCE, hlock, hosz, hrep, X86.Instructions.Operations.LFENCE]
   rfl
 
-/-- Layer 2 for `MFENCE`: without LOCK, `66` and REP it records a fence and sets `Next_IP`. -/
+/-- The form of `MFENCE`: without LOCK, `66` and REP it records a fence and sets `Next_IP`. -/
 theorem mfence_form {σ : Type} [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context)
     (hlock : ctx.lock_prefix_present = false) (hosz : ctx.osz_prefix_present = false)
@@ -37,7 +37,7 @@ theorem mfence_form {σ : Type} [Bindings] (s : X86.State σ) (ip : BitVec 64)
   simp [X86.Instructions.MFENCE, hlock, hosz, hrep, X86.Instructions.Operations.MFENCE]
   rfl
 
-/-- Layer 2 for `SFENCE`: without LOCK, `66` and REP it records a store fence and sets
+/-- The form of `SFENCE`: without LOCK, `66` and REP it records a store fence and sets
 `Next_IP`. -/
 theorem sfence_form {σ : Type} [Bindings] (s : X86.State σ) (ip : BitVec 64)
     (ctx : Instruction_Context)

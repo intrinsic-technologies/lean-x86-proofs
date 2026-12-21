@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F F6`: `PSADBW`
 
 The one place that looks inside lean-x86's opcode-`F6` decoder (`Decode_Legacy_1_Opcode_F6`) and its
-form selection (`Select_Legacy_1_Opcode_F6`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_F6`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PSADBW_XMMdq_XMMdq` for `mod = 3` and `PSADBW_XMMdq_MEMdq`
 otherwise (`Instructions/Psadbw/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Psadbw/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeF6_run_of_…` lemma

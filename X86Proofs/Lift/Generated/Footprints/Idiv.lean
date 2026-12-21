@@ -39,6 +39,12 @@ theorem idivR8NoRexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 
   ⟨.ofLocal idivR8NoRexEffect_local, by lift_reads [idivR8NoRexEffect], by lift_closed, by lift_params,
     by lift_components [idivR8NoRexEffect_components]⟩
 
+theorem idivM16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (idivM16Effect p len am) (([.gpr 2, .gpr 0] : List Reg) ++ addrRegs am) []
+      [.reg 2, .reg 0, .flags, .rip] :=
+  ⟨.ofLocal idivM16Effect_local, by lift_reads [idivM16Effect], by lift_closed, by lift_params,
+    by lift_components [idivM16Effect_components]⟩
+
 theorem idivM32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) :
     EffectFootprint (σ := σ) p (idivM32Effect p len am) (([.gpr 2, .gpr 0] : List Reg) ++ addrRegs am) []
       [.reg 2, .reg 0, .flags, .rip] :=

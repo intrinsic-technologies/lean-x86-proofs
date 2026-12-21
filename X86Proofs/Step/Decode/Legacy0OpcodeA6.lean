@@ -4,7 +4,7 @@ import X86Proofs.Step.Decode
 # Opcode `A6`: `CMPSB`, `REPE CMPSB`, `REPNE CMPSB`
 
 The one place that looks inside lean-x86's opcode-`A6` decoder (`Decode_Legacy_0_Opcode_A6`) and its
-form selection (`Select_Legacy_0_Opcode_A6`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_0_Opcode_A6`). In 64-bit mode the selection
 picks `CMPSB` without a REP prefix (`Instructions/Cmps/Generated/Str`) and `REPE_CMPSB` after `F3`
 (`Instructions/Cmps/Generated/Repe`) and `REPNE_CMPSB` after `F2`
 (`Instructions/Cmps/Generated/Repne`). For each form, a `selectLegacy0OpcodeA6_run_of_…` lemma gives

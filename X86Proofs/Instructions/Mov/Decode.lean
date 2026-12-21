@@ -7,14 +7,14 @@ import X86Proofs.Step.Decode.Legacy0OpcodeC7
 /-!
 # Decoding MOV's register forms
 
-Symbolic decode lemmas for lean-x86's generated decoder on MOV's register opcodes, with the
-ModRM byte, the REX prefix and (for `B8+r`) the register in the opcode left symbolic. Each runs
-from the state the step wrapper hands to the decoder (`step_none_legacy0` for no prefix,
-`step_rex_legacy0` after a REX prefix) to the call of the form, from the state after the opcode
-and ModRM fetches; an immediate is fetched by the form itself.
+Symbolic decode lemmas for lean-x86's decoder on MOV's register opcodes, with the ModRM byte, the
+REX prefix and (for `B8+r`) the register in the opcode left symbolic. Each runs from the state the
+step wrapper hands to the decoder (`step_none_legacy0` for no prefix, `step_rex_legacy0` after a
+REX prefix) to the call of the form, from the state after the opcode and ModRM fetches; an
+immediate is fetched by the form itself.
 
-`89 /r` (`MOV r/m, r`, both operands registers): the same shape as the `alu_rr` family's decode
-lemmas (hand-written here from that template, rendered for opcode `89`).
+`89 /r` (`MOV r/m, r`, both operands registers): the same shape as the decode lemmas of the
+register-to-register ALU instructions, written here for opcode `89`.
 - `decodeLegacy0_run_of_opcode89` (`Step/Decode/Legacy0.lean`),
   `decodeLegacy0Opcode89_run_of_register` (`Step/Decode/Legacy0Opcode89.lean`, shared with
   `MovStore`): the two halves.

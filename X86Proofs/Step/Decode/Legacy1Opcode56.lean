@@ -4,7 +4,7 @@ import X86Proofs.Step.Sse
 # Opcode `0F 56`: `ORPS`, `ORPD`
 
 The one place that looks inside lean-x86's opcode-`56` decoder (`Decode_Legacy_1_Opcode_56`) and its
-form selection (`Select_Legacy_1_Opcode_56`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_56`). In 64-bit mode the selection
 picks, without `66` and with SSE, `ORPS_XMMxud_XMMxud` for `mod = 3` and `ORPS_XMMxud_MEMxud`
 otherwise (`Instructions/Orps/Generated/{XX,XM}`); after `66` and with SSE2, `ORPD_XMMxuq_XMMxuq`
 for `mod = 3` and `ORPD_XMMxuq_MEMxuq` otherwise (`Instructions/Orpd/Generated/{XX,XM}`). For each,

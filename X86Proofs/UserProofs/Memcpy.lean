@@ -9,27 +9,26 @@ import X86Proofs.VM.Refine.CallChain
 /-!
 # `memcpy`'s contract
 
-`memcpy(dst, src, n)` as Rust's `compiler_builtins` writes it for x86-64 (47 bytes, no relocation).
-It copies the head up to `dst`'s next multiple of
+`memcpy(dst, src, n)` as Rust's `compiler_builtins` writes it for x86-64 (47 bytes, no relocation:
+the function a Rust binary links). It copies the head up to `dst`'s next multiple of
 8 with `rep movsb` (at most `n` bytes), the quadwords after it with `rep movsq` and the rest with
 `rep movsb`, and returns `dst`: one block, with no branch (the head's length is a `cmovb`).
 
-`Lifted/` is the function's lift, frozen (`tools/userproofs`): its definitions, its step equation
+`Lifted/` is the function's lift, frozen: its definitions, its step equation
 stated in full (`Lifted.Fn.memcpy.b0_eval`) and its certificate at every placement (`funcInstrs`).
 A binary whose code has these bytes takes all three when lifted with the user proofs' registry
-(`lift.py --registry X86Proofs/UserProofs/registry.json`), and this contract (`memcpy_satisfies`,
+(`X86Proofs/UserProofs/registry.json`), and this contract (`memcpy_satisfies`,
 in the binary's `M.Specs`).
 
-The contract (`memcpySpec`) is `X86ProofsExamples.VM.CopyLib`'s `copy_bytes`': from DF clear, the
-copy allowed (`MemcpyOk`: both ranges below 4 GiB, present and apart, the destination off the page
-tables and the code), the destination apart from the return slot, which is readable and holds an
-address below 4 GiB, it returns `dst` in RAX, RSP past the return slot, RBX, RBP, R12–R15, DF,
-MXCSR and the x87 tag and control words as at entry, tagged with the return address, the memory
-with the `n` bytes copied (`memCopy`).
+The contract (`memcpySpec`) is that of a byte-copy library function: from DF clear,
+the copy allowed (`MemcpyOk`: both ranges below 4 GiB, present and apart, the destination off the
+page tables and the code), the destination apart from the return slot, which is readable and holds
+an address below 4 GiB, it returns `dst` in RAX, RSP past the return slot, RBX, RBP, R12–R15, DF,
+MXCSR and the x87 tag and control words as at entry, tagged with the return address, the memory with
+the `n` bytes copied (`memCopy`).
 
-The same contract with `memcpy`'s frame (`memcpy_satisfies_framed`):
-its frozen frame (`Lifted.Fn.memcpy.frameInfo`) around a core (`memcpyCore`) of what the code
-computes, with the ABI's shape (`FnCore.withAbiShape`:
+The same contract with `memcpy`'s frame (`memcpy_satisfies_framed`): its frozen frame (`Lifted.Fn.memcpy.frameInfo`) around
+a core (`memcpyCore`) of what the code computes, with the ABI's shape (`FnCore.withAbiShape`:
 the registers' widths at its entry and its return, for a caller that calls again after it), proved
 once from `memcpy_satisfies` (`Satisfies.withFrame_of_flat`, `VM/CallSite.lean`, then
 `Satisfies.withAbiShape_of_returns` on its one block), for a caller that composes calls with frames

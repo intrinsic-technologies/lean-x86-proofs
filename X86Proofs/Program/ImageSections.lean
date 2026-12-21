@@ -92,7 +92,7 @@ namespace Prelude.ImageSections
 open X86 X86.Machine X86.UserProcess X86Proofs
 
 /-- An entry of the sections' code map is an entry of one section's (`toCodeMap` is the sections'
-concatenation; this module owns its unfolding, `tools/lint/unfold_once.py`). -/
+concatenation; this module alone unfolds it). -/
 theorem mem_toCodeMap {sections : ImageSections} {x : BitVec 64 × UInt8} :
     x ∈ sections.toCodeMap ↔ ∃ s, s ∈ sections ∧ x ∈ s.toCodeMap := by
   simp only [ImageSections.toCodeMap, List.mem_flatMap]
@@ -157,7 +157,7 @@ open X86 X86.Machine X86.UserProcess Prelude
 /-! ### An image's code as sections -/
 
 /-- An image's code `code` is the code map of the sections `sections`, which lie below 4 GiB and
-apart. For a lift with `--sections-namespace` of an extraction,
+apart. For a lift whose image is given as the sections of an extraction,
 `⟨Lifted.code_eq, by decide, by decide⟩`. -/
 structure CodeSections (code : CodeMap) (sections : ImageSections) : Prop where
   /-- The code is the sections' code map. -/
@@ -202,7 +202,7 @@ theorem EntryReady.of_decodable [bindings : Bindings] {code : CodeMap} {s : RamS
     hloaded hlow
 
 /-- `EntryReady` from a statement's machine hypotheses and its `fetchByte` loading of the sections
-(ChaCha20Poly1305's and P256's `ProgramLoaded`). -/
+(a statement's `ProgramLoaded`). -/
 theorem CodeSections.entryReady [bindings : Bindings] {code : CodeMap} {sections : ImageSections}
     {s : RamState} (h : CodeSections code sections)
     (hMachine : SupportedIntegerMachineState bindings.processor s)

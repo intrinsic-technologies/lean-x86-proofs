@@ -12,6 +12,12 @@ theorem movM16Imm16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 
   ⟨.ofLocal movM16Imm16Effect_local, by lift_reads [movM16Imm16Effect, storeEffect, storeAddrAt], by lift_closed, by lift_params,
     by lift_components [movM16Imm16Effect_components]⟩
 
+theorem movM16Imm16RexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (am : AddrMode) (imm : BitVec 16) :
+    EffectFootprint (σ := σ) p (movM16Imm16RexEffect p am imm) (addrRegs am) []
+      [.rip] :=
+  ⟨.ofLocal movM16Imm16RexEffect_local, by lift_reads [movM16Imm16RexEffect, storeEffect, storeAddrAt], by lift_closed, by lift_params,
+    by lift_components [movM16Imm16RexEffect_components]⟩
+
 theorem movM32R32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (src : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (movM32R32Effect p src am) (([.gpr src] : List Reg) ++ addrRegs am) []
       [.rip] :=

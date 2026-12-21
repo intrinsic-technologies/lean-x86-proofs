@@ -3,7 +3,7 @@ import X86Proofs.Program.ReadWrite.WriteResult
 import X86Proofs.Instructions.Pxor.Operation
 
 /-!
-# Layer 2: `XORPS_XMMxud_XMMxud` (`0F 57 /r`, `mod = 3`)
+# `XORPS_XMMxud_XMMxud` (`0F 57 /r`, `mod = 3`): form theorems
 
 `xorps xmm, xmm`: read the destination (`reg`) and source (`rm`) XMM registers, pass the prefix
 checks (no `F2`/`F3`, LOCK or `66`) and the SSE control-register checks (`CR4.OSFXSR = 1`,
@@ -33,7 +33,7 @@ theorem calculateRM_run_of_mod3 (rm : BitVec 3) (ctx : Instruction_Context)
   decide
 
 /--
-Layer 2 for `XORPS_XMMxud_XMMxud` (`0F 57 /r`, `mod = 3`), for any registers. In 64-bit mode, with
+The form of `XORPS_XMMxud_XMMxud` (`0F 57 /r`, `mod = 3`), for any registers. In 64-bit mode, with
 SSE enabled and no `F2`/`F3`, LOCK, `66`, VEX or EVEX prefix, the form succeeds and equals:
 set `Next_IP := ip` and write the destination (`reg`) xor the source (`rm`) to the destination
 (`writeResult`; an XMM write keeps bits 128–511 of the ZMM register).

@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F 6A`: `PUNPCKHDQ`
 
 The one place that looks inside lean-x86's opcode-`6A` decoder (`Decode_Legacy_1_Opcode_6A`) and its
-form selection (`Select_Legacy_1_Opcode_6A`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_6A`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PUNPCKHDQ_XMMdq_XMMq` for `mod = 3` and `PUNPCKHDQ_XMMdq_MEMdq`
 otherwise (`Instructions/Punpckhdq/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX
 forms (`Instructions/Punpckhdq/Generated/{MM,MMem}`). For each, a `selectLegacy1Opcode6A_run_of_…`

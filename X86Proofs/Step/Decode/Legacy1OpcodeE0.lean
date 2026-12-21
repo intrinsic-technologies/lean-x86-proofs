@@ -4,7 +4,7 @@ import X86Proofs.Step.Mmx
 # Opcode `0F E0`: `PAVGB`
 
 The one place that looks inside lean-x86's opcode-`E0` decoder (`Decode_Legacy_1_Opcode_E0`) and its
-form selection (`Select_Legacy_1_Opcode_E0`), architecture rule 5. In 64-bit mode the selection
+form selection (`Select_Legacy_1_Opcode_E0`). In 64-bit mode the selection
 picks, after `66` and with SSE2, `PAVGB_XMMdq_XMMdq` for `mod = 3` and `PAVGB_XMMdq_MEMdq` otherwise
 (`Instructions/Pavgb/Generated/{XX,XM}`). Without `66`, with MMX, it picks the MMX forms
 (`Instructions/Pavgb/Generated/{MM,MMem}`). For each, a `selectLegacy1OpcodeE0_run_of_…` lemma gives

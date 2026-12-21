@@ -38,13 +38,12 @@ theorem xorR32R32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64
   ⟨.ofLocal xorR32R32Effect_local, by lift_reads [xorR32R32Effect], by lift_closed, by lift_params,
     by lift_components [xorR32R32Effect_components]⟩
 
-/-- `xorR32R32Effect` with its destination its source (`xor eax, eax`) reads nothing: `x ^^^ x = 0`
-(`forms.zero_idiom`). -/
+/-- `xorR32R32Effect` with its destination its source (`xor eax, eax`, `x ^^^ x = 0`) reads nothing. -/
 theorem xorR32R32Effect_self_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) :
     EffectFootprint (σ := σ) p (xorR32R32Effect p len dst dst) [] []
       [.reg dst, .flags, .rip] :=
-  ⟨.ofLocal xorR32R32Effect_local, by lift_reads [xorR32R32Effect, BitVec.xor_self], by lift_closed,
-    by lift_params, by lift_components [xorR32R32Effect_components]⟩
+  ⟨.ofLocal xorR32R32Effect_local, by lift_reads [xorR32R32Effect, BitVec.xor_self],
+    by lift_closed, by lift_params, by lift_components [xorR32R32Effect_components]⟩
 
 theorem xorR64R64Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (dst : BitVec 5) (src : BitVec 5) :
     EffectFootprint (σ := σ) p (xorR64R64Effect p dst src) ([.gpr dst, .gpr src]) []
@@ -52,13 +51,12 @@ theorem xorR64R64Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64
   ⟨.ofLocal xorR64R64Effect_local, by lift_reads [xorR64R64Effect], by lift_closed, by lift_params,
     by lift_components [xorR64R64Effect_components]⟩
 
-/-- `xorR64R64Effect` with its destination its source (`xor eax, eax`) reads nothing: `x ^^^ x = 0`
-(`forms.zero_idiom`). -/
+/-- `xorR64R64Effect` with its destination its source (`xor eax, eax`, `x ^^^ x = 0`) reads nothing. -/
 theorem xorR64R64Effect_self_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (dst : BitVec 5) :
     EffectFootprint (σ := σ) p (xorR64R64Effect p dst dst) [] []
       [.reg dst, .flags, .rip] :=
-  ⟨.ofLocal xorR64R64Effect_local, by lift_reads [xorR64R64Effect, BitVec.xor_self], by lift_closed,
-    by lift_params, by lift_components [xorR64R64Effect_components]⟩
+  ⟨.ofLocal xorR64R64Effect_local, by lift_reads [xorR64R64Effect, BitVec.xor_self],
+    by lift_closed, by lift_params, by lift_components [xorR64R64Effect_components]⟩
 
 theorem xorR8R8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (src : BitVec 5) :
     EffectFootprint (σ := σ) p (xorR8R8Effect p len dst src) ([.gpr dst, .gpr src]) []
@@ -144,6 +142,12 @@ theorem xorRaxImm32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 
   ⟨.ofLocal xorRaxImm32Effect_local, by lift_reads [xorRaxImm32Effect], by lift_closed, by lift_params,
     by lift_components [xorRaxImm32Effect_components]⟩
 
+theorem xorR16M16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (dst : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (xorR16M16Effect p len dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []
+      [.reg dst, .flags, .rip] :=
+  ⟨.ofLocal xorR16M16Effect_local, by lift_reads [xorR16M16Effect], by lift_closed, by lift_params,
+    by lift_components [xorR16M16Effect_components]⟩
+
 theorem xorR32M32Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (dst : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (xorR32M32Effect p dst am) (([.gpr dst] : List Reg) ++ addrRegs am) []
       [.reg dst, .flags, .rip] :=
@@ -173,6 +177,12 @@ theorem xorR8M8NoRexEffect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec
       [.reg (byteRegGpr dst), .flags, .rip] :=
   ⟨.ofLocal xorR8M8NoRexEffect_local, by lift_reads [xorR8M8NoRexEffect], by lift_closed, by lift_params,
     by lift_components [xorR8M8NoRexEffect_components]⟩
+
+theorem xorMREffect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
+    EffectFootprint (σ := σ) p (xorMREffect p len 16 src am) (([.gpr src] : List Reg) ++ addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal xorMREffect_local16, by lift_reads [xorMREffect], by lift_closed, by lift_params,
+    by lift_components [xorMREffect_components]⟩
 
 theorem xorMREffect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (src : BitVec 5) (am : AddrMode) :
     EffectFootprint (σ := σ) p (xorMREffect p len 32 src am) (([.gpr src] : List Reg) ++ addrRegs am) []
@@ -204,6 +214,12 @@ theorem xorM8Imm8Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64
   ⟨.ofLocal xorM8Imm8Effect_local, by lift_reads [xorM8Imm8Effect], by lift_closed, by lift_params,
     by lift_components [xorM8Imm8Effect_components]⟩
 
+theorem xorMImm8Effect16_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
+    EffectFootprint (σ := σ) p (xorMImm8Effect p len 16 am imm) (addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal xorMImm8Effect_local16, by lift_reads [xorMImm8Effect], by lift_closed, by lift_params,
+    by lift_components [xorMImm8Effect_components]⟩
+
 theorem xorMImm8Effect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 8) :
     EffectFootprint (σ := σ) p (xorMImm8Effect p len 32 am imm) (addrRegs am) []
       [.flags, .rip] :=
@@ -215,6 +231,12 @@ theorem xorMImm8Effect64_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 6
       [.flags, .rip] :=
   ⟨.ofLocal xorMImm8Effect_local64, by lift_reads [xorMImm8Effect], by lift_closed, by lift_params,
     by lift_components [xorMImm8Effect_components]⟩
+
+theorem xorM16Imm16Effect_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 16) :
+    EffectFootprint (σ := σ) p (xorM16Imm16Effect p len am imm) (addrRegs am) []
+      [.flags, .rip] :=
+  ⟨.ofLocal xorM16Imm16Effect_local, by lift_reads [xorM16Imm16Effect], by lift_closed, by lift_params,
+    by lift_components [xorM16Imm16Effect_components]⟩
 
 theorem xorMImm32Effect32_footprint {σ : Type} [PhysicalMemory σ] (p : BitVec 64) (len : Nat) (am : AddrMode) (imm : BitVec 32) :
     EffectFootprint (σ := σ) p (xorMImm32Effect p len 32 am imm) (addrRegs am) []

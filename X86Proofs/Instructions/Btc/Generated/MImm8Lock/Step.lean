@@ -11,7 +11,8 @@ variable {σ : Type} [PhysicalMemory σ]
   [translation : Translate_Linear_To_Physical.Semantics σ]
   [events : Handle_Vectored_Event.Semantics σ]
 
-theorem btc_lock_m_imm8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
+theorem btc_lock_m_imm8_step [Bindings]
+    (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hlen : pre.length ≤ 6) (n : Nat) (hn : n = 64 ∨ n = 32)
     (hsize : (scanContext s.DS (PrefixSegments.ofState s) pre).operand_size = n)
     (haddr : (scanContext s.DS (PrefixSegments.ofState s) pre).address_size = 64)
@@ -79,7 +80,8 @@ theorem btc_lock_m_imm8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre 
   exact step_scan_legacy1 s _ h pre 0xBA _ hpre ⟨by decide, by decide⟩ (by omega) hcode hlow'
     hdecode ((hmode (pre.length + 4 + am.tail.length + 1)).of_cs_lma_eq rfl rfl)
 
-theorem btc_lock_m_imm8_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
+theorem btc_lock_m_imm8_a32_step [Bindings]
+    (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hlen : pre.length ≤ 6) (n : Nat) (hn : n = 64 ∨ n = 32)
     (hsize : (scanContext s.DS (PrefixSegments.ofState s) pre).operand_size = n)
     (haddr : (scanContext s.DS (PrefixSegments.ofState s) pre).address_size = 32)
@@ -147,7 +149,8 @@ theorem btc_lock_m_imm8_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (
   exact step_scan_legacy1 s _ h pre 0xBA _ hpre ⟨by decide, by decide⟩ (by omega) hcode hlow'
     hdecode ((hmode (pre.length + 4 + am.tail.length + 1)).of_cs_lma_eq rfl rfl)
 
-theorem btc_lock_m16_imm8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
+theorem btc_lock_m16_imm8_step [Bindings]
+    (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hlen : pre.length ≤ 6)
     (hsize : (scanContext s.DS (PrefixSegments.ofState s) pre).operand_size = 16)
     (haddr : (scanContext s.DS (PrefixSegments.ofState s) pre).address_size = 64)
@@ -215,7 +218,8 @@ theorem btc_lock_m16_imm8_step [Bindings] (s : RamState) (h : ReadyToStep s) (pr
   exact step_scan_legacy1 s _ h pre 0xBA _ hpre ⟨by decide, by decide⟩ (by omega) hcode hlow'
     hdecode ((hmode (pre.length + 4 + am.tail.length + 1)).of_cs_lma_eq rfl rfl)
 
-theorem btc_lock_m16_imm8_a32_step [Bindings] (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
+theorem btc_lock_m16_imm8_a32_step [Bindings]
+    (s : RamState) (h : ReadyToStep s) (pre : List UInt8)
     (hpre : ∀ p ∈ pre, ScanPrefix p) (hlen : pre.length ≤ 6)
     (hsize : (scanContext s.DS (PrefixSegments.ofState s) pre).operand_size = 16)
     (haddr : (scanContext s.DS (PrefixSegments.ofState s) pre).address_size = 32)

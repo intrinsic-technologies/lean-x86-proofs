@@ -7,9 +7,11 @@ import X86Proofs.Step.Completion
 
 This file proves the prefix scan once for a whole family: any list `pre` of prefix bytes, each a REX
 byte (`40`–`4F`), `66` (operand size), `2E` (CS segment), `F3` (REP/REPE), `F2` (REPNE), `64` (FS
-segment), `65` (GS segment), `F0` (LOCK, `lock_prefix_present`) or `67` (address size,
-`asz_prefix_present`), followed by either a one-byte legacy opcode or the `0F` escape and a second
-opcode byte. The context the decoder gets is `scanContext seg segs pre`: the default 64-bit context
+segment), `65` (GS segment), `F0` (LOCK, `lock_prefix_present`), `67` (address size,
+`asz_prefix_present`) or `3E` (DS segment, no-track), followed by either a one-byte legacy opcode
+(after fewer than 15 prefix bytes) or the `0F` escape and a second opcode byte other than `38` and
+`3A` (after fewer than 14 prefix bytes). The context the decoder gets is
+`scanContext seg segs pre`: the default 64-bit context
 with each prefix applied in order (`prefixUpdate`), and the operand and address sizes `Operand_Size`
 and `Address_Size` compute from it (`scanOperandSize`, `scanAddressSize`: 32 after `67`, else 64).
 `segs` are the segment registers a segment prefix selects (`PrefixSegments`; `(PrefixSegments.ofState s)` for the
@@ -35,7 +37,7 @@ It is the one file that unfolds `Fetch_And_Execute`, `Decode_Prefixes`, `Decode_
 `Step/LegacyStep.lean` (no prefix, REX, `F3`, `F3` + REX) are instances of
 `fetchAndExecute_scan_legacy0`.
 
-The keccak binary's shapes are instances: `66 C7` and `66 90` (`pre = [66]`), `0F xx`
+Common compiled shapes are instances: `66 C7` and `66 90` (`pre = [66]`), `0F xx`
 (`pre = []`), `41 0F 10` (`pre = [rex]`), `66 0F 1F`, `66 2E 0F 1F`, `66 66 66 2E 0F 1F` and
 `66 66 66 66 2E 0F 1F` (multi-byte NOPs). `scanContext` reduces by `rfl` on a concrete prefix list;
 `scanContext_nil`, `scanContext_rex`, `scanContext_66`, `scanContext_f2`, … name the results, and
@@ -59,7 +61,7 @@ open X86 X86.Machine X86.UserProcess X86.Helpers
 variable {σ : Type}
 
 /-- A byte the scan lemmas cover as a prefix: REX (`40`–`4F`), `66`, `2E`, `F3`, `64`, `65`,
-`F0` (LOCK), `F2` (REPNE) or `67` (address size). -/
+`F0` (LOCK), `F2` (REPNE), `67` (address size) or `3E` (DS segment, no-track). -/
 def ScanPrefix (p : UInt8) : Prop :=
   RexPrefix p.toBitVec ∨ p = 0x66 ∨ p = 0x2E ∨ p = 0xF3 ∨ p = 0x64 ∨ p = 0x65 ∨ p = 0xF0 ∨
     p = 0xF2 ∨ p = 0x67 ∨ p = 0x3E
@@ -81,12 +83,14 @@ def clearRex (ctx : Instruction_Context) : Instruction_Context :=
 What the prefix scan does to the decode context on the prefix byte `p` (one of `ScanPrefix`), in
 64-bit mode: `66` sets `osz_prefix_present`; `2E` (CS) is not a segment override in 64-bit mode
 and leaves the segment and `seg_prefix_present` alone, so it keeps an earlier FS or GS override
-(lean-x86's `Decode_Segment_Prefix` since #420); `F3` sets
+(lean-x86's `Decode_Segment_Prefix`); `F3` sets
 `rep_prefix = 243` and `F2` sets `rep_prefix = 242` (so the last of `F2`/`F3` wins, as in
 lean-x86); `64` and `65` set the segment to FS or GS (`segs.fs`, `segs.gs`), a segment override
 (`seg_prefix_present` becomes true), and clear `no_track_prefix`; `F0` sets
 `lock_prefix_present`; `67` sets `asz_prefix_present` (the address size is set after the scan,
-`scanAddressSize`); these eight clear the REX bits. A REX byte sets them.
+`scanAddressSize`); `3E` (DS) leaves the segment and `seg_prefix_present` alone and sets
+`no_track_prefix` unless an FS or GS override came earlier; these nine clear the REX bits. A REX
+byte sets them.
 -/
 def prefixUpdate (segs : PrefixSegments) (ctx : Instruction_Context) (p : UInt8) :
     Instruction_Context :=
@@ -523,6 +527,8 @@ theorem fetchAndExecute_scan_legacy0_of_fetchReady
         (scanContext s.DS (PrefixSegments.ofState s) pre))).run (afterFetches s (pre.length + 1)) := by
   have h15 : (op.toBitVec == 15) = false := hop.2 15 (by decide)
   unfold Fetch_And_Execute
+  rw [accelerated_eq_self]
+  unfold Fetch_And_Execute.source
   refine (partialSpecM_get_bind_run _ s).trans ?_
   refine (partialSpecM_bind_run _ _ (decodePrefixes_run s _ hf pre op rest hpre hop.scanOpcode hlen
     hcode hlow _ _ (decodeLegacyMap_run_legacy0 _ _ h15 _))).trans ?_
@@ -560,6 +566,8 @@ theorem fetchAndExecute_scan_legacy1_of_fetchReady
   have h58 : (op2.toBitVec == 58) = false := by
     simpa [← UInt8.toBitVec_inj] using hop2.2
   unfold Fetch_And_Execute
+  rw [accelerated_eq_self]
+  unfold Fetch_And_Execute.source
   refine (partialSpecM_get_bind_run _ s).trans ?_
   refine (partialSpecM_bind_run _ _ (decodePrefixes_run s _ hf pre 0x0F (op2 :: rest) hpre
     scanOpcode_0F (by omega) hcode hlow _ _
@@ -662,7 +670,7 @@ theorem step_scan_legacy0_midRep [Bindings]
 /-! ### Contexts for concrete prefix shapes
 
 `scanContext` reduces by `rfl` on a concrete prefix list; these name the results for the shapes
-the keccak binary uses, and give the operand size each selects. -/
+compiled code commonly uses, and give the operand size each selects. -/
 
 theorem scanPrefix_66 : ScanPrefix 0x66 := .inr (.inl rfl)
 theorem scanPrefix_2e : ScanPrefix 0x2E := .inr (.inr (.inl rfl))
@@ -761,16 +769,16 @@ theorem scanContext_66_rex (seg : Segment) (segs : PrefixSegments) {rex : UInt8}
   rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;>
     (obtain rfl : rex = _ := UInt8.toBitVec_inj.mp h; rfl)
 
-/-- `66 2E` (keccak's `66 2E 0F 1F …` NOP): `oszContext`, as `66` alone (`2E` does nothing in
+/-- `66 2E` (the `66 2E 0F 1F …` NOP): `oszContext`, as `66` alone (`2E` does nothing in
 64-bit mode). -/
 theorem scanContext_66_2e (seg : Segment) (segs : PrefixSegments) :
     scanContext seg segs [0x66, 0x2E] = oszContext seg := rfl
 
-/-- `66 66 66 2E` (keccak's `66 66 66 2E 0F 1F …` NOP): the same as `66 2E`. -/
+/-- `66 66 66 2E` (the `66 66 66 2E 0F 1F …` NOP): the same as `66 2E`. -/
 theorem scanContext_66x3_2e (seg : Segment) (segs : PrefixSegments) :
     scanContext seg segs [0x66, 0x66, 0x66, 0x2E] = oszContext seg := rfl
 
-/-- `66 66 66 66 2E` (keccak's `66 66 66 66 2E 0F 1F …` NOP): the same as `66 2E`. -/
+/-- `66 66 66 66 2E` (the `66 66 66 66 2E 0F 1F …` NOP): the same as `66 2E`. -/
 theorem scanContext_66x4_2e (seg : Segment) (segs : PrefixSegments) :
     scanContext seg segs [0x66, 0x66, 0x66, 0x66, 0x2E] = oszContext seg := rfl
 
